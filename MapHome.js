@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import RouteMap from "./RouteMap";
 import { centers } from "./Explore";
-import { theme, floatShadow, TossPressable, Badge, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
 
 const { locationOf, routeFor, tint } = require("./route");
 export { locationOf };
@@ -81,13 +81,13 @@ function MobileGrip({ start, move, end, children }) {
 }
 
 
-export default function MapHome({trip,day,changeDay,focus,reset,edit,subtitle,dday,children,scroll,toolbar,footer,showMap=true}){
+export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,toolbar,footer,showMap=true}){
  const {width,height:viewportHeight}=useWindowDimensions(), desktop=width>=900;
  const [index,I]=useState(1),[reload,L]=useState(0);
  const [size]=useState(()=>new Animated.Value(360));
  const current=useRef(360),startAt=useRef(360),activeStep=useRef(1);
  const available=Math.max(200,viewportHeight-60);
- const stops=useMemo(()=>[84,Math.min(available-24,Math.max(180,Math.round(available*.62))),Math.max(160,available-24)],[available]);
+ const stops=useMemo(()=>[96,Math.min(available-24,Math.max(240,Math.round(available*.52))),Math.max(160,available-24)],[available]);
  useEffect(()=>{const l=size.addListener(({value})=>current.current=value);return ()=>size.removeListener(l)},[size]);
  const snap=useCallback(i=>{activeStep.current=i;I(i);Animated.timing(size,{toValue:stops[i],duration:220,useNativeDriver:false}).start()},[size,stops]);
  useEffect(()=>{size.stopAnimation();size.setValue(stops[activeStep.current])},[size,stops,width]);
@@ -106,29 +106,23 @@ export default function MapHome({trip,day,changeDay,focus,reset,edit,subtitle,dd
  if(near===index&&Math.abs(dy)>40)near=Math.max(0,Math.min(2,index-Math.sign(dy)));
  snap(near);
  };
- const info=<View style={{paddingHorizontal:20,paddingTop:desktop?18:0,paddingBottom:desktop?14:8,gap:6,backgroundColor:"white"}}>
- <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
- <View style={{flex:1,minWidth:0,flexDirection:"row",gap:8,alignItems:"center"}}>
- <Text numberOfLines={1} style={{fontSize:desktop?21:18,fontWeight:"800",letterSpacing:-.5,color:theme.ink,flexShrink:1}}>{day+1}일차 일정</Text>
- <Badge label={dday} tone="green"/>
- </View>
- <TossPressable accessibilityLabel="여행 수정" onPress={edit} style={{padding:7,borderRadius:10}}><Icon name="edit-2" size={16} color={theme.inkSub}/></TossPressable>
- {!desktop&&<TossPressable accessibilityLabel={index===2?"일정표 접기":"일정표 펼치기"} onPress={()=>snap(index===2?0:2)} style={{padding:7,borderRadius:10,backgroundColor:theme.greenSoft}}><Icon name={index===2?"chevrons-down":"chevrons-up"} size={18} color={theme.green}/></TossPressable>}
- </View>
- {desktop&&<Text style={{fontSize:12,color:theme.inkSub}}>{subtitle}</Text>}
- {!desktop&&index===0&&<Text style={{fontSize:12,color:theme.inkSub}}>{day+1}일차 · {trip.days[day].items.length}개 일정 · 위로 올려 일정 보기</Text>}
- </View>;
+ const info=<View style={{paddingHorizontal:24,paddingBottom:14,backgroundColor:"white"}}>
+ <TossPressable accessibilityLabel="일정표 펼치기" onPress={()=>snap(1)} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:48,gap:12}}>
+ <View style={{gap:5,flex:1}}><Text style={{fontSize:18,fontWeight:"700",letterSpacing:-.5,color:theme.ink}}>{day+1}일차 일정</Text>
+ <Text style={{fontSize:12,color:theme.inkSub}}>{trip.days[day].items.length}개 일정 · 위로 올려서 보기</Text></View>
+ <Icon name="chevron-up" size={19} color={theme.inkSub}/>
+ </TossPressable></View>;
  const map=<View style={{flex:1,minWidth:0,minHeight:0,overflow:"hidden",backgroundColor:"#e6eee9"}}>
  <RouteMap key={reload} stops={route} center={center} zoom={pin?16:centers[trip.name]?13:9} day={day} tint={color} focus={pin?trip.days[day].items.indexOf(item)+1:0}/>
- <View pointerEvents="box-none" style={{position:"absolute",top:16,left:16,right:56,flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
- <TossPressable accessibilityLabel="전체 동선 보기" onPress={()=>{reset();L(v=>v+1)}} style={{backgroundColor:"white",borderRadius:14,paddingHorizontal:14,paddingVertical:11,gap:7,flexDirection:"row",alignItems:"center",...floatShadow,maxWidth:"65%"}}>
- <Icon name="maximize" size={15} color={color}/><Text numberOfLines={1} style={{fontSize:13,fontWeight:"700",color:theme.ink}}>{pin?"전체 동선":trip.name+" · "+(day+1)+"일차"}</Text></TossPressable>
+ <View pointerEvents="box-none" style={{position:"absolute",top:20,left:20,right:56,flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
+ <TossPressable accessibilityLabel="전체 동선 보기" onPress={()=>{reset();L(v=>v+1)}} style={{backgroundColor:"white",borderRadius:14,paddingHorizontal:14,paddingVertical:13,gap:7,flexDirection:"row",alignItems:"center",...floatShadow,maxWidth:"65%"}}>
+ <Icon name="maximize" size={15} color={theme.inkSub}/><Text numberOfLines={1} style={{fontSize:13,fontWeight:"700",color:theme.ink}}>{pin?"전체 동선":trip.name+" · "+(day+1)+"일차"}</Text></TossPressable>
  <View style={{flexDirection:"row",alignItems:"center",backgroundColor:"white",borderRadius:14,...floatShadow}}>
- {[-1,1].map(dir=><TossPressable key={dir} accessibilityLabel={dir<0?"이전 일차":"다음 일차"} onPress={()=>changeDay((day+dir+trip.days.length)%trip.days.length)} style={{padding:12}}><Icon name={dir<0?"chevron-left":"chevron-right"} size={17} color={color}/></TossPressable>)}
+ {[-1,1].map(dir=><TossPressable key={dir} accessibilityLabel={dir<0?"이전 일차":"다음 일차"} onPress={()=>changeDay((day+dir+trip.days.length)%trip.days.length)} style={{padding:14}}><Icon name={dir<0?"chevron-left":"chevron-right"} size={17} color={theme.inkSub}/></TossPressable>)}
  </View></View>
  {desktop&&<View pointerEvents="none" style={{position:"absolute",left:16,bottom:30,backgroundColor:"#ffffffee",paddingHorizontal:14,paddingVertical:10,borderRadius:12,flexDirection:"row",alignItems:"center",gap:8,...floatShadow}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:color}}/><Text style={{fontSize:12,fontWeight:"600",color:theme.inkSub}}>{day+1}일차 · {route.length}곳 표시 · 점선은 방문 순서</Text></View>}
  </View>;
- const content=<ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:20,paddingBottom:28}} showsVerticalScrollIndicator={true}>{children}</ScrollView>;
+ const content=<ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:20,paddingBottom:24}} showsVerticalScrollIndicator={true}>{children}</ScrollView>;
 
  if(!showMap)return <View style={{flex:1,backgroundColor:theme.bg,minHeight:0}}>
  <View style={{flex:1,width:"100%",maxWidth:760,alignSelf:"center",minHeight:0}}>
@@ -139,14 +133,14 @@ export default function MapHome({trip,day,changeDay,focus,reset,edit,subtitle,dd
  </View>;
  if(desktop)return <View style={{flex:1,minHeight:0}}>
  <View style={{flex:1,minHeight:0,flexDirection:"row"}}>
- <View style={{width:width>=1200?400:360,backgroundColor:"white",borderRightWidth:1,borderColor:theme.line}}>
- {toolbar}{content}{footer&&<View style={{paddingHorizontal:20,paddingVertical:14,borderTopWidth:1,borderColor:theme.line,backgroundColor:"white"}}>{footer}</View>}
+ <View style={{width:width>=1200?392:352,backgroundColor:"white",borderRightWidth:1,borderColor:theme.line}}>
+ {toolbar}{content}{footer&&<View style={{paddingHorizontal:24,paddingVertical:16,backgroundColor:"white"}}>{footer}</View>}
  </View>{map}
  </View></View>;
  return <View style={{flex:1,overflow:"hidden"}}>
  {map}
- <Animated.View style={{height:size,flexShrink:0,backgroundColor:"white",borderTopLeftRadius:26,borderTopRightRadius:26,overflow:"hidden",boxShadow:"0 -6px 24px #1234261a",marginTop:-20}}>
- <Grip {...{start,move,end,step}}/>{info}{index!==0&&toolbar}{index!==0&&content}{index!==0&&footer&&<View style={{paddingHorizontal:20,paddingVertical:12,borderTopWidth:1,borderColor:theme.line,backgroundColor:"white"}}>{footer}</View>}
+ <Animated.View style={{height:size,flexShrink:0,backgroundColor:"white",borderTopLeftRadius:24,borderTopRightRadius:24,overflow:"hidden",...floatShadow}}>
+ <Grip {...{start,move,end,step}}/>{index===0?info:toolbar}{index!==0&&content}{index!==0&&footer&&<View style={{paddingHorizontal:24,paddingTop:10,paddingBottom:16,backgroundColor:"white"}}>{footer}</View>}
  </Animated.View>
  </View>
 }

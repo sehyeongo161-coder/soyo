@@ -11,7 +11,7 @@ import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
 import { centers } from "./Explore";
 import RouteMap from "./RouteMap";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ChipBar, SoyoLogo, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, ChipBar, SoyoLogo, AppIcon as Icon } from "./ui";
 const {
   createInitialState,
   makeId,
@@ -397,7 +397,12 @@ function Planner() {
     D(i);
   };
   const dates = days.map((_, i) => i + 1 + "일차");
-  const dayPicker = <ChipBar options={dates} value={dates[safeDay]} select={x => changeDay(dates.indexOf(x))} />;
+  const dayPicker = <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:2}}>
+    {dates.map((label,i)=><TossPressable key={label} accessibilityLabel={label} onPress={()=>changeDay(i)} hoverBg={i===safeDay?"#E2EEE6":"#ECEFF2"}
+      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:i===safeDay?"#EDF6F0":"#F2F4F6"}}>
+      <Text style={txt(13,"600",i===safeDay?"#247A50":theme.inkSub)}>{label}</Text>
+    </TossPressable>)}
+  </ScrollView>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
   const subtitle = [b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
@@ -478,30 +483,25 @@ function Planner() {
       } : d)
     })} />)}
  </View>;
-  const homeToolbar = <View style={{
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderColor: theme.line,
-    gap: 12,
-    backgroundColor: "white"
-  }}>
- <SegmentedControl options={["일정", "준비물", "경비"]} value={mode} onChange={M} />
- {mode === "준비물" ? <View style={space}><Text style={txt(13, "700", theme.ink)}>{t.checklist.filter(x => x.checked).length} / {t.checklist.length}개 챙겼어요</Text><Text style={txt(12, "600", theme.green)}>{t.checklist.length ? Math.round(t.checklist.filter(x => x.checked).length / t.checklist.length * 100) + "%" : "0%"}</Text></View> : dayPicker}
- {mode === "일정" && <View style={space}><Text style={txt(12, "500", theme.gray)}>{items.length}개 일정 · 지도 표시 {items.filter(x => locationOf(t, x)).length}곳</Text><TossPressable accessibilityLabel="여행 메모" onPress={notes} style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 5,
-        backgroundColor: theme.bg,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 99
-      }}><Icon name="file-text" size={12} color={theme.inkSub} /><Text style={txt(11, "700", theme.inkSub)}>여행 메모</Text></TossPressable></View>}
- </View>;
+  const homeToolbar = <View style={{paddingHorizontal:24,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
+    <View style={{flexDirection:"row",gap:24,borderBottomWidth:1,borderColor:theme.line}}>
+      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>M(tab)}
+        style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
+        <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
+      </Pressable>)}
+    </View>
+    {mode === "준비물" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text></View> : dayPicker}
+    {mode === "일정" && <View style={space}>
+      <Text style={txt(12,"500",theme.inkSub)}>{items.length}개 일정 · 지도에 {items.filter(x=>locationOf(t,x)).length}곳</Text>
+      <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F2F4F6" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
+        <Icon name="file-text" size={14} color={theme.inkSub}/><Text style={txt(12,"600",theme.inkSub)}>메모</Text>
+      </TossPressable>
+    </View>}
+  </View>;
   const homeFooter = <TossButton solid title={mode === "일정" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
-    minHeight: 54,
-    borderRadius: 16
+    minHeight: 48,
+    backgroundColor: "#247A50",
+    borderRadius: 14
   }} />;
   return <View style={{
     flex: 1,
