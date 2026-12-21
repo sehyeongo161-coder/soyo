@@ -75,8 +75,9 @@ function tripMetrics(t) {
   const isOngoing = delta !== null && delta <= 0 && -delta < days.length;
   const dayIndex = isOngoing ? Math.min(days.length - 1, Math.max(0, -delta)) : 0;
   const targetItems = days[dayIndex]?.items || [];
-  const nextPlace =
-    targetItems.find((x) => !x.completed)?.place || targetItems[0]?.place || "";
+  const nextItem = targetItems.find((x) => !x.completed) || targetItems[0] || null;
+  const nextPlace = nextItem?.place || "";
+  const nextTime = nextItem?.time || "";
   const duration =
     days.length <= 1 ? "당일치기" : days.length - 1 + "박 " + days.length + "일";
 
@@ -110,6 +111,7 @@ function tripMetrics(t) {
     isCompleted,
     isOngoing,
     nextPlace,
+    nextTime,
     duration,
     ddayLabel,
     ddayTone,
@@ -180,20 +182,22 @@ function KoreaTripMap({
   return (
     <View style={{ ...box, padding: compact ? 18 : 22, gap: 14 }}>
       <View style={row}>
-        <View style={{ gap: 2 }}>
+        <View style={{ gap: 3, flex: 1 }}>
           <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
-            내 여행 지도
+            나의 발자취
           </Text>
-          <Text style={{ fontSize: 12, color: theme.gray }}>
-            지역을 눌러 필터하거나 새 여행을 시작해요
+          <Text style={{ fontSize: 12, color: theme.inkSub, fontWeight: "600" }}>
+            {visitedCount > 0
+              ? `지금까지 ${visitedCount}개 지역 · 총 ${trips.length}번 떠났어요`
+              : trips.length > 0
+                ? `예정된 ${plannedCount}개 지역 · 총 ${trips.length}개의 여행`
+                : "지도를 눌러 첫 여행을 시작해 보세요"}
           </Text>
         </View>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <Badge label={`방문 ${visitedCount}`} tone="green" />
-          {plannedCount > 0 && (
-            <Badge label={`예정 ${plannedCount}`} tone="warn" />
-          )}
-        </View>
+        <Badge
+          label={visitedCount > 0 ? `방문 ${visitedCount}` : `예정 ${plannedCount}`}
+          tone={visitedCount > 0 ? "green" : plannedCount > 0 ? "warn" : "neutral"}
+        />
       </View>
 
       <View
@@ -466,28 +470,12 @@ function HeroSlot({ trips, activeTrip, select, add, openSettings }) {
 
   const m = tripMetrics(activeTrip);
   return (
-    <View style={{ ...box, gap: 18 }}>
+    <View style={{ ...box, gap: 16 }}>
       <View style={row}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            flexWrap: "wrap",
-            flex: 1,
-          }}
-        >
-          <Badge label={m.ddayLabel} tone={m.ddayTone} />
-          <Text style={{ fontSize: 13, fontWeight: "700", color: theme.green }}>
-            {activeTrip.province} · {activeTrip.basic?.status}
-          </Text>
-        </View>
-        <TossButton
-          title="새 여행"
-          icon="plus"
-          small
-          onPress={() => add()}
-        />
+        <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
+          {activeTrip.province} · {activeTrip.basic?.status || "계획 중"}
+        </Text>
+        <Badge label={m.ddayLabel} tone={m.ddayTone} />
       </View>
 
       <View style={{ gap: 5 }}>
@@ -502,90 +490,96 @@ function HeroSlot({ trips, activeTrip, select, add, openSettings }) {
           {activeTrip.name}
         </Text>
         <Text style={muted}>
-          {activeTrip.basic?.travelDate || "날짜를 정해 보세요"} · {m.duration} ·{" "}
+          {activeTrip.basic?.travelDate || "날짜 미정"} · {m.duration} ·{" "}
           {activeTrip.basic?.people || 1}명
-          {activeTrip.basic?.departure ? ` · ${activeTrip.basic.departure} 출발` : ""}
         </Text>
+        {!!m.nextPlace && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              marginTop: 4,
+            }}
+          >
+            <Icon name="clock" size={13} color={theme.green} />
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: 13, fontWeight: "700", color: theme.green, flex: 1 }}
+            >
+              다음 일정 · {m.nextTime ? `${m.nextTime} ` : ""}{m.nextPlace}
+            </Text>
+          </View>
+        )}
       </View>
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-        <View
-          style={{
-            flex: 1,
-            minWidth: 105,
-            backgroundColor: theme.surfaceTint,
-            borderRadius: 16,
-            padding: 14,
-            gap: 4,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>
-            일정
-          </Text>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink }}>
-            {m.itemCount}개
-          </Text>
-          <Text numberOfLines={1} style={{ fontSize: 11, color: theme.inkSub }}>
-            {m.nextPlace ? `다음 · ${m.nextPlace}` : "첫 일정을 추가해요"}
-          </Text>
-        </View>
-
-        <View
-          style={{
-            flex: 1,
-            minWidth: 105,
-            backgroundColor: theme.surfaceTint,
-            borderRadius: 16,
-            padding: 14,
-            gap: 4,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>
-            준비물
-          </Text>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink }}>
-            {m.checkTotal > 0 ? `${m.checkDone}/${m.checkTotal}` : "0개"}
-          </Text>
-          <Text style={{ fontSize: 11, color: theme.inkSub }}>
-            {m.checkTotal > 0
-              ? m.checkDone === m.checkTotal
-                ? "모두 챙겼어요"
-                : `${m.checkTotal - m.checkDone}개 남았어요`
-              : "아직 비어 있어요"}
-          </Text>
-        </View>
-
-        <View
-          style={{
-            flex: 1,
-            minWidth: 105,
-            backgroundColor: theme.surfaceTint,
-            borderRadius: 16,
-            padding: 14,
-            gap: 4,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>
-            경비
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={{ fontSize: 17, fontWeight: "800", color: theme.ink }}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {[
+          {
+            label: "일정",
+            value: `${m.itemCount}곳`,
+            sub: m.itemCount > 0 ? "일정 보기" : "추가하기",
+            icon: "map-pin",
+            tab: "일정",
+          },
+          {
+            label: "준비물",
+            value: m.checkTotal > 0 ? `${m.checkDone}/${m.checkTotal}` : "0개",
+            sub:
+              m.checkTotal > 0 && m.checkDone === m.checkTotal
+                ? "준비 끝"
+                : "체크하기",
+            icon: "check-square",
+            tab: "준비물",
+          },
+          {
+            label: "경비",
+            value: m.spent > 0 ? money(m.spent) : "0원",
+            sub: m.budget > 0 ? `예산 ${money(m.budget)}` : "기록하기",
+            icon: "credit-card",
+            tab: "경비",
+          },
+        ].map((item) => (
+          <TossPressable
+            key={item.tab}
+            accessibilityLabel={`${activeTrip.name} ${item.label} 열기`}
+            onPress={() => select(activeTrip, item.tab)}
+            hoverBg={theme.greenSoft}
+            scaleTo={0.97}
+            style={{
+              flex: 1,
+              backgroundColor: theme.surfaceTint,
+              borderRadius: 16,
+              paddingVertical: 13,
+              paddingHorizontal: 12,
+              gap: 3,
+            }}
           >
-            {money(m.spent)}
-          </Text>
-          <Text numberOfLines={1} style={{ fontSize: 11, color: theme.inkSub }}>
-            {m.budget > 0 ? `예산 ${money(m.budget)}` : "예산을 정할 수 있어요"}
-          </Text>
-        </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Icon name={item.icon} size={12} color={theme.gray} />
+              <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>
+                {item.label}
+              </Text>
+            </View>
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: 16, fontWeight: "800", color: theme.ink }}
+            >
+              {item.value}
+            </Text>
+            <Text numberOfLines={1} style={{ fontSize: 11, color: theme.green, fontWeight: "600" }}>
+              {item.sub}
+            </Text>
+          </TossPressable>
+        ))}
       </View>
 
       <TossButton
         title="이어서 계획하기"
         icon="arrow-right"
         solid
-        onPress={() => select(activeTrip)}
-        style={{ minHeight: 54, borderRadius: 16 }}
+        onPress={() => select(activeTrip, "일정")}
+        style={{ minHeight: 52, borderRadius: 16 }}
       />
     </View>
   );
@@ -649,23 +643,9 @@ function TripListRow({ trip, isFeatured, onPress, last }) {
           >
             {trip.name}
           </Text>
-          <Text style={{ fontSize: 12, fontWeight: "700", color: theme.green }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: isFeatured ? theme.green : theme.gray }}>
             {trip.province}
           </Text>
-          {isFeatured && (
-            <View
-              style={{
-                backgroundColor: theme.warnSoft,
-                paddingHorizontal: 7,
-                paddingVertical: 2,
-                borderRadius: 99,
-              }}
-            >
-              <Text style={{ fontSize: 10, fontWeight: "700", color: theme.warn }}>
-                다가오는 여행
-              </Text>
-            </View>
-          )}
         </View>
 
         <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
@@ -716,18 +696,22 @@ function OverseasOverviewCard({
   return (
     <View style={{ ...box, gap: 16 }}>
       <View style={row}>
-        <View style={{ gap: 2 }}>
+        <View style={{ gap: 3, flex: 1 }}>
           <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
-            해외 여행 · Google Maps
+            나의 해외 발자취
           </Text>
-          <Text style={{ fontSize: 12, color: theme.gray }}>
-            해외 일정은 구글맵 검색으로 장소를 찾아요
+          <Text style={{ fontSize: 12, color: theme.inkSub, fontWeight: "600" }}>
+            {visitedCount > 0
+              ? `지금까지 ${visitedCount}개 나라 · 총 ${trips.length}번 떠났어요`
+              : trips.length > 0
+                ? `예정된 ${plannedCount}개 나라 · 구글맵으로 장소를 찾아요`
+                : "해외 여행은 구글맵 검색으로 장소를 찾아요"}
           </Text>
         </View>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <Badge label={`방문 ${visitedCount}`} tone="green" />
-          {plannedCount > 0 && <Badge label={`예정 ${plannedCount}`} tone="warn" />}
-        </View>
+        <Badge
+          label={visitedCount > 0 ? `방문 ${visitedCount}` : `예정 ${plannedCount}`}
+          tone={visitedCount > 0 ? "green" : plannedCount > 0 ? "warn" : "neutral"}
+        />
       </View>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
@@ -1015,9 +999,9 @@ function RecommendedSection({ scope, existingTrips, onCreatePreset, isDesktop })
     <View style={{ ...box, gap: 14 }}>
       <View style={row}>
         <View style={{ gap: 2, flex: 1 }}>
-          <Text style={title}>추천 여행지</Text>
+          <Text style={title}>가볍게 떠나는 추천 코스</Text>
           <Text style={{ fontSize: 12, color: theme.gray }}>
-            코스를 누르면 대표 명소 3곳이 담긴 새 여행을 바로 만들어요
+            옆으로 넘겨 보고 누르면 1일차 코스로 바로 시작해요
           </Text>
         </View>
       </View>
@@ -1034,7 +1018,11 @@ function RecommendedSection({ scope, existingTrips, onCreatePreset, isDesktop })
           <TossButton small title="전체 추천 보기" onPress={() => setSelectedTheme("전체")} />
         </View>
       ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 10, paddingRight: 4 }}
+        >
           {cards.map((item) => {
             const alreadyIn = existingNames.has(item.name);
             const durLabel =
@@ -1044,87 +1032,67 @@ function RecommendedSection({ scope, existingTrips, onCreatePreset, isDesktop })
                 key={item.id}
                 accessibilityLabel={`${item.name} 추천 코스로 여행 만들기`}
                 onPress={() => onCreatePreset?.(item)}
-                hoverBg="#F5F9F7"
-                scaleTo={0.985}
+                hoverBg="#F5FBF1"
+                scaleTo={0.98}
                 style={{
-                  width: isDesktop ? "48.8%" : "100%",
+                  width: isDesktop ? 268 : 248,
                   backgroundColor: theme.surfaceTint,
-                  borderRadius: 18,
+                  borderRadius: 20,
                   padding: 16,
-                  gap: 11,
+                  gap: 12,
                 }}
               >
                 <View style={row}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 9, flex: 1 }}>
-                    <View
-                      style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 13,
-                        backgroundColor: item.accentSoft,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Icon
-                        name={isOverseas ? "globe" : "map-pin"}
-                        size={17}
-                        color={item.accent}
-                      />
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Text
-                          numberOfLines={1}
-                          style={{ fontSize: 16, fontWeight: "800", color: theme.ink }}
-                        >
-                          {item.name}
-                        </Text>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: item.accent }}>
-                          {item.province}
-                        </Text>
-                      </View>
-                      <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
-                        {item.tagline}
-                      </Text>
-                    </View>
+                  <View
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 12,
+                      backgroundColor: item.accentSoft,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Icon
+                      name={isOverseas ? "globe" : "map-pin"}
+                      size={16}
+                      color={item.accent}
+                    />
                   </View>
-                  <Badge label={durLabel} tone="neutral" />
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.gray }}>
+                    {durLabel}
+                  </Text>
                 </View>
 
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
-                  {item.spots.map((s, idx) => (
-                    <View
-                      key={s.place}
-                      style={{
-                        backgroundColor: theme.surface,
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 8,
-                      }}
+                <View style={{ gap: 4 }}>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}
                     >
-                      <Text style={{ fontSize: 11, fontWeight: "600", color: theme.inkSub }}>
-                        {idx + 1}. {s.place}
-                      </Text>
-                    </View>
-                  ))}
+                      {item.name}
+                    </Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: item.accent }}>
+                      {item.province}
+                    </Text>
+                  </View>
+                  <Text numberOfLines={2} style={{ fontSize: 13, color: theme.inkSub, lineHeight: 19, minHeight: 38 }}>
+                    {item.tagline}
+                  </Text>
                 </View>
 
                 <View style={{ ...row, paddingTop: 2 }}>
-                  <Text style={{ fontSize: 11, color: theme.gray }}>
-                    {alreadyIn ? "이미 내 여행에 있어요" : "지도 좌표 포함 · 1일차 자동 구성"}
+                  <Text numberOfLines={1} style={{ fontSize: 11, color: theme.gray, flex: 1 }}>
+                    {alreadyIn ? "이미 내 여행에 있어요" : item.spots.map((s) => s.place).slice(0, 2).join(" · ")}
                   </Text>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "800", color: theme.green }}>
-                      이 코스로 시작
-                    </Text>
-                    <Icon name="arrow-right" size={13} color={theme.green} />
-                  </View>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: theme.green }}>
+                    시작 →
+                  </Text>
                 </View>
               </TossPressable>
             );
           })}
-        </View>
+        </ScrollView>
       )}
     </View>
   );

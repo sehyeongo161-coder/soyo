@@ -205,7 +205,7 @@ function Planner() {
   const expenses = t.ledger["day" + (safeDay + 1)] || [];
   const spent = total(t);
   const delta = offset(b.travelDate);
-  const select = x => {
+  const select = (x, initialMode = "일정") => {
     set({
       ...data,
       selectedId: x.id
@@ -213,7 +213,7 @@ function Planner() {
     focusOn(null);
     D(0);
     P(0);
-    M("일정");
+    M(initialMode);
   };
   const patch = change => set({
     ...data,
