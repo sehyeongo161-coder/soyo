@@ -34,7 +34,7 @@ export default function NaverMap({children,onPick,...options}){
  clearTimeout(timer)
  dispose=drawNaver(m,root.current,JSON.parse(config),p=>callback.current?.(p))
  }).catch(fallback)
- return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback);dispose?.()}
+ return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback);try{dispose?.()}catch(error){console.warn("NAVER map cleanup failed",error)}}
  },[config,failed,enabled])
  if(!enabled)return children
  if(failed||unavailable)return <div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column'}}><div role="status" style={{padding:4,fontSize:12,color:'#974721',background:'#fff3db'}}>네이버 지도 연결 실패 · 기본 지도 사용 중</div><div style={{flex:1,minHeight:0}}>{children}</div></div>

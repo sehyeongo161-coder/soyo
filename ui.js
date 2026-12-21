@@ -72,6 +72,7 @@ export function injectWebStyles() {
   document.head.appendChild(style);
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export function TossPressable({
   children,
   onPress,
@@ -105,28 +106,14 @@ export function TossPressable({
   };
 
   return (
-    <Pressable
-      disabled={disabled}
-      onPress={onPress}
-      onPressIn={pressIn}
-      onPressOut={pressOut}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      hitSlop={hitSlop}
-      accessibilityRole={accessibilityRole}
-      accessibilityLabel={accessibilityLabel}
-      style={Platform.OS === "web" ? { cursor: disabled ? "default" : "pointer" } : undefined}
-    >
-      <Animated.View
-        style={[
-          style,
-          hovered && hoverBg ? { backgroundColor: hoverBg } : null,
-          { transform: [{ scale }] },
-        ]}
-      >
-        {children}
-      </Animated.View>
-    </Pressable>
+    <AnimatedPressable
+      disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}
+      onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
+      hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
+      style={[style,hovered&&hoverBg?{backgroundColor:hoverBg}:null,
+        {transform:[{scale}]},Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
+      {children}
+    </AnimatedPressable>
   );
 }
 

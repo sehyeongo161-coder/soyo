@@ -10,8 +10,13 @@
       "supportsTablet": true
     },
     "web": {
-      "favicon": "./assets/soyo.png"
+      "favicon": "./assets/soyo.png",
+      "output": "single"
     },
-    "plugins": ["expo-font"]
+    "plugins": [
+      "expo-font",
+      "expo-router"
+    ],
+    "scheme": "soyo"
   }
 }

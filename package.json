@@ -1,13 +1,16 @@
 {
   "name": "soyo",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.4",
+    "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.1.1",
     "expo-status-bar": "~58.0.6",
     "firebase": "^13.5.1",
     "leaflet": "^1.9.4",
@@ -16,6 +19,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
     "react-native-web": "^0.21.4",
     "react-native-webview": "^14.0.1"
@@ -24,7 +28,15 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "lint": "eslint Planner.js MapHome.js PhaseScreens.js src/app PlaceSearch.js placeResult.js server/placeSearch.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test model.test.js route.test.js naverLayer.test.js placeSearch.test.js"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "typescript": "~6.0.3"
+  }
 }

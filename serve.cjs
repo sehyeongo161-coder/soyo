@@ -2,6 +2,14 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 
+const serverEnvFile = path.join(__dirname, ".env.server.local");
+if (fs.existsSync(serverEnvFile)) {
+  process.loadEnvFile(serverEnvFile);
+}
+
+const {createPlaceSearch,fileUsage}=require('./server/placeSearch.cjs');
+const positive=(key,fallback)=>{const value=process.env[key];return value!==undefined&&/^[0-9]+$/.test(value)?Math.min(Number(value),1000000):fallback};
+const searchPlaces=createPlaceSearch({clientId:process.env.NAVER_SEARCH_CLIENT_ID,clientSecret:process.env.NAVER_SEARCH_CLIENT_SECRET,googleApiKey:process.env.GOOGLE_MAPS_API_KEY,store:fileUsage(path.join(__dirname,'.search-usage.local.json')),dailyLimit:positive('NAVER_SEARCH_DAILY_LIMIT',500),monthlyLimit:positive('NAVER_SEARCH_MONTHLY_LIMIT',10000)});
 const web = path.join(__dirname, "web-dist");
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -18,9 +26,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(404);
     return res.end();
   }
-  const urlPath = (req.url || "/").split("?")[0];
+  const requestUrl=new URL(req.url||"/","http://"+req.headers.host);
+  const urlPath=requestUrl.pathname;
+  if(urlPath==="/api/places/search")return searchPlaces(req,res,requestUrl);
   const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-  const file = path.resolve(web, rel);
+  let file = path.resolve(web, rel);
+  if(!path.extname(rel)&&!fs.existsSync(file))file=path.join(web,"index.html");
   if (!file.startsWith(web) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
     res.writeHead(404);
     return res.end();

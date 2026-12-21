@@ -1,0 +1,139 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {createPlaceSearch}=require("./server/placeSearch.cjs");
+const {positionOf,normalizePlace}=require("./placeResult");
+const now=()=>new Date("2026-12-21T02:00:00Z");
+function fixture(extra={}){
+ let stored={};
+ const store={load:()=>structuredClone(stored),save:value=>{stored=structuredClone(value)}};
+ const options={clientId:"fake-id",clientSecret:"fake-secret",store,now,fetchImpl:async()=>({ok:true,json:async()=>({items:[{title:"<b>사성암</b>",roadAddress:"전남 구례군",mapx:"1274808500",mapy:"351801700",category:"관광"}]})}),...extra};
+ return {handler:createPlaceSearch(options),options,usage:()=>stored};
+}
+async function run(handler,{method="GET",headers={},query="구례 사성암"}={}){
+ let body="",status;
+ const response={setHeader(){},writeHead(s){status=s},end(s){body=s}};
+ await handler({method,headers:{host:"localhost:8190",...headers}},response,new URL("http://localhost:8190/api/places/search?q="+encodeURIComponent(query)));
+ return {status,body:JSON.parse(body)};
+}
+test("coordinates, safe display text and result order",()=>{
+ assert.deepEqual(positionOf("1274808500","351801700"),[35.18017,127.48085]);
+ assert.deepEqual(positionOf("127.48","35.18"),[35.18,127.48]);
+ assert.equal(positionOf("",""),null);
+ assert.equal(positionOf("invalid","35"),null);
+ const p=normalizePlace({title:"<b>A</b> &amp; B",link:"javascript:alert(1)",category:"카페,디저트>카페"});
+ assert.equal(p.name,"A & B");assert.equal(p.link,"");assert.equal(p.type,"카페");
+});
+test("success keeps keys on upstream headers only",async()=>{
+ let url,headers;
+ const f=fixture({fetchImpl:async(u,o)=>{url=u;headers=o.headers;return {ok:true,json:async()=>({items:[{title:"A",mapx:"127.1",mapy:"35.1"},{title:"B"}]})}}});
+ const r=await run(f.handler);
+ assert.equal(r.status,200);
+ assert.deepEqual(r.body.items.map(x=>x.name),["A","B"]);
+ assert.equal(url.origin,"https://naverapihub.apigw.ntruss.com");
+ assert.equal(url.searchParams.get("display"),"5");
+ assert.equal(headers["X-NCP-APIGW-API-KEY"],"fake-secret");
+ assert.equal(JSON.stringify(r.body).includes("fake-secret"),false);
+});
+test("invalid queries, cross origin and unsupported methods never call NAVER",async()=>{
+ let calls=0;
+ const f=fixture({fetchImpl:async()=>{calls++;throw Error()}});
+ assert.equal((await run(f.handler,{query:"a"})).status,400);
+ assert.equal((await run(f.handler,{headers:{origin:"https://untrusted.example"}})).status,403);
+ assert.equal((await run(f.handler,{headers:{"sec-fetch-site":"cross-site"}})).status,403);
+ assert.equal((await run(f.handler,{method:"POST"})).status,405);
+ assert.equal(calls,0);
+});
+test("daily quota persists across handler restart",async()=>{
+ const f=fixture({dailyLimit:1});
+ assert.equal((await run(f.handler)).status,200);
+ const restart=createPlaceSearch(f.options);
+ assert.equal((await run(restart)).status,429);
+ assert.equal(f.usage().dayCount,1);
+});
+test("monthly quota survives day change and resets next month",async()=>{
+ let date=now();
+ const f=fixture({monthlyLimit:1,now:()=>date});
+ assert.equal((await run(f.handler)).status,200);
+ date=new Date("2026-12-22T02:00:00Z");
+ assert.equal((await run(f.handler)).status,429);
+ date=new Date("2027-01-01T02:00:00Z");
+ assert.equal((await run(f.handler)).status,200);
+});
+test("failure responses redact upstream details and count attempted requests",async()=>{
+ const f=fixture({fetchImpl:async()=>{throw Error("fake-secret upstream-details")}});
+ const r=await run(f.handler);
+ assert.equal(r.status,502);
+ assert.equal(JSON.stringify(r.body).includes("fake-secret"),false);
+ assert.equal(f.usage().dayCount,1);
+});
+test("missing keys or broken quota storage prevents upstream calls",async()=>{
+ assert.equal((await run(fixture({clientSecret:""}).handler)).status,503);
+ assert.equal((await run(fixture({store:{load(){throw Error()}}}).handler)).status,503);
+ assert.equal((await run(fixture({store:{load:()=>({}),save(){throw Error()}}}).handler)).status,503);
+});
+test("concurrent requests are capped",async()=>{
+ let finish;
+ const f=fixture({maxConcurrent:1,fetchImpl:()=>new Promise(r=>finish=r)});
+ const first=run(f.handler);
+ assert.equal((await run(f.handler)).status,429);
+ finish({ok:true,json:async()=>({items:[]})});
+ assert.equal((await first).status,200);
+});
+test("google places search keeps api key on upstream headers and normalizes results",async()=>{
+ let url,opts;
+ const f=fixture({
+  googleApiKey:"fake-google-key",
+  fetchImpl:async(u,o)=>{
+   url=u;opts=o;
+   return {
+    ok:true,
+    json:async()=>({
+     places:[
+      {
+       id:"ChIJ123",
+       displayName:{text:"도쿄 타워"},
+       formattedAddress:"4 Chome-2-8 Shibakoen, Minato City, Tokyo",
+       location:{latitude:35.65858,longitude:139.74543},
+       primaryTypeDisplayName:{text:"관광 명소"},
+       types:["tourist_attraction"],
+       googleMapsUri:"https://maps.google.com/?cid=123"
+      }
+     ]
+    })
+   };
+  }
+ });
+ let body="",status;
+ const response={setHeader(){},writeHead(s){status=s},end(s){body=s}};
+ await f.handler(
+  {method:"GET",headers:{host:"localhost:8190"}},
+  response,
+  new URL("http://localhost:8190/api/places/search?provider=google&q="+encodeURIComponent("도쿄 타워"))
+ );
+ const parsed=JSON.parse(body);
+ assert.equal(status,200);
+ assert.equal(parsed.source,"GOOGLE");
+ assert.equal(parsed.items[0].name,"도쿄 타워");
+ assert.deepEqual(parsed.items[0].position,[35.65858,139.74543]);
+ assert.equal(url.origin,"https://places.googleapis.com");
+ assert.equal(opts.method,"POST");
+ assert.equal(opts.headers["X-Goog-Api-Key"],"fake-google-key");
+ assert.equal(body.includes("fake-google-key"),false);
+});
+test("missing google api key returns 503 with fallback link and rejects unknown provider",async()=>{
+ const f=fixture({googleApiKey:""});
+ let body="",status;
+ const response={setHeader(){},writeHead(s){status=s},end(s){body=s}};
+ await f.handler(
+  {method:"GET",headers:{host:"localhost:8190"}},
+  response,
+  new URL("http://localhost:8190/api/places/search?provider=google&q="+encodeURIComponent("도쿄 타워"))
+ );
+ assert.equal(status,503);
+ assert.ok(JSON.parse(body).searchUrl.includes("google.com/maps"));
+ await f.handler(
+  {method:"GET",headers:{host:"localhost:8190"}},
+  response,
+  new URL("http://localhost:8190/api/places/search?provider=unknown&q="+encodeURIComponent("도쿄 타워"))
+ );
+ assert.equal(status,400);
+});

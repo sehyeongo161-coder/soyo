@@ -1,0 +1,226 @@
+const fs = require("fs");
+const path = require("path");
+const { normalizePlace, normalizeGooglePlace } = require("../placeResult");
+
+function fileUsage(filename) {
+  return {
+    load() {
+      return fs.existsSync(filename)
+        ? JSON.parse(fs.readFileSync(filename, "utf8"))
+        : {};
+    },
+    save(value) {
+      fs.mkdirSync(path.dirname(filename), { recursive: true });
+      const temp = filename + ".tmp";
+      fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
+      fs.renameSync(temp, filename);
+    },
+  };
+}
+
+function createPlaceSearch({
+  clientId,
+  clientSecret,
+  googleApiKey,
+  store,
+  fetchImpl = fetch,
+  now = () => new Date(),
+  dailyLimit = 500,
+  monthlyLimit = 10000,
+  perMinute = 12,
+  maxConcurrent = 2,
+}) {
+  let usage,
+    storeFailed = false,
+    active = 0,
+    windowStart = 0,
+    windowCount = 0;
+  try {
+    usage = store.load();
+    if (!usage || typeof usage !== "object") throw Error();
+  } catch {
+    storeFailed = true;
+  }
+
+  function reply(res, status, body) {
+    res.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(JSON.stringify(body));
+  }
+
+  return async function search(req, res, url) {
+    if (req.method !== "GET")
+      return reply(res, 405, { message: "검색은 GET 요청으로 이용해 주세요." });
+    const origin = req.headers.origin;
+    if (
+      req.headers["sec-fetch-site"] === "cross-site" ||
+      (origin && origin !== "http://" + req.headers.host)
+    )
+      return reply(res, 403, {
+        message: "이 주소에서는 검색을 요청할 수 없어요.",
+      });
+
+    const query = (url.searchParams.get("q") || "").trim();
+    if (query.length < 2 || query.length > 100)
+      return reply(res, 400, { message: "검색어를 2~100자로 입력해 주세요." });
+
+    const provider = (url.searchParams.get("provider") || "naver").toLowerCase();
+    if (provider !== "naver" && provider !== "google")
+      return reply(res, 400, {
+        message: "지원하지 않는 검색 엔진이에요.",
+      });
+
+    if (provider === "naver" && (!clientId || !clientSecret))
+      return reply(res, 503, {
+        message: "네이버 검색 연결을 준비 중이에요. 직접 추가를 이용해 주세요.",
+      });
+
+    if (provider === "google" && !googleApiKey)
+      return reply(res, 503, {
+        message:
+          "구글맵 검색 키가 아직 없어요. .env.server.local에 GOOGLE_MAPS_API_KEY를 설정하고 서버를 재시작해 주세요.",
+        searchUrl:
+          "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(query),
+      });
+
+    if (storeFailed)
+      return reply(res, 503, {
+        message: "검색 사용량을 확인할 수 없어요. 서버 상태를 확인해 주세요.",
+      });
+
+    const date = now(),
+      timestamp = date.getTime(),
+      day = date.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }),
+      month = day.slice(0, 7);
+    const dayCount = usage.day === day ? usage.dayCount : 0,
+      monthCount = usage.month === month ? usage.monthCount : 0;
+    if (
+      !Number.isSafeInteger(dayCount) ||
+      !Number.isSafeInteger(monthCount) ||
+      dayCount < 0 ||
+      monthCount < 0
+    )
+      return reply(res, 503, { message: "검색 사용량 설정을 확인해 주세요." });
+    if (dayCount >= dailyLimit || monthCount >= monthlyLimit)
+      return reply(res, 429, {
+        message: "앱의 검색 이용 한도에 도달했어요. 직접 추가를 이용해 주세요.",
+      });
+    if (timestamp - windowStart >= 60000) {
+      windowStart = timestamp;
+      windowCount = 0;
+    }
+    if (windowCount >= perMinute || active >= maxConcurrent) {
+      res.setHeader("Retry-After", "60");
+      return reply(res, 429, {
+        message: "검색 요청이 많아요. 잠시 후 다시 검색해 주세요.",
+      });
+    }
+
+    const next = {
+      day,
+      month,
+      dayCount: dayCount + 1,
+      monthCount: monthCount + 1,
+    };
+    try {
+      store.save(next);
+      usage = next;
+    } catch {
+      storeFailed = true;
+      return reply(res, 503, {
+        message: "검색 사용량을 저장할 수 없어요. 직접 추가를 이용해 주세요.",
+      });
+    }
+
+    windowCount++;
+    active++;
+    try {
+      if (provider === "google") {
+        const target = new URL(
+          "https://places.googleapis.com/v1/places:searchText",
+        );
+        const upstream = await fetchImpl(target, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": googleApiKey,
+            "X-Goog-FieldMask":
+              "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryTypeDisplayName,places.googleMapsUri",
+          },
+          body: JSON.stringify({
+            textQuery: query,
+            languageCode: "ko",
+            pageSize: 5,
+          }),
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!upstream.ok)
+          return reply(res, upstream.status === 429 ? 429 : 502, {
+            message:
+              upstream.status === 429
+                ? "구글맵 검색 이용 한도에 도달했어요."
+                : "구글맵 검색에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+          });
+        const data = await upstream.json();
+        const rawPlaces = Array.isArray(data.places) ? data.places : [];
+        const items = rawPlaces.slice(0, 5).map(normalizeGooglePlace);
+        return reply(res, 200, {
+          items,
+          source: "GOOGLE",
+          searchUrl:
+            "https://www.google.com/maps/search/?api=1&query=" +
+            encodeURIComponent(query),
+        });
+      }
+
+      const target = new URL(
+        "https://naverapihub.apigw.ntruss.com/search/v1/local",
+      );
+      target.search = new URLSearchParams({
+        query,
+        display: "5",
+        start: "1",
+        sort: "random",
+        format: "json",
+      });
+      const upstream = await fetchImpl(target, {
+        headers: {
+          "X-NCP-APIGW-API-KEY-ID": clientId,
+          "X-NCP-APIGW-API-KEY": clientSecret,
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!upstream.ok)
+        return reply(res, upstream.status === 429 ? 429 : 502, {
+          message:
+            upstream.status === 429
+              ? "네이버 검색 이용 한도에 도달했어요."
+              : "네이버 검색에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        });
+      const data = await upstream.json();
+      if (!Array.isArray(data.items)) throw Error();
+      const items = data.items.slice(0, 5).map(normalizePlace);
+      return reply(res, 200, {
+        items,
+        source: "NAVER",
+        searchUrl:
+          "https://search.naver.com/search.naver?query=" +
+          encodeURIComponent(query),
+      });
+    } catch {
+      return reply(res, 502, {
+        message: "검색 응답이 늦거나 연결할 수 없어요. 잠시 후 다시 시도해 주세요.",
+      });
+    } finally {
+      active--;
+    }
+  };
+}
+
+module.exports = { createPlaceSearch, fileUsage };

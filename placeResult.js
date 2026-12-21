@@ -1,0 +1,96 @@
+function plain(value) {
+  return String(value || "")
+    .replace(/<[^>]*>/g, "")
+    .replace(
+      /&(?:amp|lt|gt|quot|apos|#39|#x27);/g,
+      (s) =>
+        ({
+          "&amp;": "&",
+          "&lt;": "<",
+          "&gt;": ">",
+          "&quot;": '"',
+          "&apos;": "'",
+          "&#39;": "'",
+          "&#x27;": "'",
+        })[s],
+    );
+}
+
+function positionOf(x, y) {
+  let lng = Number(x),
+    lat = Number(y);
+  if (!String(x ?? "").trim() || !String(y ?? "").trim()) return null;
+  if (Math.abs(lng) > 180 && Math.abs(lat) > 85) {
+    lng /= 1e7;
+    lat /= 1e7;
+  }
+  return Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) < 85 &&
+    Math.abs(lng) <= 180
+    ? [lat, lng]
+    : null;
+}
+
+function categoryType(category) {
+  if (/카페|디저트|베이커리|cafe|coffee|bakery/i.test(category)) return "카페";
+  if (/숙박|호텔|펜션|리조트|모텔|hotel|lodging|resort|hostel/i.test(category))
+    return "숙소";
+  if (
+    /음식|한식|중식|일식|양식|식당|분식|restaurant|food|bar|dining|ramen|sushi/i.test(
+      category,
+    )
+  )
+    return "식사";
+  if (/쇼핑|백화점|마트|shop|store|mall|market/i.test(category)) return "쇼핑";
+  if (/airport|station|transit|subway|train|bus|공항|역|터미널/i.test(category))
+    return "이동";
+  return "관광";
+}
+
+function safeUrl(raw) {
+  let link = "";
+  try {
+    const u = new URL(raw);
+    if (u.protocol === "https:" || u.protocol === "http:") link = u.href;
+  } catch {}
+  return link;
+}
+
+function normalizePlace(item, index = 0) {
+  const category = plain(item.category);
+  return {
+    id: "naver-" + index,
+    name: plain(item.title),
+    address: plain(item.roadAddress || item.address),
+    category,
+    type: categoryType(category),
+    position: positionOf(item.mapx, item.mapy),
+    link: safeUrl(item.link),
+    source: "naver",
+  };
+}
+
+function normalizeGooglePlace(item, index = 0) {
+  const name = plain(item?.displayName?.text || item?.name || "");
+  const primary = plain(item?.primaryTypeDisplayName?.text || "");
+  const typesText = Array.isArray(item?.types) ? item.types.join(" ") : "";
+  const category = primary || (item?.types?.[0] ? plain(item.types[0]).replace(/_/g, " ") : "장소");
+  const loc = item?.location;
+  const position =
+    loc && typeof loc === "object"
+      ? positionOf(loc.longitude, loc.latitude)
+      : null;
+  return {
+    id: "google-" + (plain(item?.id) || index),
+    name,
+    address: plain(item?.formattedAddress || ""),
+    category,
+    type: categoryType(primary + " " + typesText),
+    position,
+    link: safeUrl(item?.googleMapsUri),
+    source: "google",
+  };
+}
+
+module.exports = { plain, positionOf, normalizePlace, normalizeGooglePlace };
