@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import Icon from "@expo/vector-icons/Feather";
-import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
+import Svg, { Rect, Path, Circle, G } from "react-native-svg";
 
 export const theme = {
   bg: "#F4F6F3",
@@ -441,27 +441,14 @@ export function ChipBar({ options, value, select, wrap = false }) {
 export function SoyoLogo({ size = 30 }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="소요 로고">
-      <Defs>
-        <LinearGradient id="soyoLimeBg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0%" stopColor="#B8F274" />
-          <Stop offset="100%" stopColor="#64CA46" />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100" height="100" rx="23" fill="url(#soyoLimeBg)" />
-      <Path
-        d="M 23 87 C 19 72 34 65 45 75 C 56 85 76 89 78 72 C 80 57 62 56 45 52 C 28 48 25 34 36 28 C 47 22 51 39 60 42 C 65 43.5 68 42 69.5 40.5"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="7.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 71 10 C 64.5 10 59.5 15 59.5 21.5 C 59.5 29.2 68.4 36.2 71 38.6 C 73.6 36.2 82.5 29.2 82.5 21.5 C 82.5 15 77.5 10 71 10 Z M 71 26.1 A 4.6 4.6 0 1 1 71 16.9 A 4.6 4.6 0 1 1 71 26.1 Z"
-        fill="#FFFFFF"
-        fillRule="evenodd"
-        clipRule="evenodd"
-      />
+      <Rect x="0" y="0" width="100" height="100" rx="24" fill={theme.green} />
+      <G transform="rotate(14 50 50)">
+        <Path
+          d="M50 20C36.7 20 26 30.7 26 44C26 60.4 44.3 75.6 48.2 78.7C49.2 79.5 50.8 79.5 51.8 78.7C55.7 75.6 74 60.4 74 44C74 30.7 63.3 20 50 20Z"
+          fill="#FFFFFF"
+        />
+        <Circle cx="50" cy="44" r="9.5" fill={theme.green} />
+      </G>
     </Svg>
   );
 }
