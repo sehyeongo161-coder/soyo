@@ -15,7 +15,7 @@ import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
 const { locationOf, routeFor, tint } = require("./route");
 export { locationOf };
 
-function Grip({ start, move, end, step }) {
+function Grip({ start, move, end, step, label }) {
   const first = useRef(null);
   const bars = (
     <View style={{ height: 28, alignItems: "center", justifyContent: "center" }}>
@@ -34,7 +34,7 @@ function Grip({ start, move, end, step }) {
       <div
         role="button"
         tabIndex={0}
-        aria-label="일정표 높이 조절"
+        aria-label={label}
         style={{
           touchAction: "none",
           cursor: "ns-resize",
@@ -81,7 +81,7 @@ function MobileGrip({ start, move, end, children }) {
 }
 
 
-export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,toolbar,footer,showMap=true}){
+export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,toolbar,footer,showMap=true,mode="일정"}){
  const {width,height:viewportHeight}=useWindowDimensions(), desktop=width>=900;
  const [index,I]=useState(1),[reload,L]=useState(0);
  const [size]=useState(()=>new Animated.Value(360));
@@ -91,7 +91,7 @@ export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,
  useEffect(()=>{const l=size.addListener(({value})=>current.current=value);return ()=>size.removeListener(l)},[size]);
  const snap=useCallback(i=>{activeStep.current=i;I(i);Animated.timing(size,{toValue:stops[i],duration:220,useNativeDriver:false}).start()},[size,stops]);
  useEffect(()=>{size.stopAnimation();size.setValue(stops[activeStep.current])},[size,stops,width]);
- useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[day,scroll]);
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false})},[day,mode,scroll]);
  const item=trip.days[day].items.find(v=>v.id===focus?.id),pin=locationOf(trip,item);
  const hasPin=!!pin;
  useEffect(()=>{if(hasPin&&!desktop){const timer=setTimeout(()=>snap(0),0);return ()=>clearTimeout(timer)}},[focus,desktop,hasPin,snap]);
@@ -107,9 +107,9 @@ export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,
  snap(near);
  };
  const info=<View style={{paddingHorizontal:24,paddingBottom:14,backgroundColor:"white"}}>
- <TossPressable accessibilityLabel="일정표 펼치기" onPress={()=>snap(1)} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:48,gap:12}}>
- <View style={{gap:5,flex:1}}><Text style={{fontSize:18,fontWeight:"700",letterSpacing:-.5,color:theme.ink}}>{day+1}일차 일정</Text>
- <Text style={{fontSize:12,color:theme.inkSub}}>{trip.days[day].items.length}개 일정 · 위로 올려서 보기</Text></View>
+ <TossPressable accessibilityLabel={mode+" 펼치기"} onPress={()=>snap(1)} style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",minHeight:48,gap:12}}>
+ <View style={{gap:5,flex:1}}><Text style={{fontSize:18,fontWeight:"700",letterSpacing:-.5,color:theme.ink}}>{mode==="준비물"?"준비물":(day+1)+"일차 "+mode}</Text>
+ <Text style={{fontSize:12,color:theme.inkSub}}>{mode==="일정"?trip.days[day].items.length+"개 일정":mode==="준비물"?trip.checklist.length+"개 준비물":(trip.ledger["day"+(day+1)]||[]).length+"개 지출"} · 위로 올려서 보기</Text></View>
  <Icon name="chevron-up" size={19} color={theme.inkSub}/>
  </TossPressable></View>;
  const map=<View style={{flex:1,minWidth:0,minHeight:0,overflow:"hidden",backgroundColor:"#e6eee9"}}>
@@ -125,10 +125,10 @@ export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,
  const content=<ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:20,paddingBottom:24}} showsVerticalScrollIndicator={true}>{children}</ScrollView>;
 
  if(!showMap)return <View style={{flex:1,backgroundColor:theme.bg,minHeight:0}}>
- <View style={{flex:1,width:"100%",maxWidth:760,alignSelf:"center",minHeight:0}}>
+ <View style={{flex:1,width:"100%",minHeight:0}}>
  <View style={{backgroundColor:"white",borderBottomLeftRadius:desktop?24:0,borderBottomRightRadius:desktop?24:0,overflow:"hidden"}}>{toolbar}</View>
- <ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:desktop?0:16,paddingVertical:16,paddingBottom:28}} showsVerticalScrollIndicator={true}>{children}</ScrollView>
- {footer&&<View style={{paddingHorizontal:desktop?0:16,paddingBottom:16,paddingTop:8,backgroundColor:theme.bg}}>{footer}</View>}
+ <ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:desktop?32:16,paddingVertical:16,paddingBottom:28}} showsVerticalScrollIndicator={true}>{children}</ScrollView>
+ {footer&&<View style={{paddingHorizontal:desktop?32:16,paddingBottom:16,paddingTop:8,backgroundColor:theme.bg}}>{footer}</View>}
  </View>
  </View>;
  if(desktop)return <View style={{flex:1,minHeight:0}}>
@@ -140,7 +140,7 @@ export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,
  return <View style={{flex:1,overflow:"hidden"}}>
  {map}
  <Animated.View style={{height:size,flexShrink:0,backgroundColor:"white",borderTopLeftRadius:24,borderTopRightRadius:24,overflow:"hidden",...floatShadow}}>
- <Grip {...{start,move,end,step}}/>{index===0?info:toolbar}{index!==0&&content}{index!==0&&footer&&<View style={{paddingHorizontal:24,paddingTop:10,paddingBottom:16,backgroundColor:"white"}}>{footer}</View>}
+ <Grip {...{start,move,end,step}} label={mode+" 패널 높이 조절"}/>{index===0?info:toolbar}{index!==0&&content}{index!==0&&footer&&<View style={{paddingHorizontal:24,paddingTop:10,paddingBottom:16,backgroundColor:"white"}}>{footer}</View>}
  </Animated.View>
  </View>
 }

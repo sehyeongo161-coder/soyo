@@ -165,6 +165,7 @@ function Planner() {
   const P = n => router.navigate(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
+  const [mapVisible, setMapVisible] = useState(true);
   const [placePicker, showPlaces] = useState(null);
   const [form, F] = useState(null);
   const [notice, N] = useState("");
@@ -482,9 +483,9 @@ function Planner() {
     }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차를 계획해 볼까요?</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> : items.map((x, i) => <React.Fragment key={x.id}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => focusOn({
+      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> : items.map((x, i) => <React.Fragment key={x.id}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { setMapVisible(true); focusOn({
       id: x.id
-    })} onEdit={() => entry("일정", x)} onComplete={() => patch({
+    }); }} onEdit={() => entry("일정", x)} onComplete={() => patch({
       days: days.map((d, j) => j === safeDay ? {
         ...d,
         items: items.map(y => y === x ? {
@@ -495,11 +496,18 @@ function Planner() {
     })} />{i < items.length - 1 && <TransferRow from={x} to={items[i+1]} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===x.id&&v.toId===items[i+1].id)} onPress={()=>editTransfer(x,items[i+1])}/>}</React.Fragment>)}
  </View>;
   const homeToolbar = <View style={{paddingHorizontal:24,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
-    <View style={{flexDirection:"row",gap:24,borderBottomWidth:1,borderColor:theme.line}}>
+    <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
+      <View style={{flexDirection:"row",gap:20}}>
       {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>M(tab)}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
+      </View>
+      <TossPressable accessibilityLabel={mapVisible ? "지도 숨기고 전체화면" : "지도 함께 보기"} onPress={() => setMapVisible(v => !v)}
+        hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:10,minHeight:36,borderRadius:10,backgroundColor:"#F2F5F3"}}>
+        <Icon name={mapVisible ? "maximize" : "map"} size={15} color={theme.inkSub}/>
+        <Text style={txt(12,"600",theme.inkSub)}>{mapVisible ? "전체화면" : "지도 보기"}</Text>
+      </TossPressable>
     </View>
     {mode === "준비물" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text></View> : dayPicker}
     {mode === "일정" && <View style={space}>
@@ -565,7 +573,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} showMap={mode === "일정"}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id + (mapVisible ? "-map" : "-full")} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={mapVisible}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
