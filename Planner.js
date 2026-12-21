@@ -1,6 +1,7 @@
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
+import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
 import React, { useState, useEffect, useRef } from "react";
 import { Animated, View, Text, Pressable, ScrollView, TextInput, Modal, KeyboardAvoidingView, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -9,9 +10,7 @@ import { StatusBar } from "expo-status-bar";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
-import { centers } from "./Explore";
-import RouteMap from "./RouteMap";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, ChipBar, SoyoLogo, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, AppIcon as Icon } from "./ui";
 const {
   createInitialState,
   makeId,
@@ -321,7 +320,16 @@ function Planner() {
     M("일정");
     N(preset.name + " 추천 코스로 새 여행을 만들었어요. 자유롭게 수정해 보세요.");
   }
-  function entry(type, x, initial = {}) {
+  function editTransfer(from, to) {
+    const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
+    open("이동 설정", [["mode", "교통수단", Object.keys(transportIcons)], ["minutes", "이동시간 (분)", "number"]],
+      existing ? { ...existing, minutes: String(existing.minutes) } : { mode: "도보", minutes: "10" }, (v) => {
+        if (!Object.hasOwn(transportIcons, v.mode) || !/^\d{1,4}$/.test(v.minutes) || +v.minutes < 1 || +v.minutes > 1440) return "이동시간은 1~1440분으로 입력해 주세요.";
+        patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: +v.minutes }] } : d) });
+      }, existing ? () => patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }) : null,
+      { submitLabel: "이동 설정 저장" });
+  }
+  function entry(type, x, initial = {}, manualPlace = false) {
     const plan = type === "일정";
     const cost = type === "지출";
     const pack = type === "준비물";
@@ -345,8 +353,8 @@ function Planner() {
         places: a
       }
     });
-    const fields = [[field, plan ? "장소 또는 일정" : cost ? "지출 내역" : type]];
-    if (plan) fields.push(["time", "시간 (선택)  ·  HH:MM"], ["type", "분류", kinds], ["duration", "소요 시간"], ["address", "주소"], ["position", "지도 위치 · 지도를 눌러 지정", "pin"]);
+    const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : undefined]];
+    if (plan) fields.push(["time", "시간", "clock"], ["type", "분류", kinds]);
     if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["교통", "식비", "카페", "숙박", "관광", "쇼핑", "기타"]]);
     if (!pack) fields.push(["memo", "메모", "multi"]);
     open(type + (x ? " 수정" : " 추가"), fields, x || {
@@ -369,7 +377,7 @@ function Planner() {
         } : {})
       };
       store(x ? list.map(y => y === x ? next : y) : [...list, next]);
-    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
+    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
   }
   async function download() {
     if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
@@ -425,12 +433,13 @@ function Planner() {
       type: kind,
       address: c.address || "",
       ...(c.source ? { source: c.source, sourceLink: c.link || "" } : {}),
-      ...(Array.isArray(c.position) ? { position: c.position } : {})
+      position: Array.isArray(c.position) ? c.position : null
     };
     if (pickerMode === "edit" && form) {
       F(cur => cur ? {
         ...cur,
-        initial: { ...cur.initial, ...(Array.isArray(c.position) ? { position: c.position } : {}) },
+        manualPlace: false,
+        initial: { ...cur.initial, position: Array.isArray(c.position) ? c.position : null },
         values: { ...cur.values, ...patchPlace }
       } : cur);
       return;
@@ -471,7 +480,7 @@ function Planner() {
     }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차를 계획해 볼까요?</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> : items.map((x, i) => <ItineraryRow key={x.id} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => focusOn({
+      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> : items.map((x, i) => <React.Fragment key={x.id}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => focusOn({
       id: x.id
     })} onEdit={() => entry("일정", x)} onComplete={() => patch({
       days: days.map((d, j) => j === safeDay ? {
@@ -481,7 +490,7 @@ function Planner() {
           completed: !y.completed
         } : y)
       } : d)
-    })} />)}
+    })} />{i < items.length - 1 && <TransferRow from={x} to={items[i+1]} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===x.id&&v.toId===items[i+1].id)} onPress={()=>editTransfer(x,items[i+1])}/>}</React.Fragment>)}
  </View>;
   const homeToolbar = <View style={{paddingHorizontal:24,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{flexDirection:"row",gap:24,borderBottomWidth:1,borderColor:theme.line}}>
@@ -559,7 +568,7 @@ function Planner() {
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       showPlaces(null);
-      if (!wasEdit) entry("일정");
+      if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true } : cur);
     }} onUsePlace={useSaved} />
       <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={() => F(null)}>
         {form && <>
@@ -575,7 +584,7 @@ function Planner() {
           }}>
                 {form.title}
               </Text>
-              <TossPressable hitSlop={10} onPress={() => F(null)} hoverBg={theme.bg} style={{
+              <TossPressable accessibilityLabel="편집 닫기" hitSlop={10} onPress={() => F(null)} hoverBg={theme.bg} style={{
             width: 34,
             height: 34,
             borderRadius: 999,
@@ -591,12 +600,12 @@ function Planner() {
         }} contentContainerStyle={{
           paddingBottom: 18
         }} showsVerticalScrollIndicator={false}>
-              {form.kind === "itinerary" && <TossPressable onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })} hoverBg={theme.greenSoftHover} style={{ marginTop: 10, backgroundColor: theme.greenSoft, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 13, ...space }}><View style={{ ...row, flex: 1 }}><Icon name="search" size={16} color={theme.green} /><View style={{ flex: 1, gap: 2 }}><Text style={txt(14, "800", theme.green)}>{t.scope === "overseas" ? "구글 지도로 장소 다시 검색" : "네이버 지도로 장소 다시 검색"}</Text><Text style={txt(11, "600", theme.inkSub)}>장소명·주소·지도 위치를 검색해서 바로 바꿀 수 있어요</Text></View></View><Icon name="chevron-right" size={16} color={theme.green} /></TossPressable>}
               {form.kind === "trip" ? <TripForm values={form.values} areas={areas} edit={form.edit} onChange={values => F({ ...form, values })} /> : form.fields.map(([k, title, type]) => {
             const change = v => F({
               ...form,
               values: {
                 ...form.values,
+                ...(k === "place" && form.manualPlace ? { position: null, address: "", source: "", sourceLink: "" } : {}),
                 [k]: v
               }
             });
@@ -605,35 +614,14 @@ function Planner() {
               gap: 8
             }}>
                     <Text style={txt(13, "600", theme.inkSub)}>{title}</Text>
-                    {type === "pin" ? <View style={{
-                gap: 8
-              }}>
-                        <View style={{
-                  height: 235,
-                  borderRadius: 16,
-                  overflow: "hidden",
-                  borderWidth: 1,
-                  borderColor: theme.line
-                }}>
-                          <RouteMap initialPin={locationOf(t, form.initial)} center={locationOf(t, form.initial) || centers[t.name] || centers[t.province] || [36.3, 127.8]} zoom={locationOf(t, form.initial) ? 15 : centers[t.name] ? 12 : 8} tint={tint(safeDay)} onPick={change} />
-                        </View>
-                        <View style={space}>
-                          <Text style={muted}>
-                            {locationOf(t, form.values)?.map(v => v.toFixed(5)).join(", ") || "위치 미지정"}
-                          </Text>
-                          <TossButton small title="위치 지우기" onPress={() => F({
-                    ...form,
-                    initial: {
-                      ...form.initial,
-                      position: null
-                    },
-                    values: {
-                      ...form.values,
-                      position: null
-                    }
-                  })} />
-                        </View>
-                      </View> : Array.isArray(type) ? <ChipBar options={type} value={form.values[k]} select={change} wrap /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "number-pad" : "default"} style={{
+                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel="네이버 장소 검색 열기" onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F2F4F6" }}>
+                <Icon name="search" size={20} color="#247A50" /><View style={{ flex: 1, gap: 4 }}>
+                  <Text style={txt(15,"600",theme.ink)}>{form.values.place || "네이버에서 장소 검색"}</Text>
+                  <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "장소를 고르면 주소가 함께 저장돼요"}</Text>
+                </View><Icon name="chevron-right" size={17} color={theme.gray}/>
+              </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
+              Array.isArray(type) ? <CategoryPicker options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "number-pad" : "default"} style={{
                 ...txt(15, "500", theme.ink),
                 borderRadius: 14,
                 backgroundColor: theme.inputBg,

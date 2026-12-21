@@ -11,7 +11,7 @@ import {
   Linking,
   ActivityIndicator,
 } from "react-native";
-import { theme, TossButton, TossPressable, SegmentedControl, AppIcon as Icon } from "./ui";
+import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
 
 const row = {
   flexDirection: "row",
@@ -31,8 +31,7 @@ export default function PlaceSearch({
   initialQuery,
   mode = "add",
 }) {
-  const defaultProvider = trip.scope === "overseas" ? "google" : "naver";
-  const [provider, setProvider] = useState(defaultProvider);
+  const provider = "naver";
   const [query, Q] = useState(initialQuery ?? trip.name + " ");
   const [loading, B] = useState(false);
   const [result, R] = useState(null);
@@ -50,18 +49,6 @@ export default function PlaceSearch({
       type: { restaurants: "식사", cafes: "카페", lodgings: "숙소" }[kind] || "관광",
     })),
   );
-
-  function switchProvider(label) {
-    const next = label.includes("구글") ? "google" : "naver";
-    if (next === provider) return;
-    request.current?.abort();
-    generation.current++;
-    setProvider(next);
-    B(false);
-    R(null);
-    E("");
-    setErrorUrl("");
-  }
 
   function edit(value) {
     request.current?.abort();
@@ -140,7 +127,7 @@ export default function PlaceSearch({
   );
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
-  const isGoogle = provider === "google";
+  const isGoogle = false;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
@@ -179,8 +166,8 @@ export default function PlaceSearch({
               </Text>
               <Text style={caption}>
                 {isEdit
-                  ? "새 장소를 고르면 이름·주소·지도 위치가 바로 바뀌고 시간과 메모는 유지돼요."
-                  : "장소를 검색하면 주소와 지도 위치를 함께 불러와요."}
+                  ? "네이버에서 장소를 고르면 주소를 함께 불러와요. 시간과 메모는 유지돼요."
+                  : "네이버 장소 검색으로 장소와 주소를 함께 찾아요."}
               </Text>
             </View>
             <TossPressable
@@ -224,14 +211,6 @@ export default function PlaceSearch({
               </Pressable>
             ))}
           </View>
-
-          {tab === "검색" && (
-            <SegmentedControl
-              options={["국내 · 네이버", "해외 · 구글맵"]}
-              value={isGoogle ? "해외 · 구글맵" : "국내 · 네이버"}
-              onChange={switchProvider}
-            />
-          )}
 
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
             <TextInput
@@ -369,7 +348,7 @@ export default function PlaceSearch({
                     <Text style={caption}>{x.address || "주소 정보 없음"}</Text>
                     {!x.position && (
                       <Text style={{ ...caption, color: theme.warn }}>
-                        선택 후 지도에서 위치를 지정할 수 있어요.
+                        이 장소는 지도 표시용 위치 정보가 없어요.
                       </Text>
                     )}
                   </View>
