@@ -12,13 +12,13 @@ import Icon from "@expo/vector-icons/Feather";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
 
 export const theme = {
-  bg: "#F2F4F6",
+  bg: "#F4F6F3",
   surface: "#FFFFFF",
-  surfaceTint: "#F9FAFB",
-  green: "#106351",
-  greenDark: "#0B4B3D",
-  greenSoft: "#E8F3EE",
-  greenSoftHover: "#D9ECE3",
+  surfaceTint: "#F9FBF8",
+  green: "#49B838",
+  greenDark: "#389928",
+  greenSoft: "#EEF9E6",
+  greenSoftHover: "#DCF3CA",
   ink: "#191F28",
   inkSub: "#4E5968",
   gray: "#8B95A1",

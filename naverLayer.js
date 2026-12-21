@@ -1,5 +1,5 @@
 const {valid}=require('./route')
-function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#106351',initialPin,pick},onPick){
+function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#49B838',initialPin,pick},onPick){
  const point=p=>new m.LatLng(p[0],p[1])
  const selected=stops.find(s=>s.n===focus)
  const map=new m.Map(root,{center:point(selected?.p||initialPin||stops[0]?.p||center),zoom:selected?16:zoom,zoomControl:true,zoomControlOptions:{position:m.Position.RIGHT_CENTER}})
@@ -26,7 +26,7 @@ function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#106351',initialPin,
  const popup=new m.InfoWindow({content:' ',borderWidth:0,pixelOffset:new m.Point(0,-6)})
  stops.forEach((s,i)=>{
  const pin=marker(path[i],s.n,s===selected)
- const show=()=>{const label=document.createElement('div');label.textContent=s.title;label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#17352e;max-width:210px';popup.setContent(label);popup.open(map,pin)}
+ const show=()=>{const label=document.createElement('div');label.textContent=s.title;label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:210px';popup.setContent(label);popup.open(map,pin)}
  listen(pin,'click',show)
  if(s===selected)show()
  })

@@ -350,7 +350,7 @@ export default function PlaceSearch({
                 <TossPressable
                   accessibilityLabel={x.name + " 선택"}
                   onPress={() => onUsePlace(x)}
-                  hoverBg="#F7FAF8"
+                  hoverBg="#F5FBF1"
                   scaleTo={0.99}
                   style={{
                     ...row,

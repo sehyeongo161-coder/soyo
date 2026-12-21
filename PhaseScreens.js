@@ -198,7 +198,7 @@ function KoreaTripMap({
 
       <View
         style={{
-          backgroundColor: "#F6F8F9",
+          backgroundColor: "#F6FAF4",
           borderRadius: 18,
           paddingVertical: 12,
           paddingHorizontal: 8,
@@ -225,15 +225,15 @@ function KoreaTripMap({
               const isSelected = selectedProvince === prov;
               const isHovered = hovered === prov;
 
-              let fill = "#E5ECE9";
-              if (info?.planned > 0 && info?.visited > 0) fill = "#1D7A64";
-              else if (info?.planned > 0) fill = "#E8924C";
-              else if (info?.visited > 0) fill = "#2E8B73";
+              let fill = "#E6EFE1";
+              if (info?.planned > 0 && info?.visited > 0) fill = "#49B838";
+              else if (info?.planned > 0) fill = "#F0A055";
+              else if (info?.visited > 0) fill = "#66CC48";
 
               if (isSelected) {
-                fill = info?.planned > 0 && !info?.visited ? "#D96B27" : theme.green;
+                fill = info?.planned > 0 && !info?.visited ? "#D96B27" : theme.greenDark;
               } else if (isHovered && !info) {
-                fill = "#D0DDD7";
+                fill = "#D2E5C7";
               }
 
               return (
@@ -241,7 +241,7 @@ function KoreaTripMap({
                   key={p.id + "-" + idx}
                   d={p.d}
                   fill={fill}
-                  stroke={isSelected ? "#112E26" : "#FFFFFF"}
+                  stroke={isSelected ? "#23531B" : "#FFFFFF"}
                   strokeWidth={isSelected ? 3.5 : 1.8}
                   strokeLinejoin="round"
                   onPress={() =>
@@ -265,9 +265,9 @@ function KoreaTripMap({
           }}
         >
           {[
-            { color: "#E8924C", label: "예정·계획" },
-            { color: "#2E8B73", label: "다녀온 곳" },
-            { color: "#E5ECE9", label: "미방문" },
+            { color: "#F0A055", label: "예정·계획" },
+            { color: "#66CC48", label: "다녀온 곳" },
+            { color: "#E6EFE1", label: "미방문" },
           ].map((item) => (
             <View
               key={item.label}
@@ -368,7 +368,7 @@ function HeroSlot({ trips, activeTrip, select, add, openSettings }) {
     return (
       <View style={{ ...box, backgroundColor: theme.green, gap: 18 }}>
         <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 12, fontWeight: "700", color: "#BFE5D8" }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: "#DFF6CC" }}>
             소요(逍遙) - 여행 파트너
           </Text>
           <Text
@@ -381,7 +381,7 @@ function HeroSlot({ trips, activeTrip, select, add, openSettings }) {
           >
             첫 여행을 시작해 보세요
           </Text>
-          <Text style={{ fontSize: 14, color: "#D6EFE6", lineHeight: 21 }}>
+          <Text style={{ fontSize: 14, color: "#EFFBE5", lineHeight: 21 }}>
             지도에서 가고 싶은 지역을 누르거나 아래 버튼으로 바로 계획을 세울 수 있어요.
           </Text>
         </View>
@@ -597,7 +597,7 @@ function TripListRow({ trip, isFeatured, onPress, last }) {
     <TossPressable
       accessibilityLabel={trip.name + " 여행 열기"}
       onPress={onPress}
-      hoverBg="#F7FAF8"
+      hoverBg="#F5FBF1"
       scaleTo={0.99}
       style={{
         flexDirection: "row",
@@ -895,8 +895,8 @@ const RECOMMENDED_TRIPS = [
     days: 3,
     tagline: "가볍게 다녀오는 근거리 미식·산책",
     themes: ["근거리", "미식"],
-    accent: "#106351",
-    accentSoft: "#E8F3EE",
+    accent: "#49B838",
+    accentSoft: "#EEF9E6",
     spots: [
       { time: "11:00", place: "하카타 캐널시티", type: "쇼핑", duration: "2시간", address: "1 Chome-2 Sumiyoshi, Hakata Ward, Fukuoka", position: [33.5898, 130.4108] },
       { time: "15:00", place: "오호리 공원", type: "산책", duration: "1시간 30분", address: "1-2 Ohorikoen, Chuo Ward, Fukuoka", position: [33.5861, 130.3764] },
@@ -1588,7 +1588,7 @@ export function ExpensePanel({
                 key={x.id}
                 accessibilityLabel={x.title + " 지출 수정"}
                 onPress={() => editExpense(x)}
-                hoverBg="#F7FAF8"
+                hoverBg="#F5FBF1"
                 scaleTo={0.99}
                 style={{
                   flexDirection: "row",

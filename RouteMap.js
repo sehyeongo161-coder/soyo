@@ -4,13 +4,13 @@ import RouteView from './RouteView'
 const {css,js,license}=require('./leafletAssets.json')
 const {valid}=require('./route')
 const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
-body,html,#map{margin:0;width:100%;height:100%;background:#e1ede7}
+body,html,#map{margin:0;width:100%;height:100%;background:#eaf4e4}
 .leaflet-control-attribution{font-size:10px}
-.leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #173c3730;border-radius:12px!important;overflow:hidden}
-.number{display:grid;place-items:center;border:3px solid white;box-sizing:border-box;color:white;background:var(--tint);border-radius:50%;font:bold 15px system-ui;box-shadow:0 2px 6px #16292966}
+.leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #244f1e28;border-radius:12px!important;overflow:hidden}
+.number{display:grid;place-items:center;border:3px solid white;box-sizing:border-box;color:white;background:var(--tint);border-radius:50%;font:bold 15px system-ui;box-shadow:0 2px 6px #1e3b1a55}
 .selected{outline:3px solid #ffbf60}
-.leaflet-tooltip{font:bold 13px system-ui;color:#17352e;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
-#hint{position:absolute;bottom:22px;left:10px;z-index:600;pointer-events:none;background:#fffffff2;padding:6px 10px;border-radius:10px;color:#184c42;font:600 11px system-ui}
+.leaflet-tooltip{font:bold 13px system-ui;color:#1f3b1b;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+#hint{position:absolute;bottom:22px;left:10px;z-index:600;pointer-events:none;background:#fffffff2;padding:6px 10px;border-radius:10px;color:#2f6b24;font:600 11px system-ui}
 </style><div id="map"></div><div id="hint"></div><script>${js}\n</script>`
 const logic=`
 const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.25,maxZoom:19,minZoom:2})
