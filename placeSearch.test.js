@@ -137,3 +137,26 @@ test("missing google api key returns 503 with fallback link and rejects unknown 
  );
  assert.equal(status,400);
 });
+test("vercel https origin with x-forwarded-proto is allowed and memoryUsage works",async()=>{
+ const {memoryUsage}=require("./server/placeSearch.cjs");
+ const f=fixture({store:memoryUsage()});
+ const vercelHost="soyo-app.example";
+ const ok=await run(f.handler,{
+  headers:{
+   host:vercelHost,
+   "x-forwarded-host":vercelHost,
+   "x-forwarded-proto":"https",
+   origin:"https://"+vercelHost
+  }
+ });
+ assert.equal(ok.status,200);
+ const blocked=await run(f.handler,{
+  headers:{
+   host:vercelHost,
+   "x-forwarded-host":vercelHost,
+   "x-forwarded-proto":"https",
+   origin:"https://untrusted.example"
+  }
+ });
+ assert.equal(blocked.status,403);
+});

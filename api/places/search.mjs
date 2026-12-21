@@ -1,0 +1,38 @@
+import placeSearch from "../../server/placeSearch.cjs";
+
+const { createPlaceSearch, memoryUsage } = placeSearch;
+
+function positive(value, fallback) {
+  return value !== undefined && /^[0-9]+$/.test(value)
+    ? Math.min(Number(value), 1000000)
+    : fallback;
+}
+
+const searchPlaces = createPlaceSearch({
+  clientId:
+    process.env.NAVER_SEARCH_CLIENT_ID ||
+    process.env.NCP_APIGW_API_KEY_ID ||
+    "",
+  clientSecret:
+    process.env.NAVER_SEARCH_CLIENT_SECRET ||
+    process.env.NCP_APIGW_API_KEY ||
+    "",
+  googleApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
+  store: memoryUsage(),
+  dailyLimit: positive(process.env.NAVER_SEARCH_DAILY_LIMIT, 500),
+  monthlyLimit: positive(process.env.NAVER_SEARCH_MONTHLY_LIMIT, 10000),
+});
+
+export default async function handler(req, res) {
+  const host = (req.headers["x-forwarded-host"] || req.headers.host || "localhost")
+    .split(",")[0]
+    .trim();
+  const proto = (req.headers["x-forwarded-proto"] || "https")
+    .split(",")[0]
+    .trim();
+  const requestUrl = new URL(
+    req.url || "/api/places/search",
+    `${proto}://${host}`,
+  );
+  return searchPlaces(req, res, requestUrl);
+}

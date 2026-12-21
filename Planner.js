@@ -373,6 +373,10 @@ function Planner() {
     }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
   }
   async function download() {
+    if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
+      N("기존 앱 데이터 연결 설정(Firebase 환경변수)이 비어 있어요.");
+      return;
+    }
     B(true);
     try {
       const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);

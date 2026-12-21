@@ -18,6 +18,18 @@ function fileUsage(filename) {
   };
 }
 
+function memoryUsage() {
+  let state = {};
+  return {
+    load() {
+      return { ...state };
+    },
+    save(value) {
+      state = { ...value };
+    },
+  };
+}
+
 function createPlaceSearch({
   clientId,
   clientSecret,
@@ -55,9 +67,22 @@ function createPlaceSearch({
     if (req.method !== "GET")
       return reply(res, 405, { message: "검색은 GET 요청으로 이용해 주세요." });
     const origin = req.headers.origin;
+    const host = (req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
+      .trim();
+    const proto = (req.headers["x-forwarded-proto"] || "")
+      .split(",")[0]
+      .trim();
+    const allowedOrigins = new Set(
+      host
+        ? proto
+          ? [`${proto}://${host}`]
+          : [`https://${host}`, `http://${host}`]
+        : [],
+    );
     if (
       req.headers["sec-fetch-site"] === "cross-site" ||
-      (origin && origin !== "http://" + req.headers.host)
+      (origin && !allowedOrigins.has(origin))
     )
       return reply(res, 403, {
         message: "이 주소에서는 검색을 요청할 수 없어요.",
@@ -81,7 +106,7 @@ function createPlaceSearch({
     if (provider === "google" && !googleApiKey)
       return reply(res, 503, {
         message:
-          "구글맵 검색 키가 아직 없어요. .env.server.local에 GOOGLE_MAPS_API_KEY를 설정하고 서버를 재시작해 주세요.",
+          "구글맵 검색 키가 아직 설정되지 않았어요. 서버 환경변수(GOOGLE_MAPS_API_KEY)를 확인해 주세요.",
         searchUrl:
           "https://www.google.com/maps/search/?api=1&query=" +
           encodeURIComponent(query),
@@ -223,4 +248,4 @@ function createPlaceSearch({
   };
 }
 
-module.exports = { createPlaceSearch, fileUsage };
+module.exports = { createPlaceSearch, fileUsage, memoryUsage };
