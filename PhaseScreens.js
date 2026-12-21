@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
+import { View, Text, TextInput, ScrollView, Pressable, Platform } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { theme, cardShadow, TossPressable, TossButton, ChipBar, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, floatShadow, TossPressable, TossButton, ChipBar, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 function isOverseasTrip(t) {
@@ -816,7 +816,7 @@ export function TripList({
   );
 
   return (
-    <View style={{ flex: 1, minHeight: 0, width: "100%" }}>
+    <View style={{ flex: 1, minHeight: 0, width: "100%", position: "relative" }}>
       <ScrollView
         style={{ flex: 1, minHeight: 0 }}
         contentContainerStyle={{
@@ -824,7 +824,7 @@ export function TripList({
           maxWidth: 680,
           alignSelf: "center",
           padding: isDesktop ? 24 : 18,
-          paddingBottom: 28,
+          paddingBottom: 108,
           gap: 14,
         }}
       >
@@ -833,22 +833,36 @@ export function TripList({
       </ScrollView>
 
       <View
+        pointerEvents="box-none"
         style={{
-          backgroundColor: theme.surface,
-          borderTopWidth: 1,
-          borderColor: theme.line,
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: isDesktop ? 22 : 16,
+          alignItems: "center",
           paddingHorizontal: 16,
-          paddingTop: 6,
-          paddingBottom: 8,
         }}
       >
         <View
           style={{
-            width: "100%",
-            maxWidth: 680,
-            alignSelf: "center",
+            width: 244,
+            maxWidth: "100%",
             flexDirection: "row",
-            gap: 8,
+            alignItems: "center",
+            gap: 4,
+            padding: 6,
+            borderRadius: 999,
+            backgroundColor:
+              Platform.OS === "web" ? "rgba(255, 255, 255, 0.92)" : theme.surface,
+            borderWidth: 1,
+            borderColor: "rgba(25, 31, 40, 0.06)",
+            ...floatShadow,
+            ...(Platform.OS === "web"
+              ? {
+                  backdropFilter: "blur(14px)",
+                  WebkitBackdropFilter: "blur(14px)",
+                }
+              : null),
           }}
         >
           {[
@@ -861,20 +875,22 @@ export function TripList({
                 key={tab.id}
                 accessibilityLabel={tab.label + " 탭"}
                 onPress={() => setHomeTab(tab.id)}
-                hoverBg={theme.surfaceTint}
-                scaleTo={0.97}
+                hoverBg={active ? theme.greenSoft : theme.surfaceTint}
+                scaleTo={0.96}
                 style={{
                   flex: 1,
                   alignItems: "center",
                   justifyContent: "center",
-                  paddingVertical: 7,
-                  borderRadius: 14,
-                  gap: 3,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  borderRadius: 999,
+                  backgroundColor: active ? theme.greenSoft : "transparent",
+                  gap: 2,
                 }}
               >
                 <Icon
                   name={tab.icon}
-                  size={20}
+                  size={19}
                   color={active ? theme.green : theme.gray}
                 />
                 <Text
