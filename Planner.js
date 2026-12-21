@@ -12,7 +12,7 @@ import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
 import { centers } from "./Explore";
 import RouteMap from "./RouteMap";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ChipBar } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ChipBar, SoyoLogo } from "./ui";
 const {
   createInitialState,
   makeId,
@@ -522,7 +522,7 @@ function Planner() {
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={row}><Icon name="wind" size={24} color={theme.green} /><Text style={txt(20, "900", theme.green)}>소요</Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={txt(20, "900", theme.ink)}>소요</Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
           ...row,
           gap: 6,
           paddingVertical: 10
