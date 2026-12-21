@@ -41,8 +41,11 @@ function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#49B838',initialPin,
  onPick(p)
  })
  let timer
- const observer=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(root.clientHeight&&root.clientWidth){map.setSize(new m.Size(root.clientWidth,root.clientHeight));fit()}},120)})
- observer.observe(root)
+ // setSize writes pixel dimensions on the SDK root. Observe its flexible parent
+ // so a sheet resize still reaches the map after those inline dimensions change.
+ const host=root.parentElement||root
+ const observer=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(host.clientHeight&&host.clientWidth){map.setSize(new m.Size(host.clientWidth,host.clientHeight));if(selected)map.setCenter(point(selected.p));else fit()}},120)})
+ observer.observe(host)
  fit()
  return ()=>{observer.disconnect();clearTimeout(timer);handlers.forEach(h=>m.Event.removeListener(h));popup.close();layers.forEach(l=>l.setMap(null));map.destroy?.()}
 }

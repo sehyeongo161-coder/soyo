@@ -20,3 +20,26 @@ test('NAVER map adapter with a simulated SDK',()=>{
  listeners[0]({coord:new m.LatLng(35.1,127.1)})
  assert.deepEqual(picked,[35.1,127.1]);clear()
 })
+
+test('sheet resize expands a map whose SDK root retains its old pixel size',async()=>{
+ let callback,observed,size,center,disconnected=false
+ global.document={createElement:()=>({style:{}})}
+ global.ResizeObserver=class{constructor(fn){callback=fn}observe(target){observed=target}disconnect(){disconnected=true}}
+ const host={clientWidth:390,clientHeight:24}
+ const root={parentElement:host,clientWidth:390,clientHeight:24}
+ class Base{setMap(){}close(){}setContent(){}open(){}}
+ const m={Map:class extends Base{setSize(s){size=s;root.clientHeight=s.height}setCenter(p){center=p}},
+  Marker:Base,Polyline:Base,InfoWindow:Base,
+  Size:class{constructor(width,height){Object.assign(this,{width,height})}},
+  LatLng:class{constructor(lat,lng){Object.assign(this,{lat,lng})}},Point:Base,
+  Position:{RIGHT_CENTER:1},Event:{addListener:()=>1,removeListener(){}}}
+ const dispose=drawNaver(m,root,{center:[35,127],zoom:10,focus:2,stops:[{n:2,p:[35.2,127.3],title:'selected'}]})
+ assert.equal(observed,host)
+ host.clientHeight=688
+ callback()
+ await new Promise(resolve=>setTimeout(resolve,150))
+ assert.deepEqual([size.width,size.height],[390,688])
+ assert.deepEqual([center.lat,center.lng],[35.2,127.3])
+ dispose()
+ assert.equal(disconnected,true)
+})
