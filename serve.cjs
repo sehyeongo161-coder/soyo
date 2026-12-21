@@ -18,6 +18,8 @@ const types = {
   ".ico": "image/x-icon",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 const allowedHosts = new Set(["localhost:8190", "127.0.0.1:8190"]);
 

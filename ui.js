@@ -71,6 +71,16 @@ export function injectWebStyles() {
     ::-webkit-scrollbar-thumb:hover { background: rgba(139, 149, 161, 0.6); }
   `;
   document.head.appendChild(style);
+  if (
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator &&
+    typeof window !== "undefined" &&
+    (window.location.protocol === "https:" ||
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1")
+  ) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
