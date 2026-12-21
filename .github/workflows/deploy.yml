@@ -35,7 +35,9 @@ jobs:
         env:
           EXPO_PUBLIC_BASE_URL: /${{ github.event.repository.name }}
           EXPO_PUBLIC_NAVER_MAP_ID: ${{ vars.EXPO_PUBLIC_NAVER_MAP_ID }}
-        run: npx expo export --platform web --output-dir web-dist
+        run: |
+          npx expo export --platform web --output-dir web-dist
+          cp web-dist/index.html web-dist/404.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

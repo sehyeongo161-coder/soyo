@@ -294,6 +294,34 @@ function Planner() {
       });
     } : null, { kind: "trip", edit, submitLabel: edit ? "변경 내용 저장하기" : "여행 만들기" });
   }
+  function createFromTemplate(preset) {
+    const x = create(preset.name, preset.province, preset.days || 2);
+    const next = {
+      ...x,
+      scope: preset.scope || "domestic",
+      basic: { ...x.basic, status: "계획 중" },
+      days: x.days.map((d, idx) => idx === 0 ? {
+        ...d,
+        items: (preset.spots || []).map(s => ({
+          id: makeId(),
+          time: s.time || "",
+          place: s.place,
+          type: s.type || "관광",
+          duration: s.duration || "",
+          address: s.address || "",
+          memo: s.memo || "",
+          position: s.position || null,
+          completed: false
+        }))
+      } : d)
+    };
+    set({ ...data, selectedId: next.id, destinations: [next, ...all] });
+    focusOn(null);
+    D(0);
+    P(0);
+    M("일정");
+    N(preset.name + " 추천 코스로 새 여행을 만들었어요. 자유롭게 수정해 보세요.");
+  }
   function entry(type, x, initial = {}) {
     const plan = type === "일정";
     const cost = type === "지출";
@@ -523,7 +551,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} showMap={mode === "일정"}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} showMap={mode === "일정"}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
