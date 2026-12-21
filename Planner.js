@@ -331,6 +331,7 @@ function Planner() {
   }
   function entry(type, x, initial = {}, manualPlace = false) {
     const plan = type === "일정";
+    const useManualPlace = manualPlace || (plan && !!x?.manualPlace);
     const cost = type === "지출";
     const pack = type === "준비물";
     const field = plan ? "place" : cost ? "title" : pack ? "text" : "name";
@@ -357,10 +358,10 @@ function Planner() {
     if (plan) fields.push(["time", "시간", "clock"], ["type", "분류", kinds]);
     if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["교통", "식비", "카페", "숙박", "관광", "쇼핑", "기타"]]);
     if (!pack) fields.push(["memo", "메모", "multi"]);
-    open(type + (x ? " 수정" : " 추가"), fields, x || {
+    open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
       [field]: "",
       ...(plan ? {
-        type: "관광"
+        type: "관광", manualPlace: useManualPlace
       } : cost ? {
         category: "식비"
       } : {}),
@@ -377,7 +378,7 @@ function Planner() {
         } : {})
       };
       store(x ? list.map(y => y === x ? next : y) : [...list, next]);
-    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
+    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
   }
   async function download() {
     if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
@@ -430,6 +431,7 @@ function Planner() {
     }[c.type] || "관광";
     const patchPlace = {
       place: c.name || "",
+      manualPlace: false,
       type: kind,
       address: c.address || "",
       ...(c.source ? { source: c.source, sourceLink: c.link || "" } : {}),
@@ -568,7 +570,7 @@ function Planner() {
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       showPlaces(null);
-      if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true } : cur);
+      if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
     }} onUsePlace={useSaved} />
       <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={() => F(null)}>
         {form && <>
@@ -613,7 +615,15 @@ function Planner() {
               marginTop: 16,
               gap: 8
             }}>
-                    <Text style={txt(13, "600", theme.inkSub)}>{title}</Text>
+                    <View style={space}>
+                      <Text style={txt(13, "600", theme.inkSub)}>{title}</Text>
+                      {type === "place" && <Pressable accessibilityRole="checkbox" accessibilityLabel="장소 직접 입력" accessibilityState={{ checked: !!form.manualPlace }}
+                        onPress={() => F(cur => ({ ...cur, manualPlace: !cur.manualPlace, values: { ...cur.values, manualPlace: !cur.manualPlace } }))}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 4 }}>
+                        <Icon name={form.manualPlace ? "checkbox" : "square-outline"} size={19} color={form.manualPlace ? "#247A50" : theme.gray} />
+                        <Text style={txt(12, "600", form.manualPlace ? "#247A50" : theme.inkSub)}>직접 입력</Text>
+                      </Pressable>}
+                    </View>
                     {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel="네이버 장소 검색 열기" onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F2F4F6" }}>
                 <Icon name="search" size={20} color="#247A50" /><View style={{ flex: 1, gap: 4 }}>
@@ -629,6 +639,7 @@ function Planner() {
                 paddingVertical: 13,
                 minHeight: type === "multi" ? 105 : 48
               }} />}
+                    {type === "place" && form.manualPlace && <Text style={{ ...muted, lineHeight: 19 }}>검색에 없는 장소나 자유 일정도 적을 수 있어요.</Text>}
                   </View>;
           })}
             </ScrollView>
