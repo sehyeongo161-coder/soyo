@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import RegionIcon from "./RegionIcon";
+import FloatingTabs from "./FloatingTabs";
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 function isOverseasTrip(t) {
@@ -365,12 +367,7 @@ function MinimalTripRow({ trip, onPress, last }) {
       style={{ flexDirection: "row", alignItems: "center", gap: 12,
         minHeight: 94, paddingVertical: 20, paddingHorizontal: 4,
         borderBottomWidth: last ? 0 : 1, borderColor: theme.line }}>
-      <View style={{ width: 42, height: 42, borderRadius: 15,
-        backgroundColor: m.isOngoing ? theme.greenSoft : "#F2F4F6",
-        alignItems: "center", justifyContent: "center" }}>
-        <Icon name={m.isCompleted ? "check" : isOverseasTrip(trip) ? "globe" : "compass"}
-          size={20} color={m.isOngoing ? theme.greenDark : theme.inkSub} />
-      </View>
+      <RegionIcon trip={trip} />
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
         <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>{trip.name}</Text>
         <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>{detail}</Text>
@@ -534,7 +531,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
     <View style={{ flex: 1, minHeight: 0, backgroundColor: "#F5F6F8" }}>
       <ScrollView style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ width: "100%", maxWidth: 720, alignSelf: "center",
-          paddingHorizontal: isDesktop ? 28 : 20, paddingTop: isDesktop ? 36 : 24, paddingBottom: 28, gap: 24 }}>
+          paddingHorizontal: isDesktop ? 28 : 20, paddingTop: isDesktop ? 36 : 24, paddingBottom: 124, gap: 24 }}>
         <View style={row}>
           <View style={{ flex: 1, gap: 7 }}>
             <Text style={{ fontSize: 28, fontWeight: "800", color: theme.ink, letterSpacing: -1 }}>{homeTab === "trips" ? "나의 여행" : "나의 발자취"}</Text>
@@ -562,9 +559,12 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
                 <Text style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub }}>{resume.isOngoing ? "지금 여행 중" : "이어서 준비하기"}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "700", color: "#247A50" }}>{resume.ddayLabel}</Text>
               </View>
-              <View style={{ gap: 7 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                <RegionIcon trip={resumeTrip} size={54} />
+                <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
                 <Text numberOfLines={2} style={{ fontSize: 24, fontWeight: "800", letterSpacing: -0.7, color: theme.ink }}>{resumeTrip.name}</Text>
                 <Text style={{ fontSize: 13, color: theme.inkSub, lineHeight: 20 }}>{[resumeTrip.basic?.travelDate, resume.duration, `일정 ${resume.itemCount}개`].filter(Boolean).join(" · ")}</Text>
+                </View>
               </View>
               <TossPressable accessibilityLabel={resumeTrip.name + " 이어서 계획하기"} onPress={() => select(resumeTrip)}
                 hoverBg="#E4F1E9" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center",
@@ -625,19 +625,8 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
           </View>}
         </View>}
       </ScrollView>
-      <View style={{ backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line,
-        paddingBottom: 8, paddingTop: 6, paddingHorizontal: 20 }}>
-        <View style={{ flexDirection: "row", maxWidth: 480, width: "100%", alignSelf: "center" }}>
-          {[{ id: "trips", label: "내 여행", icon: "compass" }, { id: "footprints", label: "발자취", icon: "map" }].map((tab) => (
-            <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label + " 탭"}
-              accessibilityState={{ selected: homeTab === tab.id }} onPress={() => setHomeTab(tab.id)}
-              style={{ flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 4 }}>
-              <Icon name={tab.icon} size={22} color={homeTab === tab.id ? "#247A50" : theme.gray} />
-              <Text style={{ fontSize: 11, fontWeight: "600", color: homeTab === tab.id ? theme.ink : theme.inkSub }}>{tab.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <FloatingTabs tabs={[{ id: "trips", label: "내 여행", icon: "compass" }, { id: "footprints", label: "발자취", icon: "map" }]}
+        value={homeTab} onChange={setHomeTab} />
     </View>
   );
 }
