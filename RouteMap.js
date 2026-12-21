@@ -1,0 +1,92 @@
+import NaverMap from './NaverMap'
+import React from 'react'
+import RouteView from './RouteView'
+const {css,js,license}=require('./leafletAssets.json')
+const {valid}=require('./route')
+const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
+body,html,#map{margin:0;width:100%;height:100%;background:#e1ede7}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #173c3730;border-radius:12px!important;overflow:hidden}
+.number{display:grid;place-items:center;border:3px solid white;box-sizing:border-box;color:white;background:var(--tint);border-radius:50%;font:bold 15px system-ui;box-shadow:0 2px 6px #16292966}
+.selected{outline:3px solid #ffbf60}
+.leaflet-tooltip{font:bold 13px system-ui;color:#17352e;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+#hint{position:absolute;bottom:22px;left:10px;z-index:600;pointer-events:none;background:#fffffff2;padding:6px 10px;border-radius:10px;color:#184c42;font:600 11px system-ui}
+</style><div id="map"></div><div id="hint"></div><script>${js}\n</script>`
+const logic=`
+const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.25,maxZoom:19,minZoom:2})
+map.attributionControl.setPrefix(false)
+L.control.zoom({position:'topright'}).addTo(map)
+const {stops,center,zoom,focus,tint,pick,day}=data
+document.documentElement.style.setProperty('--tint',tint)
+const hint=document.getElementById('hint')
+hint.textContent=pick?'지도를 눌러 위치 지정':(day+1)+'일차 · '+(stops.length>1?stops.length+'곳 · 직선 연결':stops.length?'1곳 · 위치 2개부터 연결':'일정 수정에서 위치를 지정하세요')
+const pts=stops.map(x=>x.p)
+const active=stops.find(x=>x.n===focus)
+function fit(){
+ if(map.getSize().y<120)return
+ if(active)map.setView(active.p,16,{animate:false})
+ else if(new Set(pts.map(String)).size>1)map.fitBounds(pts,{paddingTopLeft:[44,68],paddingBottomRight:[63,55],maxZoom:16,animate:false})
+ else map.setView(pts[0]||center,pts.length?15:zoom,{animate:false})
+}
+map.setView(center,zoom)
+fit()
+map.attributionControl.addAttribution('<a target="_blank" href="https://openfreemap.org">OpenFreeMap</a> · © <a target="_blank" href="https://openmaptiles.org/">OpenMapTiles</a> · © <a target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+try{
+const layer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attributionControl:false,interactive:false}).addTo(map)
+}catch(e){hint.textContent='지도 로딩 오류';console.error(e)}
+if(pts.length>1){
+ L.polyline(pts,{color:'white',weight:7,opacity:.92,interactive:false}).addTo(map)
+ L.polyline(pts,{color:tint,weight:4,dashArray:'8 7',opacity:1,interactive:false}).addTo(map)
+}
+function badge(n,selected,offset){
+ const size=selected?37:32
+ return L.divIcon({className:'number'+(selected?' selected':''),iconSize:[size,size],iconAnchor:[size/2-offset[0],size/2-offset[1]],html:String(n)})
+}
+const pins=stops.map(s=>{
+ const label=document.createElement('span')
+ label.textContent=s.title
+ const m=L.marker(s.p,{icon:badge(s.n,s===active,[0,0]),title:s.title,keyboard:true,riseOnHover:true}).addTo(map)
+ m.bindTooltip(label,{direction:'top',offset:[0,-18]})
+ m.on('click',()=>{map.panTo(s.p);m.openTooltip()})
+ if(s===active)m.openTooltip()
+ return m
+})
+let leaders=[]
+function spread(){
+ leaders.forEach(l=>l.remove());leaders=[]
+ const taken=[]
+ pins.forEach((m,i)=>{
+ const a=map.latLngToLayerPoint(m.getLatLng())
+ let q=a
+ for(let k=0;k<180&&taken.some(b=>b.distanceTo(q)<35);k++){
+ const angle=k*2.4,r=38+Math.floor(k/6)*19
+ q=a.add([Math.cos(angle)*r,Math.sin(angle)*r])
+ }
+ taken.push(q)
+ if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:tint,weight:1.5,interactive:false}).addTo(map))
+ const offset=q.subtract(a)
+ m.setIcon(badge(stops[i].n,stops[i]===active,[offset.x,offset.y]))
+ m.getTooltip().options.offset=[offset.x,offset.y-18]
+ })
+}
+map.on('zoomend',spread);spread()
+let timer
+new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{fit();spread()},130)}).observe(document.getElementById('map'))
+if(pick){
+ let marker=data.initialPin?L.marker(data.initialPin,{icon:badge("+",true,[0,0]),interactive:false}).addTo(map):null
+ map.on('click',e=>{
+ const p=[+e.latlng.lat.toFixed(6),+e.latlng.wrap().lng.toFixed(6)]
+ if(Math.abs(p[0])>=85)return
+ if(marker)marker.remove()
+ marker=L.marker(p,{icon:badge('+',true,[0,0]),interactive:false}).addTo(map)
+ const msg={type:'soyo-pin',p}
+ if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))
+ else parent.postMessage(msg,'*')
+ })
+}
+`
+export default function RouteMap({stops=[],center,zoom,focus,tint,day=0,initialPin,onPick}){
+ const payload=JSON.stringify({stops,center,zoom,focus,tint,day,initialPin,pick:!!onPick}).replace(/</g,'\\u003c')
+ const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
+ return <NaverMap {...{stops,center,zoom,focus,tint,day,initialPin,onPick}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></NaverMap>
+}

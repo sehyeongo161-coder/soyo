@@ -1,0 +1,42 @@
+import React,{useEffect,useRef,useState} from 'react'
+import {drawNaver} from './naverLayer'
+const client=process.env.EXPO_PUBLIC_NAVER_MAP_ID
+let loading,unavailable=false
+function sdk(){
+ if(!loading)loading=new Promise((resolve,reject)=>{
+  const script=document.createElement('script')
+  window.navermap_authFailure=()=>{
+    unavailable=true
+    window.dispatchEvent(new Event('soyo-map-error'))
+    reject(new Error('NAVER authorization failed'))
+  }
+  script.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+encodeURIComponent(client)
+  script.onload=()=>window.naver?.maps?resolve(window.naver.maps):reject(new Error('SDK missing'))
+  script.onerror=()=>reject(new Error('SDK unavailable'))
+  document.head.appendChild(script)
+ })
+ return loading
+}
+export default function NaverMap({children,onPick,...options}){
+ const root=useRef(null), callback=useRef(onPick)
+ callback.current=onPick
+ const [failed,fail]=useState(false)
+ const config=JSON.stringify({...options,pick:!!onPick})
+ const enabled=client&&typeof window!=='undefined'&&/^https?:$/.test(window.location.protocol)
+ useEffect(()=>{
+ if(!enabled||failed||unavailable)return
+ let active=true,dispose
+ const fallback=()=>{if(active)fail(true)}
+ const timer=setTimeout(fallback,15000)
+ window.addEventListener('soyo-map-error',fallback)
+ sdk().then(m=>{
+ if(!active||unavailable)return
+ clearTimeout(timer)
+ dispose=drawNaver(m,root.current,JSON.parse(config),p=>callback.current?.(p))
+ }).catch(fallback)
+ return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback);dispose?.()}
+ },[config,failed,enabled])
+ if(!enabled)return children
+ if(failed||unavailable)return <div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column'}}><div role="status" style={{padding:4,fontSize:12,color:'#974721',background:'#fff3db'}}>네이버 지도 연결 실패 · 기본 지도 사용 중</div><div style={{flex:1,minHeight:0}}>{children}</div></div>
+ return <div ref={root} aria-label="네이버 지도" style={{width:'100%',height:'100%'}}/>
+}
