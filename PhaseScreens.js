@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { theme, cardShadow, TossPressable, TossButton, ChipBar, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
@@ -340,59 +340,6 @@ function KoreaTripMap({
   );
 }
 
-function QuickActionBar({ onAdd, onGoMap, onGoRec, onImport }) {
-  const actions = [
-    { label: "새 여행 만들기", icon: "plus", onPress: onAdd, primary: true },
-    { label: "지도에서 고르기", icon: "map", onPress: onGoMap },
-    { label: "추천 보기", icon: "compass", onPress: onGoRec },
-  ];
-  if (onImport) {
-    actions.push({ label: "가져오기", icon: "download", onPress: onImport });
-  }
-  return (
-    <View style={{ ...box, paddingVertical: 12, paddingHorizontal: 12 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {actions.map((item) => (
-          <TossPressable
-            key={item.label}
-            accessibilityLabel={item.label}
-            onPress={item.onPress}
-            hoverBg={item.primary ? theme.greenDark : theme.greenSoft}
-            scaleTo={0.97}
-            style={{
-              flex: 1,
-              minHeight: 42,
-              borderRadius: 14,
-              backgroundColor: item.primary ? theme.green : theme.surfaceTint,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-              paddingHorizontal: 8,
-            }}
-          >
-            <Icon
-              name={item.icon}
-              size={14}
-              color={item.primary ? "#FFFFFF" : theme.ink}
-            />
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: 13,
-                fontWeight: "700",
-                color: item.primary ? "#FFFFFF" : theme.ink,
-              }}
-            >
-              {item.label}
-            </Text>
-          </TossPressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 function sortTripsForHome(trips) {
   const rank = (t) => {
     const m = tripMetrics(t);
@@ -585,348 +532,21 @@ function OverseasOverviewCard({
   );
 }
 
-const RECOMMENDED_TRIPS = [
-  {
-    id: "rec-gyeongju",
-    scope: "domestic",
-    name: "경주",
-    province: "경북",
-    days: 2,
-    tagline: "고즈넉한 한옥 거리와 야경 산책",
-    themes: ["1박 2일", "힐링"],
-    accent: "#1C7C66",
-    accentSoft: "#E7F4F0",
-    spots: [
-      { time: "11:00", place: "황리단길", type: "산책", duration: "2시간", address: "경북 경주시 포석로 1080", position: [35.8375, 129.2097] },
-      { time: "14:00", place: "대릉원", type: "관광", duration: "1시간 30분", address: "경북 경주시 황남동 31-1", position: [35.8391, 129.2127] },
-      { time: "19:00", place: "동궁과 월지", type: "관광", duration: "1시간", address: "경북 경주시 원화로 102", position: [35.8347, 129.2266] },
-    ],
-  },
-  {
-    id: "rec-gangneung",
-    scope: "domestic",
-    name: "강릉",
-    province: "강원",
-    days: 2,
-    tagline: "동해 바다와 커피, 시장 먹거리",
-    themes: ["1박 2일", "힐링", "미식"],
-    accent: "#1F6E8C",
-    accentSoft: "#E6F2F6",
-    spots: [
-      { time: "11:00", place: "안목해변 커피거리", type: "카페", duration: "1시간 30분", address: "강원 강릉시 창해로14번길 20-1", position: [37.7726, 128.9473] },
-      { time: "14:00", place: "경포호 산책길", type: "산책", duration: "1시간 30분", address: "강원 강릉시 저동", position: [37.7955, 128.9082] },
-      { time: "17:30", place: "강릉 중앙시장", type: "식사", duration: "1시간 30분", address: "강원 강릉시 금성로 21", position: [37.7541, 128.8989] },
-    ],
-  },
-  {
-    id: "rec-yeosu",
-    scope: "domestic",
-    name: "여수",
-    province: "전남",
-    days: 2,
-    tagline: "오동도 산책과 여수 밤바다",
-    themes: ["1박 2일", "미식"],
-    accent: "#2B7A78",
-    accentSoft: "#E8F4F3",
-    spots: [
-      { time: "11:30", place: "오동도", type: "산책", duration: "2시간", address: "전남 여수시 수정동 산1-11", position: [34.7456, 127.7667] },
-      { time: "15:00", place: "이순신광장", type: "관광", duration: "1시간", address: "전남 여수시 중앙동 385-6", position: [34.7401, 127.7366] },
-      { time: "19:30", place: "돌산공원 야경", type: "관광", duration: "1시간", address: "전남 여수시 돌산읍 우두리 산1", position: [34.7294, 127.7478] },
-    ],
-  },
-  {
-    id: "rec-jeonju",
-    scope: "domestic",
-    name: "전주",
-    province: "전북",
-    days: 1,
-    tagline: "한옥마을 골목과 가벼운 미식 당일치기",
-    themes: ["당일치기", "미식"],
-    accent: "#B85D2B",
-    accentSoft: "#FCF0E8",
-    spots: [
-      { time: "10:30", place: "전주 한옥마을", type: "산책", duration: "2시간", address: "전북 전주시 완산구 기린대로 99", position: [35.8147, 127.1526] },
-      { time: "13:30", place: "경기전", type: "관광", duration: "1시간", address: "전북 전주시 완산구 태조로 44", position: [35.8154, 127.1498] },
-      { time: "16:30", place: "남부시장 청년몰", type: "식사", duration: "1시간 30분", address: "전북 전주시 완산구 풍남문1길 19-3", position: [35.8112, 127.1476] },
-    ],
-  },
-  {
-    id: "rec-busan",
-    scope: "domestic",
-    name: "부산",
-    province: "부산",
-    days: 2,
-    tagline: "광안리 바다와 해운대 해변열차",
-    themes: ["1박 2일", "미식"],
-    accent: "#2563EB",
-    accentSoft: "#EAF1FE",
-    spots: [
-      { time: "11:00", place: "광안리 해수욕장", type: "산책", duration: "1시간 30분", address: "부산 수영구 광안해변로 219", position: [35.1532, 129.1186] },
-      { time: "14:00", place: "해운대 블루라인파크", type: "관광", duration: "1시간 30분", address: "부산 해운대구 청사포로 116", position: [35.1601, 129.1704] },
-      { time: "18:00", place: "국제시장 · 깡통시장", type: "식사", duration: "2시간", address: "부산 중구 신창동4가", position: [35.1014, 129.0281] },
-    ],
-  },
-  {
-    id: "rec-jeju",
-    scope: "domestic",
-    name: "제주",
-    province: "제주",
-    days: 3,
-    tagline: "오름과 바다 카페를 잇는 여유 일정",
-    themes: ["힐링"],
-    accent: "#0F766E",
-    accentSoft: "#E6F5F3",
-    spots: [
-      { time: "10:00", place: "성산일출봉", type: "관광", duration: "1시간 30분", address: "제주 서귀포시 성산읍 성산리 1", position: [33.4581, 126.9426] },
-      { time: "14:30", place: "애월 카페거리", type: "카페", duration: "1시간 30분", address: "제주 제주시 애월읍 애월로1길", position: [33.4628, 126.3106] },
-      { time: "18:30", place: "동문재래시장", type: "식사", duration: "1시간 30분", address: "제주 제주시 관덕로14길 20", position: [33.5121, 126.5282] },
-    ],
-  },
-  {
-    id: "rec-fukuoka",
-    scope: "overseas",
-    name: "후쿠오카",
-    province: "일본",
-    days: 3,
-    tagline: "가볍게 다녀오는 근거리 미식·산책",
-    themes: ["근거리", "미식"],
-    accent: "#49B838",
-    accentSoft: "#EEF9E6",
-    spots: [
-      { time: "11:00", place: "하카타 캐널시티", type: "쇼핑", duration: "2시간", address: "1 Chome-2 Sumiyoshi, Hakata Ward, Fukuoka", position: [33.5898, 130.4108] },
-      { time: "15:00", place: "오호리 공원", type: "산책", duration: "1시간 30분", address: "1-2 Ohorikoen, Chuo Ward, Fukuoka", position: [33.5861, 130.3764] },
-      { time: "19:00", place: "나카스 포장마차 거리", type: "식사", duration: "2시간", address: "Nakasu, Hakata Ward, Fukuoka", position: [33.5924, 130.4055] },
-    ],
-  },
-  {
-    id: "rec-osaka",
-    scope: "overseas",
-    name: "오사카",
-    province: "일본",
-    days: 3,
-    tagline: "도톤보리 먹거리와 시티 뷰 코스",
-    themes: ["근거리", "미식"],
-    accent: "#C2591A",
-    accentSoft: "#FDF1E8",
-    spots: [
-      { time: "11:00", place: "오사카성", type: "관광", duration: "2시간", address: "1-1 Osakajo, Chuo Ward, Osaka", position: [34.6873, 135.5262] },
-      { time: "15:00", place: "도톤보리", type: "식사", duration: "2시간", address: "Dotonbori, Chuo Ward, Osaka", position: [34.6687, 135.5013] },
-      { time: "19:00", place: "우메다 스카이빌딩", type: "관광", duration: "1시간 30분", address: "1 Chome-1-88 Oyodonaka, Kita Ward, Osaka", position: [34.7053, 135.4897] },
-    ],
-  },
-  {
-    id: "rec-tokyo",
-    scope: "overseas",
-    name: "도쿄",
-    province: "일본",
-    days: 4,
-    tagline: "시부야·아사쿠사 핵심 도시 루트",
-    themes: ["도시", "미식"],
-    accent: "#2563EB",
-    accentSoft: "#EAF1FE",
-    spots: [
-      { time: "10:30", place: "센소지", type: "관광", duration: "1시간 30분", address: "2 Chome-3-1 Asakusa, Taito City, Tokyo", position: [35.7148, 139.7967] },
-      { time: "15:00", place: "시부야 스카이", type: "관광", duration: "1시간 30분", address: "2 Chome-24-12 Shibuya, Tokyo", position: [35.6584, 139.7022] },
-      { time: "19:00", place: "도쿄 타워", type: "관광", duration: "1시간", address: "4 Chome-2-8 Shibakoen, Minato City, Tokyo", position: [35.6586, 139.7454] },
-    ],
-  },
-  {
-    id: "rec-taipei",
-    scope: "overseas",
-    name: "타이베이",
-    province: "대만",
-    days: 3,
-    tagline: "야시장과 전망대, 알찬 2박 3일",
-    themes: ["근거리", "미식"],
-    accent: "#0D9488",
-    accentSoft: "#E6F6F4",
-    spots: [
-      { time: "11:00", place: "용산사", type: "관광", duration: "1시간", address: "No. 211, Guangzhou St, Wanhua District, Taipei", position: [25.0372, 121.4999] },
-      { time: "15:30", place: "타이베이 101", type: "관광", duration: "2시간", address: "No. 7, Section 5, Xinyi Rd, Xinyi District, Taipei", position: [25.0339, 121.5645] },
-      { time: "19:30", place: "스린 야시장", type: "식사", duration: "2시간", address: "No. 101, Jihe Rd, Shilin District, Taipei", position: [25.0879, 121.5241] },
-    ],
-  },
-  {
-    id: "rec-bangkok",
-    scope: "overseas",
-    name: "방콕",
-    province: "태국",
-    days: 4,
-    tagline: "사원 야경과 강변 쇼핑·로컬 미식",
-    themes: ["휴양", "미식"],
-    accent: "#B45309",
-    accentSoft: "#FEF3E2",
-    spots: [
-      { time: "11:00", place: "짜뚜짝 시장", type: "쇼핑", duration: "2시간", address: "587, 10 Kamphaeng Phet 2 Rd, Chatuchak, Bangkok", position: [13.7999, 100.5504] },
-      { time: "16:30", place: "왓 아룬", type: "관광", duration: "1시간 30분", address: "158 Thanon Wang Doem, Bangkok Yai, Bangkok", position: [13.7437, 100.4889] },
-      { time: "19:00", place: "아이콘시암", type: "쇼핑", duration: "2시간", address: "299 Charoen Nakhon Rd, Khlong San, Bangkok", position: [13.7267, 100.5105] },
-    ],
-  },
-  {
-    id: "rec-danang",
-    scope: "overseas",
-    name: "다낭",
-    province: "베트남",
-    days: 4,
-    tagline: "해변 휴양과 호이안 야경 코스",
-    themes: ["휴양"],
-    accent: "#0E7490",
-    accentSoft: "#E6F4F8",
-    spots: [
-      { time: "10:00", place: "미케 비치", type: "산책", duration: "1시간 30분", address: "Vo Nguyen Giap, Son Tra, Da Nang", position: [16.0596, 108.2469] },
-      { time: "13:30", place: "바나힐", type: "관광", duration: "3시간", address: "Hoa Ninh, Hoa Vang, Da Nang", position: [15.9977, 107.9881] },
-      { time: "18:30", place: "호이안 올드타운", type: "관광", duration: "2시간", address: "Minh An, Hoi An, Quang Nam", position: [15.8801, 108.338] },
-    ],
-  },
-];
-
-function RecommendedSection({ scope, existingTrips, onCreatePreset, isDesktop }) {
-  const isOverseas = scope === "overseas";
-  const themeOptions = isOverseas
-    ? ["전체", "안 가본 곳", "근거리", "미식", "휴양"]
-    : ["전체", "안 가본 곳", "1박 2일", "당일치기", "힐링", "미식"];
-  const [selectedTheme, setSelectedTheme] = useState("전체");
-
-  const existingNames = useMemo(
-    () => new Set(existingTrips.map((t) => (t.name || "").trim())),
-    [existingTrips],
-  );
-
-  const cards = useMemo(() => {
-    const base = RECOMMENDED_TRIPS.filter((r) => r.scope === scope);
-    const filtered = base.filter((r) => {
-      if (selectedTheme === "전체") return true;
-      if (selectedTheme === "안 가본 곳") return !existingNames.has(r.name);
-      return r.themes.includes(selectedTheme);
-    });
-    return filtered.sort((a, b) => {
-      const aHas = existingNames.has(a.name) ? 1 : 0;
-      const bHas = existingNames.has(b.name) ? 1 : 0;
-      return aHas - bHas;
-    });
-  }, [scope, selectedTheme, existingNames]);
-
-  return (
-    <View style={{ ...box, gap: 14 }}>
-      <View style={row}>
-        <View style={{ gap: 2, flex: 1 }}>
-          <Text style={title}>가볍게 떠나는 추천 코스</Text>
-          <Text style={{ fontSize: 12, color: theme.gray }}>
-            옆으로 넘겨 보고 누르면 1일차 코스로 바로 시작해요
-          </Text>
-        </View>
-      </View>
-
-      <ChipBar
-        options={themeOptions}
-        value={themeOptions.includes(selectedTheme) ? selectedTheme : "전체"}
-        select={setSelectedTheme}
-      />
-
-      {cards.length === 0 ? (
-        <View style={{ alignItems: "center", paddingVertical: 20, gap: 6 }}>
-          <Text style={muted}>이 테마의 추천 여행지를 모두 다녀오셨어요!</Text>
-          <TossButton small title="전체 추천 보기" onPress={() => setSelectedTheme("전체")} />
-        </View>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 10, paddingRight: 4 }}
-        >
-          {cards.map((item) => {
-            const alreadyIn = existingNames.has(item.name);
-            const durLabel =
-              item.days === 1 ? "당일치기" : `${item.days - 1}박 ${item.days}일`;
-            return (
-              <TossPressable
-                key={item.id}
-                accessibilityLabel={`${item.name} 추천 코스로 여행 만들기`}
-                onPress={() => onCreatePreset?.(item)}
-                hoverBg="#F5FBF1"
-                scaleTo={0.98}
-                style={{
-                  width: isDesktop ? 268 : 248,
-                  backgroundColor: theme.surfaceTint,
-                  borderRadius: 20,
-                  padding: 16,
-                  gap: 12,
-                }}
-              >
-                <View style={row}>
-                  <View
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 12,
-                      backgroundColor: item.accentSoft,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Icon
-                      name={isOverseas ? "globe" : "map-pin"}
-                      size={16}
-                      color={item.accent}
-                    />
-                  </View>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.gray }}>
-                    {durLabel}
-                  </Text>
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-                    <Text
-                      numberOfLines={1}
-                      style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}
-                    >
-                      {item.name}
-                    </Text>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: item.accent }}>
-                      {item.province}
-                    </Text>
-                  </View>
-                  <Text numberOfLines={2} style={{ fontSize: 13, color: theme.inkSub, lineHeight: 19, minHeight: 38 }}>
-                    {item.tagline}
-                  </Text>
-                </View>
-
-                <View style={{ ...row, paddingTop: 2 }}>
-                  <Text numberOfLines={1} style={{ fontSize: 11, color: theme.gray, flex: 1 }}>
-                    {alreadyIn ? "이미 내 여행에 있어요" : item.spots.map((s) => s.place).slice(0, 2).join(" · ")}
-                  </Text>
-                  <Text style={{ fontSize: 12, fontWeight: "800", color: theme.green }}>
-                    시작 →
-                  </Text>
-                </View>
-              </TossPressable>
-            );
-          })}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
-const PREVIEW_LIMIT = 4;
+const PREVIEW_LIMIT = 8;
 
 export function TripList({
   trips,
   select,
   add,
-  onCreatePreset,
   openSettings,
   width,
 }) {
+  const [homeTab, setHomeTab] = useState("trips");
   const [scopeTab, setScopeTab] = useState("국내");
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
   const [selectedProvince, setSelectedProvince] = useState(null);
   const [showAllControls, setShowAllControls] = useState(false);
-  const scrollRef = useRef(null);
-  const recYRef = useRef(0);
-  const mapYRef = useRef(0);
 
   const isDesktop = width >= 900;
   const isOverseas = scopeTab === "해외";
@@ -937,19 +557,25 @@ export function TripList({
     [trips, isOverseas],
   );
 
-  const isFiltering = showAllControls || !!selectedProvince || !!query.trim() || filter !== "전체";
+  const isFiltering = showAllControls || !!query.trim() || filter !== "전체";
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = scopedTrips.filter((t) => {
-      if (selectedProvince && t.province !== selectedProvince) return false;
       if (q && !(t.name + " " + t.province).toLowerCase().includes(q)) return false;
       if (filter === "다녀온 여행") return t.basic?.status === "여행 완료";
       if (filter === "준비 중") return t.basic?.status !== "여행 완료";
       return true;
     });
     return sortTripsForHome(filtered);
-  }, [scopedTrips, query, filter, selectedProvince]);
+  }, [scopedTrips, query, filter]);
+
+  const provinceTrips = useMemo(() => {
+    if (!selectedProvince) return [];
+    return sortTripsForHome(
+      scopedTrips.filter((t) => t.province === selectedProvince),
+    );
+  }, [scopedTrips, selectedProvince]);
 
   const visibleList = isFiltering ? list : list.slice(0, PREVIEW_LIMIT);
   const hasMore = !isFiltering && list.length > PREVIEW_LIMIT;
@@ -964,68 +590,38 @@ export function TripList({
 
   const addForScope = (province) => add(province, currentScope);
 
-  const scrollToRec = () => {
-    scrollRef.current?.scrollTo({ y: Math.max(0, recYRef.current - 12), animated: true });
-  };
-  const handleGoMap = () => {
-    if (isDesktop) {
-      addForScope(selectedProvince || undefined);
-    } else {
-      scrollRef.current?.scrollTo({ y: Math.max(0, mapYRef.current - 12), animated: true });
-    }
-  };
-
-  const scopeSwitcher = (
-    <View style={{ maxWidth: isDesktop ? 280 : "100%" }}>
-      <SegmentedControl
-        options={["국내", "해외"]}
-        value={scopeTab}
-        onChange={switchScopeTab}
+  const topControls = (
+    <View style={row}>
+      <View style={{ flex: 1, maxWidth: 220 }}>
+        <SegmentedControl
+          options={["국내", "해외"]}
+          value={scopeTab}
+          onChange={switchScopeTab}
+        />
+      </View>
+      <TossButton
+        small
+        solid
+        title="새 여행"
+        icon="plus"
+        onPress={() => addForScope(homeTab === "footprints" ? selectedProvince || undefined : undefined)}
       />
     </View>
   );
 
-  const quickActions = (
-    <QuickActionBar
-      onAdd={() => addForScope(selectedProvince || undefined)}
-      onGoMap={handleGoMap}
-      onGoRec={scrollToRec}
-      onImport={scopedTrips.length === 0 && !isOverseas ? openSettings : undefined}
-    />
-  );
-
-  const tripListSection = (
+  const tripsTabContent = (
     <View style={{ ...box, padding: 18, gap: 10 }}>
       <View style={row}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
           <Text style={title}>{isOverseas ? "내 해외 여행" : "내 여행"}</Text>
           <Text style={{ fontSize: 13, fontWeight: "700", color: theme.gray }}>
             {list.length}
           </Text>
-          {selectedProvince && (
-            <TossPressable
-              onPress={() => setSelectedProvince(null)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                backgroundColor: theme.greenSoft,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 99,
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: theme.green }}>
-                {selectedProvince}
-              </Text>
-              <Icon name="x" size={12} color={theme.green} />
-            </TossPressable>
-          )}
         </View>
 
         {scopedTrips.length > 0 && (
           <TossPressable
-            accessibilityLabel={showAllControls ? "검색 닫기" : "여행 검색 및 전체 보기"}
+            accessibilityLabel={showAllControls ? "검색 닫기" : "여행 검색"}
             onPress={() => {
               if (showAllControls) {
                 setShowAllControls(false);
@@ -1128,24 +724,25 @@ export function TripList({
           ))}
         </View>
       ) : (
-        <View style={{ paddingVertical: 18, alignItems: "center", gap: 8 }}>
-          <Text style={{ fontSize: 14, fontWeight: "700", color: theme.ink }}>
-            {selectedProvince
-              ? `${selectedProvince} 여행이 아직 없어요`
-              : scopedTrips.length === 0
-                ? "아직 등록된 여행이 없어요"
-                : "조건에 맞는 여행이 없어요"}
+        <View style={{ paddingVertical: 28, alignItems: "center", gap: 10 }}>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>
+            {scopedTrips.length === 0
+              ? isOverseas
+                ? "아직 해외 여행이 없어요"
+                : "아직 등록된 여행이 없어요"
+              : "조건에 맞는 여행이 없어요"}
           </Text>
           <Text style={{ fontSize: 12, color: theme.gray, textAlign: "center" }}>
-            {selectedProvince
-              ? "필터를 해제하거나 새 여행을 만들어 보세요."
-              : "위 버튼이나 아래 추천 코스로 가볍게 시작해 보세요."}
+            {scopedTrips.length === 0
+              ? "오른쪽 위 새 여행 버튼으로 바로 일정을 시작해 보세요."
+              : "검색어나 필터 조건을 바꿔 보세요."}
           </Text>
-          {selectedProvince && (
+          {scopedTrips.length === 0 && !isOverseas && openSettings && (
             <TossButton
               small
-              title="필터 해제"
-              onPress={() => setSelectedProvince(null)}
+              title="기존 여행 가져오기"
+              icon="download"
+              onPress={openSettings}
             />
           )}
         </View>
@@ -1175,94 +772,126 @@ export function TripList({
     </View>
   );
 
-  const recommendedSection = (
-    <View onLayout={(e) => { recYRef.current = e.nativeEvent.layout.y; }}>
-      <RecommendedSection
-        key={currentScope}
-        scope={currentScope}
-        existingTrips={scopedTrips}
-        onCreatePreset={onCreatePreset}
-        isDesktop={isDesktop}
-      />
+  const footprintsTabContent = (
+    <View style={{ gap: 14 }}>
+      {isOverseas ? (
+        <OverseasOverviewCard
+          trips={scopedTrips}
+          selectedRegion={selectedProvince}
+          onSelectRegion={setSelectedProvince}
+          onCreateInRegion={(prov) => addForScope(prov)}
+        />
+      ) : (
+        <KoreaTripMap
+          trips={scopedTrips}
+          selectedProvince={selectedProvince}
+          onSelectProvince={setSelectedProvince}
+          onOpenTrip={select}
+          onCreateInProvince={(prov) => addForScope(prov)}
+          compact={false}
+        />
+      )}
+
+      {selectedProvince && provinceTrips.length > 0 && (
+        <View style={{ ...box, padding: 18, gap: 8 }}>
+          <View style={row}>
+            <Text style={title}>{selectedProvince} 여행</Text>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: theme.gray }}>
+              {provinceTrips.length}
+            </Text>
+          </View>
+          <View>
+            {provinceTrips.map((t, idx) => (
+              <MinimalTripRow
+                key={t.id}
+                trip={t}
+                onPress={() => select(t)}
+                last={idx === provinceTrips.length - 1}
+              />
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 
-  const sidePanel = isOverseas ? (
-    <OverseasOverviewCard
-      trips={scopedTrips}
-      selectedRegion={selectedProvince}
-      onSelectRegion={setSelectedProvince}
-      onCreateInRegion={(prov) => addForScope(prov)}
-    />
-  ) : (
-    <KoreaTripMap
-      trips={scopedTrips}
-      selectedProvince={selectedProvince}
-      onSelectProvince={setSelectedProvince}
-      onOpenTrip={select}
-      onCreateInProvince={(prov) => addForScope(prov)}
-      compact={!isDesktop}
-    />
-  );
-
-  if (isDesktop) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          minHeight: 0,
+  return (
+    <View style={{ flex: 1, minHeight: 0, width: "100%" }}>
+      <ScrollView
+        style={{ flex: 1, minHeight: 0 }}
+        contentContainerStyle={{
           width: "100%",
-          maxWidth: 1220,
+          maxWidth: 680,
           alignSelf: "center",
-          flexDirection: "row",
-          paddingHorizontal: 28,
-          gap: 24,
+          padding: isDesktop ? 24 : 18,
+          paddingBottom: 28,
+          gap: 14,
         }}
       >
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1.45, minHeight: 0 }}
-          contentContainerStyle={{ paddingVertical: 24, paddingBottom: 44, gap: 16 }}
-          showsVerticalScrollIndicator={true}
-        >
-          {scopeSwitcher}
-          {quickActions}
-          {tripListSection}
-          {recommendedSection}
-        </ScrollView>
+        {topControls}
+        {homeTab === "trips" ? tripsTabContent : footprintsTabContent}
+      </ScrollView>
 
+      <View
+        style={{
+          backgroundColor: theme.surface,
+          borderTopWidth: 1,
+          borderColor: theme.line,
+          paddingHorizontal: 16,
+          paddingTop: 6,
+          paddingBottom: 8,
+        }}
+      >
         <View
           style={{
-            flex: 1,
-            maxWidth: 420,
-            paddingVertical: 24,
-            justifyContent: "flex-start",
+            width: "100%",
+            maxWidth: 680,
+            alignSelf: "center",
+            flexDirection: "row",
+            gap: 8,
           }}
         >
-          {sidePanel}
+          {[
+            { id: "trips", label: "내 여행", icon: "compass" },
+            { id: "footprints", label: "발자취", icon: "map" },
+          ].map((tab) => {
+            const active = homeTab === tab.id;
+            return (
+              <TossPressable
+                key={tab.id}
+                accessibilityLabel={tab.label + " 탭"}
+                onPress={() => setHomeTab(tab.id)}
+                hoverBg={theme.surfaceTint}
+                scaleTo={0.97}
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingVertical: 7,
+                  borderRadius: 14,
+                  gap: 3,
+                }}
+              >
+                <Icon
+                  name={tab.icon}
+                  size={20}
+                  color={active ? theme.green : theme.gray}
+                />
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: active ? "800" : "600",
+                    color: active ? theme.ink : theme.gray,
+                  }}
+                >
+                  {tab.label}
+                </Text>
+              </TossPressable>
+            );
+          })}
         </View>
       </View>
-    );
-  }
-
-  return (
-    <ScrollView
-      ref={scrollRef}
-      style={{ flex: 1 }}
-      contentContainerStyle={{
-        padding: 18,
-        paddingBottom: 40,
-        gap: 14,
-      }}
-    >
-      {scopeSwitcher}
-      {quickActions}
-      {tripListSection}
-      <View onLayout={(e) => { mapYRef.current = e.nativeEvent.layout.y; }}>
-        {sidePanel}
-      </View>
-      {recommendedSection}
-    </ScrollView>
+    </View>
   );
 }
 
