@@ -369,7 +369,7 @@ function HeroSlot({ trips, activeTrip, select, add, openSettings }) {
       <View style={{ ...box, backgroundColor: theme.green, gap: 18 }}>
         <View style={{ gap: 6 }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: "#BFE5D8" }}>
-            소요 여행 플래너
+            소요(逍遙) 여행 플래너
           </Text>
           <Text
             style={{
