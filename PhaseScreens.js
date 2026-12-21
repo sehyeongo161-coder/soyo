@@ -1,8 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import Icon from "@expo/vector-icons/Feather";
-import { theme, cardShadow, TossPressable, TossButton, ChipBar, Badge, SegmentedControl } from "./ui";
+import { theme, cardShadow, TossPressable, TossButton, ChipBar, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 function isOverseasTrip(t) {

@@ -6,7 +6,6 @@ import {
   Linking,
   useWindowDimensions,
 } from "react-native";
-import Icon from "@expo/vector-icons/Feather";
 import MapFrame from "./MapFrame";
 import {
   theme,
@@ -14,6 +13,7 @@ import {
   SegmentedControl,
   TossPressable,
   FadeSlideView,
+  AppIcon as Icon,
 } from "./ui";
 
 export const centers = {

@@ -11,8 +11,7 @@ import {
   Linking,
   ActivityIndicator,
 } from "react-native";
-import Icon from "@expo/vector-icons/Feather";
-import { theme, TossButton, TossPressable, SegmentedControl } from "./ui";
+import { theme, TossButton, TossPressable, SegmentedControl, AppIcon as Icon } from "./ui";
 
 const row = {
   flexDirection: "row",

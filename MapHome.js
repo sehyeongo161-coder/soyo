@@ -8,10 +8,9 @@ import {
   Platform,
   useWindowDimensions,
 } from "react-native";
-import Icon from "@expo/vector-icons/Feather";
 import RouteMap from "./RouteMap";
 import { centers } from "./Explore";
-import { theme, floatShadow, TossPressable, Badge } from "./ui";
+import { theme, floatShadow, TossPressable, Badge, AppIcon as Icon } from "./ui";
 
 const { locationOf, routeFor, tint } = require("./route");
 export { locationOf };

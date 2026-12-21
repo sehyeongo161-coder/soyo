@@ -1,7 +1,6 @@
 import React from "react";
 import { View, Text } from "react-native";
-import Icon from "@expo/vector-icons/Feather";
-import { theme, TossPressable } from "./ui";
+import { theme, TossPressable, AppIcon as Icon } from "./ui";
 
 export default function ItineraryRow({
   item,

@@ -6,13 +6,12 @@ import { Animated, View, Text, Pressable, ScrollView, TextInput, Modal, Keyboard
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
-import Icon from "@expo/vector-icons/Feather";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
 import { centers } from "./Explore";
 import RouteMap from "./RouteMap";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ChipBar, SoyoLogo } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ChipBar, SoyoLogo, AppIcon as Icon } from "./ui";
 const {
   createInitialState,
   makeId,
