@@ -35,7 +35,7 @@ export default function PlaceSearch({
   const provider = placeSearchProvider(trip);
   const isGoogle = provider === "google";
   const providerLabel = isGoogle ? "Google Maps" : "네이버";
-  const [query, Q] = useState(initialQuery ?? trip.name + " ");
+  const [query, Q] = useState(initialQuery ?? "");
   const [loading, B] = useState(false);
   const [result, R] = useState(null);
   const [error, E] = useState("");
@@ -117,7 +117,7 @@ export default function PlaceSearch({
   }
 
   const savedMatches = saved.filter((x) =>
-    (x.name || "").includes(query.trim().replace(trip.name, "").trim()),
+    (x.name || "").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   );
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";

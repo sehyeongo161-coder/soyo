@@ -744,7 +744,7 @@ function Planner() {
                         <Text style={txt(12, "600", form.manualPlace ? "#247A50" : theme.inkSub)}>직접 입력</Text>
                       </Pressable>}
                     </View>
-                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google Maps 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })}
+                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google Maps 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F2F4F6" }}>
                 <Icon name="search" size={20} color="#247A50" /><View style={{ flex: 1, gap: 4 }}>
                   <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google Maps에서 장소 검색" : "네이버에서 장소 검색")}</Text>
