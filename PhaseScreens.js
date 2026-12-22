@@ -351,138 +351,268 @@ function sortTripsForHome(trips) {
 
 function MinimalTripRow({ trip, onPress, last }) {
   const m = tripMetrics(trip);
-  const detail = [trip.province, m.duration, `일정 ${m.itemCount}개`].filter(Boolean).join(" · ");
+  const overseas = isOverseasTrip(trip);
+  const detail = [trip.province, m.duration, `일정 ${m.itemCount}곳`].filter(Boolean).join(" · ");
+  const dateHint = trip.basic?.travelDate ? trip.basic.travelDate.replaceAll("-", ".") : "";
+  const isSoon = m.isOngoing || (m.delta !== null && m.delta >= 0 && !m.isCompleted);
   return (
-    <TossPressable accessibilityLabel={trip.name + " 여행 열기"} onPress={onPress}
-      hoverBg="#F7F8FA" scaleTo={0.995}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12,
-        minHeight: 94, paddingVertical: 20, paddingHorizontal: 4,
-        borderBottomWidth: last ? 0 : 1, borderColor: theme.line }}>
-      <RegionIcon trip={trip} />
-      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>{trip.name}</Text>
-        <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>{detail}</Text>
+    <TossPressable
+      accessibilityLabel={trip.name + " 여행 열기"}
+      onPress={onPress}
+      hoverBg="#FFFFFF"
+      scaleTo={0.995}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 13,
+        minHeight: 74,
+        paddingVertical: 14,
+        paddingHorizontal: 6,
+        borderBottomWidth: last ? 0 : 1,
+        borderColor: theme.line,
+      }}
+    >
+      <RegionIcon trip={trip} size={44} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: 15.5,
+              fontWeight: "700",
+              color: theme.ink,
+              letterSpacing: -0.3,
+              flexShrink: 1,
+            }}
+          >
+            {trip.name}
+          </Text>
+          {overseas && (
+            <View
+              style={{
+                backgroundColor: "#EEF4FA",
+                paddingHorizontal: 6,
+                paddingVertical: 2,
+                borderRadius: 5,
+              }}
+            >
+              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#356696" }}>해외</Text>
+            </View>
+          )}
+        </View>
+        <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
+          {detail}
+        </Text>
       </View>
-      <View style={{ alignItems: "flex-end", gap: 7, maxWidth: 108 }}>
-        <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: m.isOngoing || (m.delta > 0 && !m.isCompleted) ? theme.greenDark : theme.inkSub }}>{m.ddayLabel}</Text>
-        <Icon name="chevron-right" size={15} color={theme.gray} />
+      <View style={{ alignItems: "flex-end", gap: 3, maxWidth: 112 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 12.5,
+            fontWeight: "700",
+            color: isSoon ? theme.greenDark : theme.gray,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {m.ddayLabel}
+        </Text>
+        {!!dateHint && (
+          <Text
+            numberOfLines={1}
+            style={{ fontSize: 11, color: theme.gray, fontVariant: ["tabular-nums"] }}
+          >
+            {dateHint}
+          </Text>
+        )}
       </View>
     </TossPressable>
   );
 }
 
-function OverseasOverviewCard({
+const PREVIEW_LIMIT = 8;
+
+const STAMP_DOMESTIC_DEFAULTS = ["서울", "강원", "전북", "전남", "경북", "부산", "경남", "제주"];
+const STAMP_OVERSEAS_DEFAULTS = ["일본", "대만", "베트남", "유럽"];
+
+function PassportStampPanel({
   trips,
-  selectedRegion,
-  onSelectRegion,
-  onCreateInRegion,
+  selectedProvince,
+  onSelectProvince,
+  onOpenTrip,
+  onCreateInProvince,
+  compact = false,
 }) {
-  const regionCounts = useMemo(() => {
+  const counts = useMemo(() => {
     const map = {};
     for (const t of trips) {
-      const key = t.province || "기타 해외";
-      map[key] = (map[key] || 0) + 1;
+      const key = t.province;
+      if (!key) continue;
+      if (!map[key]) map[key] = { visited: 0, planned: 0, trips: [] };
+      if (t.basic?.status === "여행 완료") map[key].visited += 1;
+      else map[key].planned += 1;
+      map[key].trips.push(t);
     }
     return map;
   }, [trips]);
 
-  const visitedCount = useMemo(
-    () =>
-      new Set(
-        trips.filter((t) => t.basic?.status === "여행 완료").map((t) => t.province),
-      ).size,
-    [trips],
-  );
-  const plannedCount = useMemo(
-    () =>
-      new Set(
-        trips.filter((t) => t.basic?.status !== "여행 완료").map((t) => t.province),
-      ).size,
-    [trips],
+  const domesticKeys = useMemo(() => {
+    const set = new Set(STAMP_DOMESTIC_DEFAULTS);
+    for (const t of trips) {
+      if (!isOverseasTrip(t) && t.province) set.add(t.province);
+    }
+    return Array.from(set).slice(0, 8);
+  }, [trips]);
+
+  const overseasKeys = useMemo(() => {
+    const set = new Set(STAMP_OVERSEAS_DEFAULTS);
+    for (const t of trips) {
+      if (isOverseasTrip(t) && t.province) set.add(t.province);
+    }
+    return Array.from(set).slice(0, 8);
+  }, [trips]);
+
+  const visitedDom = Object.entries(counts).filter(
+    ([k, v]) => !OVERSEAS_AREAS.includes(k) && v.visited > 0,
+  ).length;
+  const visitedOv = Object.entries(counts).filter(
+    ([k, v]) => OVERSEAS_AREAS.includes(k) && v.visited > 0,
+  ).length;
+
+  const selectedTrips = selectedProvince
+    ? sortTripsForHome(counts[selectedProvince]?.trips || [])
+    : [];
+
+  const renderGrid = (keys) => (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {keys.map((prov) => {
+        const info = counts[prov];
+        const hasAny = !!info && (info.visited > 0 || info.planned > 0);
+        const active = selectedProvince === prov;
+        return (
+          <TossPressable
+            key={prov}
+            accessibilityLabel={prov + " 발자취 보기"}
+            onPress={() => onSelectProvince(active ? null : prov)}
+            hoverBg={active ? theme.greenSoftHover : theme.bg}
+            style={{
+              width: "23%",
+              minWidth: 64,
+              alignItems: "center",
+              gap: 6,
+              paddingVertical: 10,
+              paddingHorizontal: 4,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: active ? "#CFE7D2" : "transparent",
+              backgroundColor: active ? theme.greenSoft : "transparent",
+            }}
+          >
+            <View style={{ opacity: hasAny ? 1 : 0.42 }}>
+              <RegionIcon trip={{ province: prov, name: prov }} size={compact ? 38 : 42} />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 11.5,
+                fontWeight: active ? "700" : "600",
+                color: active ? theme.greenDark : hasAny ? theme.ink : theme.gray,
+              }}
+            >
+              {prov}
+            </Text>
+          </TossPressable>
+        );
+      })}
+    </View>
   );
 
   return (
-    <View style={{ ...box, gap: 16 }}>
+    <View
+      style={{
+        backgroundColor: theme.surface,
+        borderRadius: 20,
+        padding: 20,
+        borderWidth: 1,
+        borderColor: theme.line,
+        gap: 14,
+      }}
+    >
       <View style={row}>
-        <View style={{ gap: 3, flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
-            나의 해외 발자취
-          </Text>
-          <Text style={{ fontSize: 12, color: theme.inkSub, fontWeight: "600" }}>
-            {visitedCount > 0
-              ? `지금까지 ${visitedCount}개 국가·권역 · ${trips.filter((t) => t.basic?.status === "여행 완료").length}번의 여행`
-              : trips.length > 0
-                ? `예정된 ${plannedCount}개 국가·권역`
-                : "해외 여행은 구글맵 검색으로 장소를 찾아요"}
-          </Text>
-        </View>
-        <Badge
-          label={visitedCount > 0 ? `방문 ${visitedCount}` : `예정 ${plannedCount}`}
-          tone={visitedCount > 0 ? "green" : plannedCount > 0 ? "warn" : "neutral"}
-        />
-      </View>
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-        {OVERSEAS_AREAS.map((area) => {
-          const count = regionCounts[area] || 0;
-          const active = selectedRegion === area;
-          return (
-            <TossPressable
-              key={area}
-              onPress={() => onSelectRegion(active ? null : area)}
-              hoverBg={active ? theme.greenDark : "#E5E8EB"}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 99,
-                backgroundColor: active
-                  ? theme.green
-                  : count > 0
-                    ? theme.greenSoft
-                    : theme.inputBg,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "700",
-                  color: active ? "#FFFFFF" : count > 0 ? theme.green : theme.inkSub,
-                }}
-              >
-                {area}
-                {count > 0 ? ` ${count}` : ""}
-              </Text>
-            </TossPressable>
-          );
-        })}
-      </View>
-
-      <View
-        style={{
-          backgroundColor: theme.surfaceTint,
-          borderRadius: 16,
-          padding: 14,
-          gap: 10,
-        }}
-      >
-        <Text style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>
-          {selectedRegion
-            ? `${selectedRegion} 여행을 필터링 중이에요. 바로 새 여행을 만들 수도 있어요.`
-            : "국가나 권역을 눌러 해외 여행을 모아보거나 새 해외 여행을 시작해 보세요."}
+        <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
+          나의 발자취 스탬프
         </Text>
-        <TossButton
-          small
-          solid
-          title={selectedRegion ? `${selectedRegion} 여행 만들기` : "해외 여행 만들기"}
-          icon="plus"
-          onPress={() => onCreateInRegion(selectedRegion || "일본")}
-        />
+        <Text
+          style={{
+            fontSize: 12,
+            fontWeight: "700",
+            color: theme.greenDark,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          국내 {visitedDom} · 해외 {visitedOv}
+        </Text>
       </View>
+      <Text style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>
+        지역 아이콘을 누르면 해당 지역의 여정을 모아볼 수 있어요.
+      </Text>
+
+      <View style={{ gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: "700", color: theme.gray }}>국내</Text>
+        {renderGrid(domesticKeys)}
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Text style={{ fontSize: 11, fontWeight: "700", color: theme.gray }}>해외</Text>
+        {renderGrid(overseasKeys)}
+      </View>
+
+      {selectedProvince && (
+        <View
+          style={{
+            paddingTop: 14,
+            borderTopWidth: 1,
+            borderColor: theme.line,
+            gap: 10,
+          }}
+        >
+          <View style={row}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>
+              {selectedProvince} 여정 ({selectedTrips.length})
+            </Text>
+            <Pressable onPress={() => onSelectProvince(null)} accessibilityLabel="지역 필터 해제">
+              <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>해제</Text>
+            </Pressable>
+          </View>
+          {selectedTrips.length > 0 ? (
+            <View>
+              {selectedTrips.map((t, idx) => (
+                <MinimalTripRow
+                  key={t.id}
+                  trip={t}
+                  onPress={() => onOpenTrip(t)}
+                  last={idx === selectedTrips.length - 1}
+                />
+              ))}
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontSize: 12.5, color: theme.gray }}>
+                아직 기록이 없어요. 첫 여행을 계획해 보세요.
+              </Text>
+              <TossButton
+                small
+                solid
+                title={`${selectedProvince} 여행 만들기`}
+                icon="plus"
+                onPress={() => onCreateInProvince(selectedProvince)}
+              />
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
-
-const PREVIEW_LIMIT = 8;
 
 export function TripList({ trips, selectedId, select, add, openSettings, width }) {
   const [homeTab, setHomeTab] = useState("trips");
@@ -490,134 +620,628 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
   const [selectedProvince, setSelectedProvince] = useState(null);
-  const [showSearch, setShowSearch] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const isDesktop = width >= 900;
+
+  const isWide = width >= 1024;
+  const isTablet = width >= 768;
   const isOverseas = scopeTab === "해외";
-  const scopedTrips = useMemo(() => trips.filter((t) => scopeTab === "전체" ||
-    (isOverseas ? isOverseasTrip(t) : !isOverseasTrip(t))), [trips, scopeTab, isOverseas]);
+
+  const scopedTrips = useMemo(
+    () =>
+      trips.filter(
+        (t) => scopeTab === "전체" || (isOverseas ? isOverseasTrip(t) : !isOverseasTrip(t)),
+      ),
+    [trips, scopeTab, isOverseas],
+  );
+
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return sortTripsForHome(scopedTrips.filter((t) => {
-      if (q && !(t.name + " " + (t.province || "")).toLowerCase().includes(q)) return false;
-      if (filter === "다녀온 여행") return t.basic?.status === "여행 완료";
-      if (filter === "준비 중") return t.basic?.status !== "여행 완료";
-      return true;
-    }));
+    return sortTripsForHome(
+      scopedTrips.filter((t) => {
+        if (q && !(t.name + " " + (t.province || "")).toLowerCase().includes(q)) return false;
+        if (filter === "다녀온 여행") return t.basic?.status === "여행 완료";
+        if (filter === "준비 중") return t.basic?.status !== "여행 완료";
+        return true;
+      }),
+    );
   }, [scopedTrips, query, filter]);
+
   const resumeTrip = useMemo(() => {
-    const active = sortTripsForHome(scopedTrips.filter((t) => t.basic?.status !== "여행 완료"));
-    return active.find((t) => tripMetrics(t).isOngoing) ||
-      active.find((t) => tripMetrics(t).delta > 0) ||
-      active.find((t) => t.id === selectedId) || active.find((t) => tripMetrics(t).itemCount > 0) || null;
-  }, [scopedTrips, selectedId]);
+    const active = sortTripsForHome(trips.filter((t) => t.basic?.status !== "여행 완료"));
+    return (
+      active.find((t) => tripMetrics(t).isOngoing) ||
+      active.find((t) => {
+        const d = tripMetrics(t).delta;
+        return d !== null && d >= 0;
+      }) ||
+      active.find((t) => t.id === selectedId) ||
+      active.find((t) => tripMetrics(t).itemCount > 0) ||
+      null
+    );
+  }, [trips, selectedId]);
+
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
-  const visibleList = showAll || query.trim() || filter !== "전체" ? list : list.slice(0, PREVIEW_LIMIT);
-  const provinceTrips = selectedProvince ? sortTripsForHome(scopedTrips.filter((t) => t.province === selectedProvince)) : [];
-  const switchScope = (next) => { setScopeTab(next); setSelectedProvince(null); setShowAll(false); };
-  const addForScope = (province) => add(province, isOverseas || OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic");
-  const section = { backgroundColor: theme.surface, borderRadius: 24, padding: isDesktop ? 28 : 22 };
+  const activeCount = useMemo(
+    () => trips.filter((t) => t.basic?.status !== "여행 완료").length,
+    [trips],
+  );
 
-  return (
-    <View style={{ flex: 1, minHeight: 0, backgroundColor: "#F5F6F8" }}>
-      <ScrollView style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ width: "100%", maxWidth: 720, alignSelf: "center",
-          paddingHorizontal: isDesktop ? 28 : 20, paddingTop: isDesktop ? 36 : 24, paddingBottom: 124, gap: 24 }}>
-        <View style={row}>
-          <View style={{ flex: 1, gap: 7 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: theme.ink, letterSpacing: -1 }}>{homeTab === "trips" ? "나의 여행" : "나의 발자취"}</Text>
-            <Text style={{ fontSize: 14, color: theme.inkSub }}>{homeTab === "trips" ? "다음 여행을 가볍게 준비해요" : "차곡차곡 쌓인 여행의 기록"}</Text>
-          </View>
-          <TossButton small solid title="새 여행" icon="plus"
-            onPress={() => addForScope(homeTab === "footprints" ? selectedProvince || undefined : undefined)}
-            style={{ backgroundColor: "#247A50", minHeight: 44, borderRadius: 14 }} />
+  const visibleList =
+    showAll || query.trim() || filter !== "전체" ? list : list.slice(0, PREVIEW_LIMIT);
+
+  // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온)
+  const timelineGroups = useMemo(() => {
+    const upcoming = [];
+    const undecided = [];
+    const completed = [];
+    for (const t of visibleList) {
+      const m = tripMetrics(t);
+      if (m.isCompleted) completed.push(t);
+      else if (m.isOngoing || (m.delta !== null && m.delta >= 0)) upcoming.push(t);
+      else undecided.push(t);
+    }
+    return [
+      { key: "upcoming", title: "다가오는 여정", items: upcoming },
+      { key: "undecided", title: "날짜를 고민 중인 여정", items: undecided },
+      { key: "completed", title: "다녀온 기록", items: completed },
+    ].filter((g) => g.items.length > 0);
+  }, [visibleList]);
+
+  const resumeDay1Spots = useMemo(() => {
+    if (!resumeTrip) return [];
+    const items = resumeTrip.days?.[0]?.items || [];
+    return items.slice(0, 4);
+  }, [resumeTrip]);
+
+  const switchScope = (next) => {
+    setScopeTab(next);
+    setSelectedProvince(null);
+    setShowAll(false);
+  };
+
+  const addForScope = (province) =>
+    add(province, isOverseas || OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic");
+
+  const greetingTitle = !resumeTrip
+    ? "다음 산책길을 그려볼까요"
+    : resume.isOngoing
+      ? `지금 ${resumeTrip.name} 여행 중이에요`
+      : resume.delta === 0
+        ? `오늘 ${resumeTrip.name} 떠나는 날이에요`
+        : resume.delta !== null && resume.delta > 0
+          ? `${resumeTrip.name}까지 ${resume.delta}일 남았어요`
+          : `${resumeTrip.name} 일정을 준비해 볼까요`;
+
+  const checkPct =
+    resume && resume.checkTotal > 0
+      ? Math.round((resume.checkDone / resume.checkTotal) * 100)
+      : 0;
+
+  const journeysColumn = (
+    <View style={{ flex: 1, minWidth: 0, gap: 24 }}>
+      {/* 시점 중심 설레는 인사 */}
+      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>
+            준비 중인 여행 {activeCount}곳
+          </Text>
+          <Text
+            style={{
+              fontSize: isTablet ? 27 : 23,
+              fontWeight: "800",
+              color: theme.ink,
+              letterSpacing: -0.9,
+              lineHeight: isTablet ? 35 : 31,
+            }}
+          >
+            {greetingTitle}
+          </Text>
         </View>
+        {isWide && (
+          <TossButton
+            small
+            solid
+            title="새 여정"
+            icon="plus"
+            onPress={() => addForScope(selectedProvince || undefined)}
+            style={{
+              backgroundColor: theme.ink,
+              minHeight: 38,
+              borderRadius: 999,
+              paddingHorizontal: 16,
+            }}
+          />
+        )}
+      </View>
 
-        <View style={{ flexDirection: "row", gap: 24, borderBottomWidth: 1, borderColor: "#E5E8EB" }}>
-          {["전체", "국내", "해외"].map((scope) => (
-            <Pressable key={scope} accessibilityRole="tab" accessibilityState={{ selected: scopeTab === scope }}
-              onPress={() => switchScope(scope)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 3,
-                borderBottomWidth: 2, borderColor: scopeTab === scope ? theme.ink : "transparent" }}>
-              <Text style={{ fontSize: 15, fontWeight: scopeTab === scope ? "700" : "500", color: scopeTab === scope ? theme.ink : theme.inkSub }}>{scope}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {homeTab === "trips" ? <>
-          {resumeTrip && !query.trim() && filter === "전체" && (
-            <View style={{ ...section, gap: 18 }}>
-              <View style={row}>
-                <Text style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub }}>{resume.isOngoing ? "지금 여행 중" : "이어서 준비하기"}</Text>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: "#247A50" }}>{resume.ddayLabel}</Text>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-                <RegionIcon trip={resumeTrip} size={54} />
-                <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
-                <Text numberOfLines={2} style={{ fontSize: 24, fontWeight: "800", letterSpacing: -0.7, color: theme.ink }}>{resumeTrip.name}</Text>
-                <Text style={{ fontSize: 13, color: theme.inkSub, lineHeight: 20 }}>{[resumeTrip.basic?.travelDate, resume.duration, `일정 ${resume.itemCount}개`].filter(Boolean).join(" · ")}</Text>
+      {/* 시그니처 '여정 패스' (C안 티켓 절취선 + GPT A안 가로 점선 동선 스트립) */}
+      {resumeTrip && !query.trim() && filter === "전체" && (
+        <View
+          style={{
+            backgroundColor: theme.surface,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: theme.line,
+            overflow: "hidden",
+            ...cardShadow,
+          }}
+        >
+          <View style={{ padding: 20, gap: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14, flex: 1, minWidth: 0 }}>
+                <RegionIcon trip={resumeTrip} size={50} />
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 19, fontWeight: "800", letterSpacing: -0.5, color: theme.ink }}
+                  >
+                    {resumeTrip.name}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                    {[resumeTrip.basic?.travelDate, resume.duration, `${resumeTrip.basic?.people || 2}명`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
                 </View>
               </View>
-              <TossPressable accessibilityLabel={resumeTrip.name + " 이어서 계획하기"} onPress={() => select(resumeTrip)}
-                hoverBg="#E4F1E9" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-                  minHeight: 48, paddingHorizontal: 16, borderRadius: 13, backgroundColor: "#EDF6F0" }}>
-                <Text style={{ fontSize: 14, fontWeight: "700", color: "#247A50" }}>{resume.isOngoing ? "일정 보기" : "이어서 계획하기"}</Text>
-                <Icon name="arrow-right" size={18} color="#247A50" />
-              </TossPressable>
-            </View>
-          )}
-          <View style={{ ...section, gap: 18 }}>
-            <View style={row}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ fontSize: 19, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>여행 목록</Text>
-                <Text style={{ fontSize: 14, color: theme.inkSub }}>{list.length}</Text>
+              <View
+                style={{
+                  backgroundColor: theme.greenSoft,
+                  paddingHorizontal: 11,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: "800",
+                    color: theme.greenDark,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {resume.ddayLabel}
+                </Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={showSearch ? "검색 닫기" : "여행 검색 열기"}
-                onPress={() => { setShowSearch(!showSearch); Q(""); }}
-                style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: showSearch ? "#F2F4F6" : "transparent" }}>
-                <Icon name={showSearch ? "x" : "search"} size={21} color={theme.inkSub} />
-              </Pressable>
             </View>
-            {showSearch && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F2F4F6", borderRadius: 13, paddingHorizontal: 14 }}>
-              <Icon name="search" size={18} color={theme.inkSub} />
-              <TextInput value={query} onChangeText={Q} accessibilityLabel="여행 검색" placeholder="여행 이름이나 지역 검색"
-                placeholderTextColor={theme.gray} style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 14, color: theme.ink }} />
-            </View>}
-            <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-              {["전체", "준비 중", "다녀온 여행"].map((value) => (
-                <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: filter === value }}
-                  onPress={() => F(value)} style={{ minHeight: 40, paddingHorizontal: 13, justifyContent: "center", borderRadius: 12,
-                    backgroundColor: filter === value ? "#EDF6F0" : "#F2F4F6" }}>
-                  <Text style={{ fontSize: 13, fontWeight: "600", color: filter === value ? "#247A50" : theme.inkSub }}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {visibleList.length ? <View>{visibleList.map((t, idx) => <MinimalTripRow key={t.id} trip={t} onPress={() => select(t)} last={idx === visibleList.length - 1} />)}</View> : (
-              <View style={{ paddingVertical: 36, alignItems: "center", gap: 12 }}>
-                <Icon name="compass" size={30} color={theme.gray} />
-                <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{scopedTrips.length ? "조건에 맞는 여행이 없어요" : "새로운 여행을 준비해 볼까요?"}</Text>
-                <Text style={{ fontSize: 13, lineHeight: 20, color: theme.inkSub, textAlign: "center" }}>{scopedTrips.length ? "검색어나 필터를 바꿔 보세요" : "새 여행을 눌러 첫 일정을 만들어 보세요"}</Text>
-                {scopedTrips.length > 0 && <TossButton small title="필터 초기화" onPress={() => { Q(""); F("전체"); }} />}
-                {trips.length === 0 && openSettings && <TossButton small title="기존 여행 가져오기" icon="download" onPress={openSettings} />}
+
+            {/* GPT A안 킬러 디테일: 1일차 가로 점선 동선 스트립 (모바일은 3개, 태블릿/PC는 4개) */}
+            {resumeDay1Spots.length >= 2 && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: theme.surfaceTint,
+                }}
+              >
+                {resumeDay1Spots.slice(0, isTablet ? 4 : 3).map((spot, idx, arr) => (
+                  <React.Fragment key={spot.id || idx}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "600",
+                        color: theme.greenDark,
+                        flexShrink: 1,
+                      }}
+                    >
+                      {spot.place}
+                    </Text>
+                    {idx < arr.length - 1 && (
+                      <View
+                        style={{
+                          flex: 1,
+                          minWidth: 10,
+                          height: 1,
+                          borderTopWidth: 1.5,
+                          borderStyle: "dashed",
+                          borderColor: "#B7D9BC",
+                        }}
+                      />
+                    )}
+                  </React.Fragment>
+                ))}
               </View>
             )}
-            {visibleList.length < list.length && <TossPressable onPress={() => setShowAll(true)} accessibilityLabel="여행 전체 보기"
-              style={{ minHeight: 44, justifyContent: "center", alignItems: "center", borderRadius: 12, backgroundColor: "#F2F4F6" }}>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub }}>전체 {list.length}개 보기</Text>
-            </TossPressable>}
           </View>
-        </> : <View style={{ gap: 20 }}>
-          {scopeTab !== "해외" && <KoreaTripMap trips={scopedTrips.filter((t) => !isOverseasTrip(t))} selectedProvince={selectedProvince}
-            onSelectProvince={setSelectedProvince} onOpenTrip={select} onCreateInProvince={addForScope} />}
-          {scopeTab !== "국내" && <OverseasOverviewCard trips={scopedTrips.filter(isOverseasTrip)} selectedRegion={selectedProvince}
-            onSelectRegion={setSelectedProvince} onCreateInRegion={(prov) => add(prov, "overseas")} />}
-          {selectedProvince && provinceTrips.length > 0 && <View style={section}>
-            <Text style={title}>{selectedProvince} 여행</Text>
-            {provinceTrips.map((t, idx) => <MinimalTripRow key={t.id} trip={t} onPress={() => select(t)} last={idx === provinceTrips.length - 1} />)}
-          </View>}
-        </View>}
+
+          {/* 티켓 절취선 */}
+          <View
+            style={{
+              marginHorizontal: 18,
+              borderTopWidth: 1,
+              borderStyle: "dashed",
+              borderColor: "#DCE0DA",
+            }}
+          />
+
+          <View style={{ paddingHorizontal: 20, paddingVertical: 16, gap: 14 }}>
+            {resume.checkTotal > 0 && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                  준비물 {resume.checkDone}/{resume.checkTotal}
+                </Text>
+                <View
+                  style={{
+                    flex: 1,
+                    height: 5,
+                    borderRadius: 99,
+                    backgroundColor: theme.inputBg,
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${checkPct}%`,
+                      height: "100%",
+                      borderRadius: 99,
+                      backgroundColor: theme.green,
+                    }}
+                  />
+                </View>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color: theme.greenDark,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {checkPct}%
+                </Text>
+              </View>
+            )}
+
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
+                <Icon name="map-pin" size={14} color={theme.inkSub} />
+                <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, flex: 1 }}>
+                  {resume.nextPlace
+                    ? [resume.nextTime, resume.nextPlace].filter(Boolean).join(" · ")
+                    : "첫 일정을 추가해 보세요"}
+                </Text>
+              </View>
+              <TossPressable
+                accessibilityLabel={resumeTrip.name + " 일정 열기"}
+                onPress={() => select(resumeTrip)}
+                hoverBg={theme.greenDark}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                  height: 36,
+                  paddingHorizontal: 14,
+                  borderRadius: 10,
+                  backgroundColor: theme.green,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
+                  {resume.isOngoing ? "일정 보기" : "일정 열기"}
+                </Text>
+                <Icon name="arrow-right" size={14} color="#FFFFFF" />
+              </TossPressable>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* PC 전용: 1일차 핵심 일정 미리보기 (GPT A안 흡수) */}
+      {isWide && resumeTrip && resumeDay1Spots.length > 0 && !query.trim() && filter === "전체" && (
+        <View style={{ gap: 10 }}>
+          <View style={row}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
+              {resumeTrip.name} · 1일차 일정 미리보기
+            </Text>
+            <Pressable onPress={() => select(resumeTrip)}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>전체 보기</Text>
+            </Pressable>
+          </View>
+          <View style={{ borderTopWidth: 1, borderColor: theme.line }}>
+            {resumeDay1Spots.map((spot, idx) => (
+              <TossPressable
+                key={spot.id || idx}
+                onPress={() => select(resumeTrip)}
+                hoverBg="#FFFFFF"
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  paddingVertical: 11,
+                  paddingHorizontal: 4,
+                  borderBottomWidth: 1,
+                  borderColor: theme.line,
+                }}
+              >
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 99,
+                    backgroundColor: idx === 0 ? theme.green : theme.greenSoft,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color: idx === 0 ? "#FFFFFF" : theme.greenDark,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
+                    {idx + 1}
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    width: 44,
+                    fontSize: 12.5,
+                    color: theme.gray,
+                    fontWeight: "600",
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {spot.time || "미정"}
+                </Text>
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 14, fontWeight: "600", color: theme.ink }}>
+                  {spot.place}
+                </Text>
+                <Text style={{ fontSize: 12, color: theme.gray }}>{spot.type || ""}</Text>
+              </TossPressable>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* 통합 커맨드 바 (검색 + 국내/해외 세그먼트 + 상태 필터) */}
+      <View style={{ gap: 10 }}>
+        <View
+          style={{
+            flexDirection: isTablet ? "row" : "column",
+            alignItems: isTablet ? "center" : "stretch",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              backgroundColor: theme.surface,
+              borderWidth: 1,
+              borderColor: theme.line,
+              borderRadius: 12,
+              paddingHorizontal: 13,
+              flex: isTablet ? 1 : undefined,
+              maxWidth: isTablet ? 300 : undefined,
+            }}
+          >
+            <Icon name="search" size={16} color={theme.gray} />
+            <TextInput
+              value={query}
+              onChangeText={Q}
+              accessibilityLabel="여행 검색"
+              placeholder="여행지, 지역으로 찾기"
+              placeholderTextColor={theme.gray}
+              style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
+            />
+            {!!query && (
+              <Pressable onPress={() => Q("")} accessibilityLabel="검색어 지우기" hitSlop={8}>
+                <Icon name="x" size={15} color={theme.gray} />
+              </Pressable>
+            )}
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                backgroundColor: theme.inputBg,
+                padding: 3,
+                borderRadius: 10,
+                gap: 2,
+              }}
+            >
+              {["전체", "국내", "해외"].map((scope) => {
+                const active = scopeTab === scope;
+                return (
+                  <Pressable
+                    key={scope}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => switchScope(scope)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: active ? theme.surface : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: active ? "700" : "600",
+                        color: active ? theme.ink : theme.inkSub,
+                      }}
+                    >
+                      {scope}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 4 }}>
+              {["전체", "준비 중", "다녀온 여행"].map((st) => {
+                const active = filter === st;
+                const label = st === "다녀온 여행" ? "다녀옴" : st;
+                return (
+                  <Pressable
+                    key={st}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => F(st)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      backgroundColor: active ? theme.greenSoft : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: active ? "700" : "600",
+                        color: active ? theme.greenDark : theme.inkSub,
+                      }}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* 시간순 타임라인 헤어라인 목록 */}
+      {timelineGroups.length > 0 ? (
+        <View style={{ gap: 24 }}>
+          {timelineGroups.map((group) => (
+            <View key={group.key} style={{ gap: 8 }}>
+              <View style={row}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
+                  {group.title}
+                </Text>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
+                  {group.items.length}
+                </Text>
+              </View>
+              <View style={{ borderTopWidth: 1, borderColor: theme.line }}>
+                {group.items.map((t, idx) => (
+                  <MinimalTripRow
+                    key={t.id}
+                    trip={t}
+                    onPress={() => select(t)}
+                    last={idx === group.items.length - 1}
+                  />
+                ))}
+              </View>
+            </View>
+          ))}
+
+          {visibleList.length < list.length && (
+            <TossPressable
+              onPress={() => setShowAll(true)}
+              accessibilityLabel="여행 전체 보기"
+              style={{
+                minHeight: 44,
+                justifyContent: "center",
+                alignItems: "center",
+                borderRadius: 12,
+                backgroundColor: theme.inputBg,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub }}>
+                전체 {list.length}개 보기
+              </Text>
+            </TossPressable>
+          )}
+        </View>
+      ) : (
+        <View style={{ paddingVertical: 44, alignItems: "center", gap: 12 }}>
+          <Icon name="compass" size={28} color={theme.gray} />
+          <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>
+            {scopedTrips.length ? "조건에 맞는 여행이 없어요" : "새로운 여행을 준비해 볼까요?"}
+          </Text>
+          <Text style={{ fontSize: 13, lineHeight: 20, color: theme.inkSub, textAlign: "center" }}>
+            {scopedTrips.length ? "검색어나 필터를 바꿔 보세요" : "새 여행을 눌러 첫 일정을 만들어 보세요"}
+          </Text>
+          {scopedTrips.length > 0 && (
+            <TossButton
+              small
+              title="필터 초기화"
+              onPress={() => {
+                Q("");
+                F("전체");
+              }}
+            />
+          )}
+          {trips.length === 0 && openSettings && (
+            <TossButton small title="기존 여행 가져오기" icon="download" onPress={openSettings} />
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  const footprintsColumn = (
+    <View style={{ gap: 18 }}>
+      <PassportStampPanel
+        trips={trips}
+        selectedProvince={selectedProvince}
+        onSelectProvince={setSelectedProvince}
+        onOpenTrip={select}
+        onCreateInProvince={addForScope}
+        compact={isWide}
+      />
+      {!isWide && scopeTab !== "해외" && (
+        <KoreaTripMap
+          trips={trips.filter((t) => !isOverseasTrip(t))}
+          selectedProvince={selectedProvince}
+          onSelectProvince={setSelectedProvince}
+          onOpenTrip={select}
+          onCreateInProvince={addForScope}
+          compact
+        />
+      )}
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, minHeight: 0, backgroundColor: theme.bg }}>
+      <ScrollView
+        style={{ flex: 1, minHeight: 0 }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          width: "100%",
+          maxWidth: isWide ? 1120 : 720,
+          alignSelf: "center",
+          paddingHorizontal: isTablet ? 28 : 18,
+          paddingTop: isTablet ? 32 : 20,
+          paddingBottom: isWide ? 64 : 120,
+        }}
+      >
+        {isWide ? (
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 38 }}>
+            {journeysColumn}
+            <View style={{ width: 336, flexShrink: 0 }}>{footprintsColumn}</View>
+          </View>
+        ) : homeTab === "trips" ? (
+          journeysColumn
+        ) : (
+          footprintsColumn
+        )}
       </ScrollView>
-      <FloatingTabs tabs={[{ id: "trips", label: "내 여행", icon: "compass" }, { id: "footprints", label: "발자취", icon: "map" }]}
-        value={homeTab} onChange={setHomeTab} />
+
+      {!isWide && (
+        <FloatingTabs
+          tabs={[
+            { id: "trips", label: "여정", icon: "compass" },
+            { id: "footprints", label: "발자취", icon: "map" },
+          ]}
+          value={homeTab}
+          onChange={setHomeTab}
+          onAdd={() => addForScope(homeTab === "footprints" ? selectedProvince || undefined : undefined)}
+        />
+      )}
     </View>
   );
 }

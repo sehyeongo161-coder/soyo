@@ -56,22 +56,22 @@ export function AppIcon({ name, size = 18, color = "#191F28", style }) {
 }
 
 export const theme = {
-  bg: "#F4F6F3",
+  bg: "#FAFBF9",
   surface: "#FFFFFF",
-  surfaceTint: "#F9FBF8",
-  green: "#49B838",
-  greenDark: "#389928",
-  greenSoft: "#EEF9E6",
-  greenSoftHover: "#DCF3CA",
-  ink: "#191F28",
-  inkSub: "#4E5968",
-  gray: "#8B95A1",
-  line: "#ECEFF2",
-  inputBg: "#F3F5F7",
-  danger: "#D93829",
+  surfaceTint: "#F5F7F4",
+  green: "#3FA34D",
+  greenDark: "#2A7B37",
+  greenSoft: "#EDF7EE",
+  greenSoftHover: "#DFF0E1",
+  ink: "#181C19",
+  inkSub: "#555E58",
+  gray: "#8C958F",
+  line: "#ECEEEB",
+  inputBg: "#F1F3F0",
+  danger: "#D13426",
   dangerSoft: "#FEECEC",
-  warn: "#D96B27",
-  warnSoft: "#FFF3E8",
+  warn: "#C95B1C",
+  warnSoft: "#FFF4EC",
 };
 
 export const cardShadow =
@@ -108,6 +108,7 @@ export function injectWebStyles() {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
       background-color: ${theme.bg};
       -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
