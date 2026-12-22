@@ -1,5 +1,16 @@
 const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName, inferMunicipality } = require("./seed");
 
+const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
+function isOverseasTrip(trip) {
+  return trip?.scope === "overseas" || OVERSEAS_AREAS.includes(trip?.province);
+}
+function placeSearchProvider(trip) {
+  return isOverseasTrip(trip) ? "google" : "naver";
+}
+function placeSearchPath(trip, query) {
+  return "/api/places/search?provider=" + placeSearchProvider(trip) + "&q=" + encodeURIComponent(query);
+}
+
 function municipalityOptions(province, scope = "domestic") {
   return scope === "overseas" ? [] : MUNICIPALITIES[province] || [];
 }
@@ -87,4 +98,4 @@ function reorderDay(day, id, target) {
   // without being displayed, so restoring an order also restores its settings.
   return { ...day, items };
 }
-module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, changeTripRegion, changeTripMunicipality, resolveTripMunicipality };
+module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

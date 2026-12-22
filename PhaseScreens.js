@@ -6,13 +6,8 @@ import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
 
-const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
-function isOverseasTrip(t) {
-  return t?.scope === "overseas" || OVERSEAS_AREAS.includes(t?.province);
-}
-
 const maps = require("./maps.json");
-const { offset, total, municipalityOptions, changeTripRegion, changeTripMunicipality } = require("./model");
+const { offset, total, municipalityOptions, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",

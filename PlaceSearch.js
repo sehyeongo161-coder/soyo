@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
+const { placeSearchProvider, placeSearchPath } = require("./model");
 
 const row = {
   flexDirection: "row",
@@ -31,7 +32,9 @@ export default function PlaceSearch({
   initialQuery,
   mode = "add",
 }) {
-  const provider = "naver";
+  const provider = placeSearchProvider(trip);
+  const isGoogle = provider === "google";
+  const providerLabel = isGoogle ? "Google Maps" : "네이버";
   const [query, Q] = useState(initialQuery ?? trip.name + " ");
   const [loading, B] = useState(false);
   const [result, R] = useState(null);
@@ -88,11 +91,7 @@ export default function PlaceSearch({
         return;
       }
       const response = await fetch(
-        base.replace(/\/$/, "") +
-          "/api/places/search?provider=" +
-          encodeURIComponent(provider) +
-          "&q=" +
-          encodeURIComponent(text),
+        base.replace(/\/$/, "") + placeSearchPath(trip, text),
         { signal: controller.signal },
       );
       let data;
@@ -127,7 +126,6 @@ export default function PlaceSearch({
   );
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
-  const isGoogle = false;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
@@ -166,8 +164,8 @@ export default function PlaceSearch({
               </Text>
               <Text style={caption}>
                 {isEdit
-                  ? "네이버에서 장소를 고르면 주소를 함께 불러와요. 시간과 메모는 유지돼요."
-                  : "네이버 장소 검색으로 장소와 주소를 함께 찾아요."}
+                  ? `${providerLabel}에서 장소를 고르면 주소를 함께 불러와요. 시간과 메모는 유지돼요.`
+                  : `${providerLabel} 장소 검색으로 장소와 주소를 함께 찾아요.`}
               </Text>
             </View>
             <TossPressable
