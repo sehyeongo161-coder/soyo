@@ -168,6 +168,7 @@ function Planner() {
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
   const [mapVisible, setMapVisible] = useState(true);
+  const [mobileMap, setMobileMap] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [placePicker, showPlaces] = useState(null);
   const [form, F] = useState(null);
@@ -489,7 +490,7 @@ function Planner() {
         textAlign: "center"
       }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
-      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { setMapVisible(true); focusOn({
+      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
     }); }} onEdit={() => entry("일정", x)} onSaveMemo={memo => patch({
       days: days.map((d, j) => j === safeDay ? {
@@ -511,19 +512,20 @@ function Planner() {
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} onPress={()=>editTransfer(from,to)} />}
     />}
  </View>;
-  const homeToolbar = <View style={{paddingHorizontal:24,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
+  const showMapForMode = mode === "일정" && (isDesktop ? mapVisible : mobileMap);
+  const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <View style={{flexDirection:"row",gap:20}}>
-      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>M(tab)}
+      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab!=="일정")setMobileMap(false);}}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
       </View>
-      <TossPressable accessibilityLabel={mapVisible ? "지도 숨기고 전체화면" : "지도 함께 보기"} onPress={() => setMapVisible(v => !v)}
-        hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:10,minHeight:36,borderRadius:10,backgroundColor:"#F2F5F3"}}>
-        <Icon name={mapVisible ? "maximize" : "map"} size={15} color={theme.inkSub}/>
-        <Text style={txt(12,"600",theme.inkSub)}>{mapVisible ? "전체화면" : "지도 보기"}</Text>
-      </TossPressable>
+      {mode === "일정" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
+        hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?"#EDF6F0":"#F2F5F3"}}>
+        <Icon name={showMapForMode && isDesktop ? "maximize" : "map"} size={15} color={showMapForMode ? "#247A50" : theme.inkSub}/>
+        <Text style={txt(12,"700",showMapForMode ? "#247A50" : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>
+      </TossPressable>}
     </View>
     {mode === "준비물" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text></View> : dayPicker}
     {mode === "일정" && <View style={space}>
@@ -589,7 +591,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id + (mapVisible ? "-map" : "-full")} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={mapVisible} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";

@@ -638,21 +638,22 @@ export function ExpensePanel({
 
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ ...box, backgroundColor: theme.green, gap: 14 }}>
+      <View style={{ ...box, backgroundColor: theme.surface, gap: 14 }}>
         <View style={row}>
-          <Text style={{ color: "#C3E4D9", fontSize: 13, fontWeight: "600" }}>
+          <Text style={{ color: theme.inkSub, fontSize: 13, fontWeight: "700" }}>
             여행 전체 지출
           </Text>
           <TossPressable
             onPress={editBudget}
+            hoverBg="#E4F1E9"
             style={{
-              backgroundColor: "rgba(255,255,255,0.16)",
+              backgroundColor: "#EDF6F0",
               paddingHorizontal: 11,
-              paddingVertical: 5,
+              paddingVertical: 6,
               borderRadius: 99,
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#247A50" }}>
               예산 수정
             </Text>
           </TossPressable>
@@ -660,22 +661,23 @@ export function ExpensePanel({
 
         <Text
           style={{
-            fontSize: 34,
+            fontSize: 32,
             fontWeight: "800",
-            color: "#FFFFFF",
+            color: theme.ink,
             letterSpacing: -0.8,
+            fontVariant: ["tabular-nums"],
           }}
         >
           {money(spent)}
         </Text>
 
         {budget > 0 && (
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 8 }}>
             <View
               style={{
-                height: 7,
+                height: 8,
                 borderRadius: 99,
-                backgroundColor: "rgba(255,255,255,0.22)",
+                backgroundColor: "#EDF1EE",
                 overflow: "hidden",
               }}
             >
@@ -684,22 +686,29 @@ export function ExpensePanel({
                   width: `${Math.round(ratio * 100)}%`,
                   height: "100%",
                   borderRadius: 99,
-                  backgroundColor: overBudget ? "#FFB4A2" : "#FFFFFF",
+                  backgroundColor: overBudget ? theme.danger : "#247A50",
                 }}
               />
             </View>
             <View style={row}>
-              <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>
+              <Text
+                style={{
+                  color: overBudget ? theme.danger : "#247A50",
+                  fontSize: 13,
+                  fontWeight: "700",
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
                 {money(Math.abs(budget - spent))} {overBudget ? "초과했어요" : "남았어요"}
               </Text>
-              <Text style={{ color: "#C3E4D9", fontSize: 12 }}>
+              <Text style={{ color: theme.inkSub, fontSize: 12, fontVariant: ["tabular-nums"] }}>
                 예산 {money(budget)}
               </Text>
             </View>
           </View>
         )}
 
-        <Text style={{ fontSize: 12, color: "#C3E4D9" }}>
+        <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
           {trip.basic.people}명 기준 · 1인당{" "}
           {money(Math.round(spent / Math.max(1, trip.basic.people)))}
         </Text>
