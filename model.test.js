@@ -63,3 +63,42 @@ test("reordering retains endpoint-specific transfer settings without retargeting
   assert.equal(reorderDay(day,'a',-1),day);
   assert.deepEqual(reorderDay(day,'a',99).items.map(x=>x.id),['b','c','d','a']);
 });
+
+
+test("province and municipality choices cover all nine provinces", () => {
+  const { municipalityOptions } = require("./model");
+  for (const [province, count] of Object.entries({ 경기: 31, 강원: 18, 충북: 11, 충남: 15, 전북: 14, 전남: 22, 경북: 22, 경남: 18, 제주: 2 })) {
+    const choices = municipalityOptions(province);
+    assert.equal(choices.length, count, province);
+    assert.equal(new Set(choices).size, count, province);
+  }
+  assert.deepEqual(municipalityOptions("경기", "overseas"), []);
+  assert.deepEqual(municipalityOptions("기타"), []);
+});
+
+test("municipality selection fills the name, resets on region change, and preserves custom names", () => {
+  const { changeTripRegion, changeTripMunicipality, resolveTripMunicipality } = require("./model");
+  let form = { province: "경기", scope: "domestic", municipality: "", name: "" };
+  form = { ...form, ...changeTripMunicipality(form, "수원시") };
+  assert.equal(form.name, "수원");
+  assert.equal(resolveTripMunicipality(form), "수원시");
+  form = { ...form, ...changeTripMunicipality(form, "성남시") };
+  assert.equal(form.name, "성남");
+  form = { ...form, ...changeTripRegion(form, "전북") };
+  assert.equal(form.municipality, "");
+  assert.equal(form.name, "");
+  form = { ...form, ...changeTripMunicipality(form, "전주시"), name: "가족 여행" };
+  form = { ...form, ...changeTripMunicipality(form, "군산시") };
+  assert.equal(form.name, "가족 여행");
+  assert.equal(resolveTripMunicipality(form), "군산시");
+  const domestic = { ...form };
+  form = { ...form, ...changeTripRegion(form, "일본", "overseas") };
+  assert.equal(form.municipality, "");
+  assert.equal(resolveTripMunicipality(form), "");
+  assert.equal(resolveTripMunicipality({ name: "구례", province: "전남" }), "구례군");
+  const { create } = require("./model");
+  const trip = create(domestic.name, domestic.province, 2, resolveTripMunicipality(domestic));
+  assert.equal(trip.name, "가족 여행");
+  assert.equal(trip.municipality, "군산시");
+  assert.equal(trip.days.length, 2);
+});

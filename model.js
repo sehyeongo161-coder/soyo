@@ -1,4 +1,33 @@
-const { createDestination, createEmptyDay, makeId } = require("./seed");
+const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName, inferMunicipality } = require("./seed");
+
+function municipalityOptions(province, scope = "domestic") {
+  return scope === "overseas" ? [] : MUNICIPALITIES[province] || [];
+}
+function isMunicipalityName(name, municipality) {
+  return !!municipality && [municipality, areaBaseName(municipality)].includes(String(name || "").trim());
+}
+function changeTripRegion(values, province, scope = values.scope || "domestic") {
+  if (province === values.province && scope === (values.scope || "domestic"))
+    return { province, scope };
+  return {
+    province,
+    scope,
+    municipality: "",
+    name: isMunicipalityName(values.name, values.municipality) ? "" : values.name,
+  };
+}
+function changeTripMunicipality(values, municipality) {
+  const next = municipalityOptions(values.province, values.scope).includes(municipality) ? municipality : "";
+  const name = String(values.name || "").trim();
+  const automaticName = !name || isMunicipalityName(name, values.municipality);
+  return { municipality: next, name: automaticName ? areaBaseName(next) : values.name };
+}
+function resolveTripMunicipality(values) {
+  const options = municipalityOptions(values.province, values.scope);
+  if (options.includes(values.municipality)) return values.municipality;
+  return options.length ? inferMunicipality(values.name, values.province) : "";
+}
+
 function dated(date) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) return false;
   const d = new Date(date + "T00:00:00Z");
@@ -16,8 +45,8 @@ function total(t) {
     .flat()
     .reduce((n, x) => n + Number(x.amount), 0);
 }
-function create(name, province, count) {
-  const t = createDestination(name, makeId(), province);
+function create(name, province, count, municipality) {
+  const t = createDestination(name, makeId(), province, municipality);
   t.days = Array.from({ length: count }, () => createEmptyDay());
   t.ledger = Object.fromEntries(t.days.map((_, i) => ["day" + (i + 1), []]));
   return t;
@@ -58,4 +87,4 @@ function reorderDay(day, id, target) {
   // without being displayed, so restoring an order also restores its settings.
   return { ...day, items };
 }
-module.exports = { dated, offset, total, create, merge, reorderDay };
+module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, changeTripRegion, changeTripMunicipality, resolveTripMunicipality };

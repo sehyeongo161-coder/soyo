@@ -24,7 +24,8 @@ const {
   total,
   create,
   merge,
-  reorderDay
+  reorderDay,
+  resolveTripMunicipality
 } = require("./model");
 const {
   tint
@@ -270,6 +271,7 @@ function Planner() {
       ...b,
       name: t.name,
       province: t.province,
+      municipality: resolveTripMunicipality({ ...t, scope: targetScope }),
       scope: targetScope,
       date: b.travelDate,
       count: String(t.days.length),
@@ -278,6 +280,7 @@ function Planner() {
     } : {
       name,
       province: targetProvince,
+      municipality: resolveTripMunicipality({ name, province: targetProvince, scope: targetScope }),
       scope: targetScope,
       date: "",
       count: "2",
@@ -287,11 +290,13 @@ function Planner() {
       status: "계획 중"
     }, v => {
       if (!v.name.trim() || v.date && !dated(v.date) || !/^\d{1,12}$/.test(v.budget) || !/^([1-9]\d{0,2})$/.test(v.people) || !edit && !/^([1-9]|1[0-4])$/.test(v.count)) return "여행지, 날짜와 숫자 항목을 확인해 주세요.";
-      const x = edit ? t : create(v.name.trim(), v.province, +v.count);
+      const municipality = resolveTripMunicipality(v);
+      const x = edit ? t : create(v.name.trim(), v.province, +v.count, municipality);
       const next = {
         ...x,
         name: v.name.trim(),
         province: v.province,
+        municipality,
         scope: v.scope || "domestic",
         basic: {
           ...x.basic,

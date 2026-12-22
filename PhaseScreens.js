@@ -12,7 +12,7 @@ function isOverseasTrip(t) {
 }
 
 const maps = require("./maps.json");
-const { offset, total } = require("./model");
+const { offset, total, municipalityOptions, changeTripRegion, changeTripMunicipality } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",
@@ -301,7 +301,7 @@ function KoreaTripMap({
             <TossButton
               small
               solid={!activeInfo}
-              title={`${selectedProvince} 여행 만들기`}
+              title={`${selectedProvince} 새 여행 추가`}
               icon="plus"
               onPress={() => onCreateInProvince(selectedProvince)}
               style={{ flex: 1 }}
@@ -599,15 +599,15 @@ function PassportStampPanel({
               <Text style={{ fontSize: 12.5, color: theme.gray }}>
                 아직 기록이 없어요. 첫 여행을 계획해 보세요.
               </Text>
-              <TossButton
-                small
-                solid
-                title={`${selectedProvince} 여행 만들기`}
-                icon="plus"
-                onPress={() => onCreateInProvince(selectedProvince)}
-              />
             </View>
           )}
+          <TossButton
+            small
+            solid
+            title={`${selectedProvince} 새 여행 추가`}
+            icon="plus"
+            onPress={() => onCreateInProvince(selectedProvince)}
+          />
         </View>
       )}
     </View>
@@ -638,7 +638,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
     const q = query.trim().toLowerCase();
     return sortTripsForHome(
       scopedTrips.filter((t) => {
-        if (q && !(t.name + " " + (t.province || "")).toLowerCase().includes(q)) return false;
+        if (q && ![t.name, t.province, t.municipality].filter(Boolean).join(" ").toLowerCase().includes(q)) return false;
         if (filter === "다녀온 여행") return t.basic?.status === "여행 완료";
         if (filter === "준비 중") return t.basic?.status !== "여행 완료";
         return true;
@@ -1793,6 +1793,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
 
   const isOverseas = values.scope === "overseas";
   const regionOptions = isOverseas ? OVERSEAS_AREAS : areas;
+  const cityOptions = municipalityOptions(values.province, values.scope);
 
   const switchFormScope = (label) => {
     const nextScope = label === "해외" ? "overseas" : "domestic";
@@ -1802,7 +1803,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
       : nextScope === "overseas"
         ? "일본"
         : "전남";
-    setField({ scope: nextScope, province: nextProvince });
+    setField(changeTripRegion(values, nextProvince, nextScope));
   };
 
   return (
@@ -1814,24 +1815,16 @@ export function TripForm({ values, onChange, areas, edit = false }) {
       />
 
       <View style={{ gap: 10 }}>
-        <Text style={labelStyle}>
-          {isOverseas ? "어느 도시로 떠나나요?" : "어디로 떠나나요?"}
-        </Text>
-        <TextInput
-          accessibilityLabel="여행지"
-          value={String(values.name ?? "")}
-          onChangeText={(v) => setField({ name: v })}
-          placeholder={isOverseas ? "예: 도쿄, 오사카, 방콕, 파리" : "예: 강릉, 여수, 경주"}
-          placeholderTextColor={theme.gray}
-          style={inputStyle}
-        />
+        <Text style={labelStyle}>{isOverseas ? "국가·지역" : "시·도 선택"}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {regionOptions.map((area) => {
             const active = values.province === area;
             return (
               <TossPressable
                 key={area}
-                onPress={() => setField({ province: area })}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setField(changeTripRegion(values, area))}
                 hoverBg={active ? theme.greenDark : "#E5E8EB"}
                 style={{
                   paddingHorizontal: 11,
@@ -1853,6 +1846,46 @@ export function TripForm({ values, onChange, areas, edit = false }) {
             );
           })}
         </View>
+        {!isOverseas && cityOptions.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text style={labelStyle}>{values.province} 시·군 선택</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {[...cityOptions, ""].map((city) => {
+                const active = (values.municipality || "") === city;
+                return (
+                  <TossPressable
+                    key={city || "custom"}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setField(changeTripMunicipality(values, city))}
+                    hoverBg={active ? theme.greenDark : "#E5E8EB"}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: active ? theme.green : theme.line,
+                      backgroundColor: active ? theme.green : theme.surface,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#FFFFFF" : theme.inkSub }}>
+                      {city || "직접 입력"}
+                    </Text>
+                  </TossPressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+        <Text style={labelStyle}>{isOverseas ? "어느 도시로 떠나나요?" : "여행 이름"}</Text>
+        <TextInput
+          accessibilityLabel="여행지"
+          value={String(values.name ?? "")}
+          onChangeText={(v) => setField({ name: v })}
+          placeholder={isOverseas ? "예: 도쿄, 오사카, 방콕, 파리" : "예: 강릉, 여수, 경주"}
+          placeholderTextColor={theme.gray}
+          style={inputStyle}
+        />
         {isOverseas && (
           <Text style={{ fontSize: 11, color: theme.green, fontWeight: "600" }}>
             해외 여행 일정은 Google Maps 검색 엔진으로 장소를 찾아요.
