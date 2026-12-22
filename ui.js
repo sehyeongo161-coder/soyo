@@ -65,12 +65,12 @@ export const theme = {
   greenSoftHover: "#DFF0E1",
   ink: "#181C19",
   inkSub: "#555E58",
-  gray: "#8C958F",
+  gray: "#647167", // muted text: readability on white and pale inputs
   line: "#ECEEEB",
   inputBg: "#F1F3F0",
   danger: "#D13426",
   dangerSoft: "#FEECEC",
-  warn: "#C95B1C",
+  warn: "#A44316",
   warnSoft: "#FFF4EC",
 };
 
@@ -110,6 +110,7 @@ export function injectWebStyles() {
       -webkit-font-smoothing: antialiased;
       word-break: keep-all;
     }
+    [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(139, 149, 161, 0.35); border-radius: 999px; }
@@ -167,7 +168,7 @@ export function TossPressable({
       disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
-      accessibilityState={accessibilityState}
+      accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
       style={[style,hovered&&hoverBg?{backgroundColor:hoverBg}:null,
         {transform:[{scale}]},Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
@@ -233,7 +234,7 @@ export function Card({ children, style }) {
 
 export function Badge({ label, tone = "green" }) {
   const palettes = {
-    green: { bg: theme.greenSoft, color: theme.green },
+    green: { bg: theme.greenSoft, color: theme.greenDark },
     warn: { bg: theme.warnSoft, color: theme.warn },
     danger: { bg: theme.dangerSoft, color: theme.danger },
     neutral: { bg: theme.bg, color: theme.inkSub },
@@ -269,14 +270,14 @@ export function TossButton({
   const bg = danger
     ? theme.dangerSoft
     : solid
-      ? theme.green
+      ? theme.greenDark
       : theme.greenSoft;
   const hoverBg = danger
     ? "#FADADA"
     : solid
-      ? theme.greenDark
+      ? "#21642C"
       : theme.greenSoftHover;
-  const color = danger ? theme.danger : solid ? "#FFFFFF" : theme.green;
+  const color = danger ? theme.danger : solid ? "#FFFFFF" : theme.greenDark;
 
   return (
     <TossPressable
@@ -293,7 +294,7 @@ export function TossButton({
           backgroundColor: bg,
           borderRadius: small ? 12 : 16,
           paddingHorizontal: small ? 13 : 18,
-          minHeight: small ? 38 : 50,
+          minHeight: small ? 44 : 50,
           opacity: disabled ? 0.55 : 1,
         },
         style,
@@ -369,9 +370,12 @@ export function SegmentedControl({ options, value, onChange, style }) {
         return (
           <Pressable
             key={opt}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             onPress={() => onChange(opt)}
             style={{
               flex: 1,
+              minHeight: 44,
               paddingVertical: 10,
               alignItems: "center",
               justifyContent: "center",

@@ -102,3 +102,15 @@ test("municipality selection fills the name, resets on region change, and preser
   assert.equal(trip.municipality, "군산시");
   assert.equal(trip.days.length, 2);
 });
+
+
+test("municipality search is local, whitespace tolerant and restricted to the selected province", () => {
+  const { filterMunicipalities, municipalityOptions } = require("./model");
+  assert.deepEqual(filterMunicipalities("경기", "domestic", ""), municipalityOptions("경기"));
+  assert.deepEqual(filterMunicipalities("경기", "domestic", "수원"), ["수원시"]);
+  assert.deepEqual(filterMunicipalities("경기", "domestic", "수원 시"), ["수원시"]);
+  assert.deepEqual(filterMunicipalities("경기", "domestic", "경기 수원"), ["수원시"]);
+  assert.deepEqual(filterMunicipalities("전남", "domestic", "수원"), []);
+  assert.deepEqual(filterMunicipalities("전남", "domestic", "여수"), ["여수시"]);
+  assert.deepEqual(filterMunicipalities("대만", "overseas", "타이베이"), []);
+});

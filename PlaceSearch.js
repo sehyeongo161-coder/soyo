@@ -20,7 +20,7 @@ const row = {
   justifyContent: "space-between",
   gap: 10,
 };
-const caption = { fontSize: 12, color: theme.inkSub, lineHeight: 19 };
+const caption = { fontSize: 13, color: theme.inkSub, lineHeight: 20 };
 
 export default function PlaceSearch({
   visible,
@@ -154,7 +154,7 @@ export default function PlaceSearch({
             <View style={{ flex: 1, gap: 4 }}>
               <Text
                 style={{
-                  fontSize: 21,
+                  fontSize: 22,
                   fontWeight: "800",
                   color: theme.ink,
                   letterSpacing: -0.4,
@@ -173,8 +173,8 @@ export default function PlaceSearch({
               onPress={close}
               hoverBg={theme.bg}
               style={{
-                width: 34,
-                height: 34,
+                width: 44,
+                height: 44,
                 borderRadius: 99,
                 alignItems: "center",
                 justifyContent: "center",
@@ -187,20 +187,23 @@ export default function PlaceSearch({
           <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line }}>
             {["검색", "저장한 장소"].map((x) => (
               <Pressable
-                accessibilityRole="button"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === x }}
                 key={x}
                 onPress={() => T(x)}
                 style={{
+                  minHeight: 44,
+                  justifyContent: "center",
                   paddingVertical: 10,
                   borderBottomWidth: 2,
-                  borderColor: tab === x ? theme.green : "transparent",
+                  borderColor: tab === x ? theme.greenDark : "transparent",
                 }}
               >
                 <Text
                   style={{
                     fontSize: 14,
                     fontWeight: "700",
-                    color: tab === x ? theme.green : theme.gray,
+                    color: tab === x ? theme.greenDark : theme.gray,
                   }}
                 >
                   {x}
@@ -232,7 +235,8 @@ export default function PlaceSearch({
                 paddingHorizontal: 14,
                 paddingVertical: 13,
                 borderRadius: 14,
-                fontSize: 15,
+                minHeight: 48,
+                fontSize: 16,
                 color: theme.ink,
               }}
             />
@@ -241,9 +245,9 @@ export default function PlaceSearch({
                 accessibilityLabel="장소 검색"
                 disabled={loading}
                 onPress={search}
-                hoverBg={theme.greenDark}
+                hoverBg="#21642C"
                 style={{
-                  backgroundColor: theme.green,
+                  backgroundColor: theme.greenDark,
                   borderRadius: 14,
                   paddingHorizontal: 18,
                   minHeight: 48,
@@ -280,7 +284,7 @@ export default function PlaceSearch({
                   onPress={() => Linking.openURL(errorUrl)}
                   style={{ alignSelf: "flex-start" }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.green }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>
                     {isGoogle ? "구글 지도에서 직접 열기 ↗" : "네이버에서 직접 열기 ↗"}
                   </Text>
                 </Pressable>
@@ -295,7 +299,7 @@ export default function PlaceSearch({
           >
             {tab === "검색" && result && (
               <View style={{ ...row, paddingBottom: 10 }}>
-                <Text style={{ fontSize: 12, fontWeight: "800", color: theme.green }}>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: theme.greenDark }}>
                   {result.source === "GOOGLE"
                     ? "Google Maps 검색 결과"
                     : "NAVER 검색 결과"}
@@ -304,7 +308,7 @@ export default function PlaceSearch({
                   accessibilityRole="link"
                   onPress={() => Linking.openURL(result.searchUrl)}
                 >
-                  <Text style={{ ...caption, color: theme.green, fontWeight: "600" }}>
+                  <Text style={{ ...caption, color: theme.greenDark, fontWeight: "600" }}>
                     {result.source === "GOOGLE"
                       ? "구글 지도에서 더 보기 ↗"
                       : "네이버에서 더 보기 ↗"}
@@ -340,7 +344,7 @@ export default function PlaceSearch({
                     <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>
                       {x.name || "이름 없는 장소"}
                     </Text>
-                    <Text style={{ ...caption, color: theme.green, fontWeight: "600" }}>
+                    <Text style={{ ...caption, color: theme.greenDark, fontWeight: "600" }}>
                       {x.category || x.type}
                     </Text>
                     <Text style={caption}>{x.address || "주소 정보 없음"}</Text>
@@ -352,8 +356,8 @@ export default function PlaceSearch({
                   </View>
                   <View
                     style={{
-                      width: 36,
-                      height: 36,
+                      width: 40,
+                      height: 40,
                       backgroundColor: theme.greenSoft,
                       borderRadius: 12,
                       alignItems: "center",
@@ -363,7 +367,7 @@ export default function PlaceSearch({
                     <Icon
                       name={isEdit ? "check" : "plus"}
                       size={18}
-                      color={theme.green}
+                      color={theme.greenDark}
                     />
                   </View>
                 </TossPressable>

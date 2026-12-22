@@ -14,6 +14,14 @@ function placeSearchPath(trip, query) {
 function municipalityOptions(province, scope = "domestic") {
   return scope === "overseas" ? [] : MUNICIPALITIES[province] || [];
 }
+function filterMunicipalities(province, scope, query = "") {
+  const normalize = (text) => String(text || "").toLowerCase().replace(/\s+/g, "");
+  const keyword = normalize(query);
+  const options = municipalityOptions(province, scope);
+  return !keyword ? options : options.filter((city) =>
+    normalize(city).includes(keyword) || normalize(province + city).includes(keyword)
+  );
+}
 function isMunicipalityName(name, municipality) {
   return !!municipality && [municipality, areaBaseName(municipality)].includes(String(name || "").trim());
 }
@@ -98,4 +106,4 @@ function reorderDay(day, id, target) {
   // without being displayed, so restoring an order also restores its settings.
   return { ...day, items };
 }
-module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

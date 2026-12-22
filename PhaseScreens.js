@@ -7,7 +7,7 @@ import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
 
 const maps = require("./maps.json");
-const { offset, total, municipalityOptions, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
+const { offset, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",
@@ -1728,7 +1728,10 @@ function CalendarRangePicker({
 export function TripForm({ values, onChange, areas, edit = false }) {
   const [calendarOpen, setCalendarOpen] = useState(true);
   const [pickingEnd, setPickingEnd] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(edit);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityQuery, setCityQuery] = useState("");
+  const [customCity, setCustomCity] = useState(edit && !values.municipality && !!values.name);
 
   const dayCount = Math.min(14, Math.max(1, Number(values.count || 2)));
   const peopleCount = Math.min(99, Math.max(1, Number(values.people || 2)));
@@ -1766,9 +1769,10 @@ export function TripForm({ values, onChange, areas, edit = false }) {
     setPickingEnd(false);
   };
 
-  const labelStyle = { fontSize: 13, fontWeight: "700", color: theme.inkSub };
+  const labelStyle = { fontSize: 14, fontWeight: "700", color: theme.inkSub };
   const inputStyle = {
-    fontSize: 15,
+    fontSize: 16,
+    minHeight: 48,
     fontWeight: "600",
     color: theme.ink,
     backgroundColor: theme.inputBg,
@@ -1789,6 +1793,24 @@ export function TripForm({ values, onChange, areas, edit = false }) {
   const isOverseas = values.scope === "overseas";
   const regionOptions = isOverseas ? OVERSEAS_AREAS : areas;
   const cityOptions = municipalityOptions(values.province, values.scope);
+  const matchingCities = filterMunicipalities(values.province, values.scope, cityQuery);
+  const citySelected = cityOptions.includes(values.municipality) ? values.municipality : "";
+
+  const chooseProvince = (province) => {
+    const changed = province !== values.province;
+    if (changed) {
+      setField(changeTripRegion(values, province));
+      setCustomCity(false);
+    }
+    setCityQuery("");
+    setCityOpen(municipalityOptions(province, values.scope).length > 0);
+  };
+  const chooseCity = (city) => {
+    setField(changeTripMunicipality(values, city));
+    setCustomCity(!city);
+    setCityQuery("");
+    setCityOpen(false);
+  };
 
   const switchFormScope = (label) => {
     const nextScope = label === "해외" ? "overseas" : "domestic";
@@ -1798,7 +1820,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
       : nextScope === "overseas"
         ? "일본"
         : "전남";
+    if (nextScope === (values.scope || "domestic")) return;
     setField(changeTripRegion(values, nextProvince, nextScope));
+    setCustomCity(false);
+    setCityQuery("");
+    setCityOpen(false);
   };
 
   return (
@@ -1819,18 +1845,23 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 key={area}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                onPress={() => setField(changeTripRegion(values, area))}
-                hoverBg={active ? theme.greenDark : "#E5E8EB"}
+                onPress={() => chooseProvince(area)}
+                hitSlop={2}
+                hoverBg={active ? "#21642C" : "#E5E8EB"}
                 style={{
                   paddingHorizontal: 11,
                   paddingVertical: 6,
+                  minWidth: 40,
+                  minHeight: 40,
+                  alignItems: "center",
+                  justifyContent: "center",
                   borderRadius: 99,
-                  backgroundColor: active ? theme.green : theme.inputBg,
+                  backgroundColor: active ? theme.greenDark : theme.inputBg,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: "700",
                     color: active ? "#FFFFFF" : theme.inkSub,
                   }}
@@ -1843,33 +1874,121 @@ export function TripForm({ values, onChange, areas, edit = false }) {
         </View>
         {!isOverseas && cityOptions.length > 0 && (
           <View style={{ gap: 8 }}>
-            <Text style={labelStyle}>{values.province} 시·군 선택</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {[...cityOptions, ""].map((city) => {
-                const active = (values.municipality || "") === city;
-                return (
-                  <TossPressable
-                    key={city || "custom"}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setField(changeTripMunicipality(values, city))}
-                    hoverBg={active ? theme.greenDark : "#E5E8EB"}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: active ? theme.green : theme.line,
-                      backgroundColor: active ? theme.green : theme.surface,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#FFFFFF" : theme.inkSub }}>
-                      {city || "직접 입력"}
+            <Text style={labelStyle}>{values.province} 시·군</Text>
+            <TossPressable
+              accessibilityLabel={citySelected ? citySelected + " 변경" : "시·군 선택"}
+              accessibilityState={{ expanded: cityOpen }}
+              onPress={() => {
+                setCityQuery("");
+                setCityOpen((open) => !open);
+              }}
+              hoverBg={theme.greenSoftHover}
+              style={{
+                ...row,
+                minHeight: 50,
+                backgroundColor: citySelected ? theme.greenSoft : theme.inputBg,
+                paddingHorizontal: 15,
+                paddingVertical: 12,
+                borderRadius: 16,
+              }}
+            >
+              <Text style={{
+                flex: 1,
+                fontSize: 15,
+                fontWeight: "700",
+                color: citySelected || customCity ? theme.greenDark : theme.gray,
+              }}>
+                {citySelected || (customCity ? "직접 입력" : "시·군 선택")}
+              </Text>
+              <Icon name={cityOpen ? "chevron-up" : "chevron-down"} size={18} color={theme.inkSub} />
+            </TossPressable>
+            {cityOpen && (
+              <View style={{
+                borderWidth: 1,
+                borderColor: theme.line,
+                borderRadius: 16,
+                backgroundColor: theme.surface,
+                overflow: "hidden",
+              }}>
+                <View style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  margin: 10,
+                  paddingHorizontal: 12,
+                  backgroundColor: theme.inputBg,
+                  borderRadius: 12,
+                  minHeight: 48,
+                }}>
+                  <Icon name="search" size={17} color={theme.gray} />
+                  <TextInput
+                    accessibilityLabel={values.province + " 시·군 검색"}
+                    value={cityQuery}
+                    onChangeText={setCityQuery}
+                    placeholder="예: 전주, 여수, 수원"
+                    placeholderTextColor={theme.gray}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 16, color: theme.ink }}
+                  />
+                  {!!cityQuery && (
+                    <TossPressable
+                      accessibilityLabel="시·군 검색어 지우기"
+                      onPress={() => setCityQuery("")}
+                      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Icon name="x" size={17} color={theme.gray} />
+                    </TossPressable>
+                  )}
+                </View>
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  style={{ maxHeight: 264 }}
+                  accessibilityLabel="시·군 검색 결과"
+                >
+                  {matchingCities.map((city, index) => {
+                    const active = citySelected === city;
+                    return (
+                      <TossPressable
+                        key={city}
+                        accessibilityState={{ selected: active }}
+                        onPress={() => chooseCity(city)}
+                        hoverBg={theme.greenSoft}
+                        style={{
+                          ...row,
+                          minHeight: 48,
+                          paddingHorizontal: 16,
+                          paddingVertical: 10,
+                          backgroundColor: active ? theme.greenSoft : theme.surface,
+                          borderTopWidth: index === 0 ? 0 : 1,
+                          borderColor: theme.line,
+                        }}
+                      >
+                        <Text style={{ flex: 1, fontSize: 15, fontWeight: active ? "700" : "600", color: active ? theme.greenDark : theme.ink }}>
+                          {city}
+                        </Text>
+                        {active && <Icon name="check" size={18} color={theme.greenDark} />}
+                      </TossPressable>
+                    );
+                  })}
+                  {!matchingCities.length && (
+                    <Text style={{ padding: 16, fontSize: 14, color: theme.inkSub, textAlign: "center" }}>
+                      검색 결과가 없어요.
                     </Text>
-                  </TossPressable>
-                );
-              })}
-            </View>
+                  )}
+                </ScrollView>
+                <TossPressable
+                  onPress={() => chooseCity("")}
+                  accessibilityState={{ selected: customCity }}
+                  hoverBg={theme.greenSoft}
+                  style={{ ...row, minHeight: 48, paddingHorizontal: 16, borderTopWidth: 1, borderColor: theme.line }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: theme.greenDark }}>직접 입력하기</Text>
+                  {customCity ? <Icon name="check" size={18} color={theme.greenDark} /> : <Icon name="chevron-right" size={16} color={theme.gray} />}
+                </TossPressable>
+              </View>
+            )}
           </View>
         )}
         <Text style={labelStyle}>{isOverseas ? "어느 도시로 떠나나요?" : "여행 이름"}</Text>
@@ -1882,8 +2001,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
           style={inputStyle}
         />
         {isOverseas && (
-          <Text style={{ fontSize: 11, color: theme.green, fontWeight: "600" }}>
-            해외 여행 일정은 Google Maps 검색 엔진으로 장소를 찾아요.
+          <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "600" }}>
+            해외 여행은 Google Maps에서 장소를 검색해요.
           </Text>
         )}
       </View>
@@ -1899,26 +2018,22 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   setField({ date: "" });
                   setPickingEnd(false);
                 }}
+                style={{ minHeight: 44, justifyContent: "center" }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}>
                   날짜 지우기
                 </Text>
               </Pressable>
             )}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCalendarOpen((v) => !v)}
-            >
-              <Text style={{ fontSize: 12, fontWeight: "700", color: theme.green }}>
-                {calendarOpen ? "접기" : "캘린더 열기"}
-              </Text>
-            </Pressable>
           </View>
         </View>
 
         <TossPressable
+          accessibilityLabel={calendarOpen ? "달력 접기" : "여행 날짜 선택"}
+          accessibilityState={{ expanded: calendarOpen }}
           onPress={() => setCalendarOpen((v) => !v)}
           style={{
+            minHeight: 50,
             backgroundColor: startDate ? theme.greenSoft : theme.inputBg,
             borderRadius: 16,
             paddingHorizontal: 15,
@@ -1945,10 +2060,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 ? dayCount === 1
                   ? formatDateLabel(startDate)
                   : `${formatDateLabel(startDate)} ~ ${formatShortDate(endDate)}`
-                : "날짜는 나중에 정해도 괜찮아요"}
+                : "날짜 선택 (선택 사항)"}
             </Text>
           </View>
           <Badge label={durationLabel} tone={startDate ? "green" : "neutral"} />
+          <Icon name={calendarOpen ? "chevron-up" : "chevron-down"} size={16} color={theme.inkSub} />
         </TossPressable>
 
         {calendarOpen && (
@@ -2055,7 +2171,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
 
       <View style={{ gap: 12 }}>
         <TossPressable
-          accessibilityLabel={detailsOpen ? "세부 설정 접기" : "세부 설정 더보기"}
+          accessibilityLabel={detailsOpen ? "인원·출발지·예산 설정 접기" : "인원·출발지·예산 설정 펼치기"}
+          accessibilityState={{ expanded: detailsOpen }}
           onPress={() => setDetailsOpen((v) => !v)}
           style={{
             backgroundColor: theme.surfaceTint,
@@ -2067,7 +2184,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
         >
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ fontSize: 13, fontWeight: "800", color: theme.ink }}>
-              세부 설정 {detailsOpen ? "" : "(선택)"}
+              인원·출발지·예산 등 {detailsOpen ? "" : "(선택)"}
             </Text>
             <Text numberOfLines={1} style={{ fontSize: 12, color: theme.gray }}>
               {detailSummary}
