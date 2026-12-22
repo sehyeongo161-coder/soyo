@@ -186,3 +186,19 @@ test("Google counters are separate, bounded at 100/day, persisted across restart
  stored.google.monthCount=3000;handler=createPlaceSearch(opts);
  await handler(req,res,url);assert.equal(status,429);
 });
+
+
+test("domestic trips use NAVER and overseas trips use Google Maps, including legacy countries", () => {
+ const {placeSearchProvider,placeSearchPath,isOverseasTrip}=require("./model");
+ assert.equal(placeSearchProvider({scope:"domestic",province:"전북",name:"전주"}),"naver");
+ assert.equal(placeSearchProvider({province:"경기",name:"수원"}),"naver");
+ for(const trip of [{scope:"overseas",province:"대만",name:"타이베이"},{province:"일본",name:"도쿄"},{scope:"domestic",province:"대만",name:"타이베이"},{scope:"overseas",province:"기타 해외",name:"시드니"}]){
+  assert.equal(isOverseasTrip(trip),true);
+  assert.equal(placeSearchProvider(trip),"google");
+  const url=new URL(placeSearchPath(trip,"타이베이 카페"),"http://localhost:8190");
+  assert.equal(url.pathname,"/api/places/search");
+  assert.equal(url.searchParams.get("provider"),"google");
+  assert.equal(url.searchParams.get("q"),"타이베이 카페");
+ }
+ assert.equal(new URL(placeSearchPath({province:"서울"},"광화문"),"http://localhost:8190").searchParams.get("provider"),"naver");
+});

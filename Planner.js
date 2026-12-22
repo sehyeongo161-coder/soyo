@@ -24,7 +24,10 @@ const {
   total,
   create,
   merge,
-  reorderDay
+  reorderDay,
+  resolveTripMunicipality,
+  isOverseasTrip,
+  placeSearchProvider
 } = require("./model");
 const {
   tint
@@ -264,12 +267,13 @@ function Planner() {
     });
   };
   function trip(edit = false, name = "", province = "", scope = "domestic") {
-    const targetScope = edit ? (t.scope || "domestic") : scope;
+    const targetScope = edit ? (isOverseasTrip(t) ? "overseas" : "domestic") : scope;
     const targetProvince = province || (targetScope === "overseas" ? "일본" : "전남");
     open(edit ? "여행 수정" : "새 여행", [["trip"]], edit ? {
       ...b,
       name: t.name,
       province: t.province,
+      municipality: resolveTripMunicipality({ ...t, scope: targetScope }),
       scope: targetScope,
       date: b.travelDate,
       count: String(t.days.length),
@@ -278,6 +282,7 @@ function Planner() {
     } : {
       name,
       province: targetProvince,
+      municipality: resolveTripMunicipality({ name, province: targetProvince, scope: targetScope }),
       scope: targetScope,
       date: "",
       count: "2",
@@ -287,11 +292,13 @@ function Planner() {
       status: "계획 중"
     }, v => {
       if (!v.name.trim() || v.date && !dated(v.date) || !/^\d{1,12}$/.test(v.budget) || !/^([1-9]\d{0,2})$/.test(v.people) || !edit && !/^([1-9]|1[0-4])$/.test(v.count)) return "여행지, 날짜와 숫자 항목을 확인해 주세요.";
-      const x = edit ? t : create(v.name.trim(), v.province, +v.count);
+      const municipality = resolveTripMunicipality(v);
+      const x = edit ? t : create(v.name.trim(), v.province, +v.count, municipality);
       const next = {
         ...x,
         name: v.name.trim(),
         province: v.province,
+        municipality,
         scope: v.scope || "domestic",
         basic: {
           ...x.basic,
@@ -644,7 +651,7 @@ function Planner() {
     }}>
  {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
- <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
+ <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       showPlaces(null);
       if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
@@ -701,10 +708,10 @@ function Planner() {
                         <Text style={txt(12, "600", form.manualPlace ? "#247A50" : theme.inkSub)}>직접 입력</Text>
                       </Pressable>}
                     </View>
-                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel="네이버 장소 검색 열기" onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })}
+                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google Maps 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || t.name + " " })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F2F4F6" }}>
                 <Icon name="search" size={20} color="#247A50" /><View style={{ flex: 1, gap: 4 }}>
-                  <Text style={txt(15,"600",theme.ink)}>{form.values.place || "네이버에서 장소 검색"}</Text>
+                  <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google Maps에서 장소 검색" : "네이버에서 장소 검색")}</Text>
                   <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "장소를 고르면 주소가 함께 저장돼요"}</Text>
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
