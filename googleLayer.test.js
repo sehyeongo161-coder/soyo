@@ -31,11 +31,15 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  Polyline:class extends Obj{constructor(o){super(o);polylines.push(this)}},
  InfoWindow:Obj,LatLngBounds:class{constructor(){this.points=[]}extend(p){this.points.push(p)}},
  event:{trigger(){},clearInstanceListeners(){},addListenerOnce:(m,t,fn)=>m.addListener(t,fn)}};
- const stops=[{n:1,p:[25.033,121.565],title:"10:00 타이베이101 <script>"},{n:3,p:[25.037,121.499],title:"용산사"}];
+ const stops=[{n:1,p:[25.033,121.565],title:"10:00 타이베이101 <script>",type:"카페"},{n:3,p:[25.037,121.499],title:"용산사",type:"관광"}];
  const options={center:[25,121],zoom:12,stops,tint:"#123456"};
  const api=drawGoogle(g,{replaceChildren(){}},options,p=>picked=p,n=>selected=n);
  assert.equal(maps,1);
- assert.deepEqual(pins.map(p=>p.options.content.textContent),["1","3"]);
+ assert.deepEqual(pins.map(p=>p.options.content.innerHTML.match(/aria-label="(\d+)번/)[1]),["1","3"]);
+ assert(pins[0].options.content.innerHTML.includes('1번 카페'));
+ assert(pins[0].options.content.innerHTML.includes('<svg'));
+ assert(pins[1].options.content.innerHTML.includes('3번 관광'));
+ assert(!pins[0].options.content.innerHTML.includes('<script>'));
  assert.equal(pins[0].options.title,stops[0].title);
  assert.deepEqual(polylines[0].options.path,[{lat:25.033,lng:121.565},{lat:25.037,lng:121.499}]);
  listeners.find(l=>l.type==="click").fn();assert.equal(selected,1);

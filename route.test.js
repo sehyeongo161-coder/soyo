@@ -26,3 +26,33 @@ test('new, edited and deleted positions',()=>{
  assert.deepEqual(routeFor(trip,0).map(x=>x.n),[2])
  assert.equal(locationOf({name:'구례'},{place:'사성암',position:null}),undefined)
 })
+
+const { categorySvg, glyphParts, resolveCategoryKey, getCategoryStyle } = require("./categoryArt");
+const { markerMarkup, MARKER_WIDTH, MARKER_HEIGHT } = require("./mapMarker");
+test("route includes the same type as each numbered itinerary item",()=>{
+ const trip={name:"Test",days:[{items:[
+  {place:"카페",type:"카페",position:[35,127]},
+  {place:"No pin",type:"쇼핑"},
+  {place:"식당",type:"식사",position:[35.1,127.1]}
+ ]}]};
+ assert.deepEqual(routeFor(trip,0).map(x=>[x.n,x.type]),[[1,"카페"],[3,"식사"]]);
+});
+test("map badges keep order and the matching shared category glyph and palette",()=>{
+ const types=["식사","카페","관광","산책","숙소","이동","쇼핑","기타"];
+ const svgs=types.map(type=>categorySvg(type,19));
+ assert.equal(new Set(svgs).size,types.length);
+ types.forEach((type,i)=>{
+  const html=markerMarkup(i+1,type,"#49B838",i===0);
+  assert(html.includes('aria-label="'+(i+1)+'번 '+type+'"'));
+  assert(html.includes('width:'+MARKER_WIDTH+'px;height:'+MARKER_HEIGHT+'px'));
+  assert(html.includes(getCategoryStyle(type).bg));
+  assert(html.includes(svgs[i]));
+  assert(glyphParts(type,true).some(([,p])=>p.fill==="#FFFFFF"||p.stroke==="#FFFFFF"));
+ });
+ assert.equal(resolveCategoryKey("식비"),"식사");
+ assert.equal(resolveCategoryKey("__proto__"),"기타");
+ assert(markerMarkup(10,"bad<script>","bad<script>").includes("10번 기타"));
+ assert(!markerMarkup(10,"bad<script>","bad<script>").includes("<script>"));
+ assert(!markerMarkup("+",null,"#49B838",true).includes("<svg"));
+ assert(markerMarkup(1,"카페","#49B838",true).includes("3px solid #ffbf60"));
+});

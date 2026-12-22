@@ -1,5 +1,6 @@
 // Stateful adapter: only markers and straight lines change between days.
 const {valid}=require("./route");
+const {createMarkerNode}=require("./mapMarker");
 function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
  const latLng=p=>({lat:p[0],lng:p[1]});
  const map=new g.Map(root,{center:latLng(initial.center),zoom:initial.zoom||12,
@@ -27,13 +28,8 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    const stops=(next.stops||[]).filter(s=>valid(s.p));
    options={...next,stops};
    stops.forEach(s=>{
-     const node=document.createElement("div");
-     node.textContent=String(s.n);
-     Object.assign(node.style,{background:next.tint||"#49B838",border:"3px solid white",
-       borderRadius:"50%",color:"white",width:"34px",height:"34px",display:"grid",
-       placeItems:"center",font:"bold 15px system-ui",boxShadow:"0 2px 7px #0005",
-       outline:s.n===next.focus?"3px solid #ffbf60":"none"});
-     const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:node,zIndex:s.n===next.focus?1000:1});
+     const node=createMarkerNode(s.n,s.type,next.tint,s.n===next.focus);
+     const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:node,anchorTop:"-50%",zIndex:s.n===next.focus?1000:1});
      handles.push(marker.addListener("click",()=>{
        const label=document.createElement("span");label.textContent=s.title;
        info.setContent(label);info.open({map,anchor:marker});map.panTo(latLng(s.p));onSelect(s.n);
