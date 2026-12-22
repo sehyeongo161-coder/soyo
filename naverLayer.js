@@ -1,4 +1,5 @@
 const {valid}=require('./route')
+const {createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT}=require('./mapMarker')
 function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#49B838',initialPin,pick},onPick){
  const point=p=>new m.LatLng(p[0],p[1])
  const selected=stops.find(s=>s.n===focus)
@@ -14,18 +15,15 @@ function drawNaver(m,root,{center,zoom,stops=[],focus,tint='#49B838',initialPin,
  if(sw[0]===ne[0]&&sw[1]===ne[1]){map.setCenter(point(sw));map.setZoom(15)}
  else map.fitBounds(new m.LatLngBounds(point(sw),point(ne)),{top:76,right:65,bottom:55,left:45})
  }
- function marker(position,n,highlight){
- const el=document.createElement('div')
- el.textContent=String(n)
- el.style.cssText='display:grid;place-items:center;width:32px;height:32px;box-sizing:border-box;border:3px solid white;border-radius:50%;color:white;font:bold 15px system-ui;box-shadow:0 2px 6px #1236;background:'+tint
- if(highlight)el.style.outline='3px solid #ffbf60'
- const pin=new m.Marker({map,position,icon:{content:el,anchor:new m.Point(16,16)}})
+ function marker(position,n,highlight,type){
+ const el=createMarkerNode(n,type,tint,highlight)
+ const pin=new m.Marker({map,position,icon:{content:el,anchor:new m.Point((n==='+'?MARKER_HEIGHT:MARKER_WIDTH)/2,MARKER_HEIGHT/2)}})
  layers.push(pin)
  return pin
  }
  const popup=new m.InfoWindow({content:' ',borderWidth:0,pixelOffset:new m.Point(0,-6)})
  stops.forEach((s,i)=>{
- const pin=marker(path[i],s.n,s===selected)
+ const pin=marker(path[i],s.n,s===selected,s.type)
  const show=()=>{const label=document.createElement('div');label.textContent=s.title;label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:210px';popup.setContent(label);popup.open(map,pin)}
  listen(pin,'click',show)
  if(s===selected)show()

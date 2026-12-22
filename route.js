@@ -13,7 +13,7 @@ function locationOf(trip,item){
  return valid(item.position)?item.position:presets[trip.name+'/'+item.place?.trim()]
 }
 function routeFor(trip,day){
- return trip.days[day].items.map((x,i)=>({n:i+1,p:locationOf(trip,x),title:[x.time,x.place].filter(Boolean).join('  ')})).filter(s=>s.p)
+ return trip.days[day].items.map((x,i)=>({n:i+1,p:locationOf(trip,x),type:x.type,title:[x.time,x.place].filter(Boolean).join('  ')})).filter(s=>s.p)
 }
 const tint=d=>['#49B838','#E67E35','#5B5BD6','#1689C6','#C24372'][d%5]
 module.exports={routeFor,locationOf,valid,tint}
