@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
 
@@ -31,16 +32,6 @@ const MAP_ID_TO_PROVINCE = {
   경상북도: "경북",
   경상남도: "경남",
   제주특별자치도: "제주",
-};
-
-const CATEGORY_ICONS = {
-  교통: "navigation",
-  식비: "coffee",
-  카페: "coffee",
-  숙박: "home",
-  관광: "camera",
-  쇼핑: "shopping-bag",
-  기타: "tag",
 };
 
 const money = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
@@ -749,22 +740,7 @@ export function ExpensePanel({
                   borderColor: theme.line,
                 }}
               >
-                <View
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 999,
-                    backgroundColor: theme.greenSoft,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Icon
-                    name={CATEGORY_ICONS[x.category] || "tag"}
-                    size={17}
-                    color={theme.green}
-                  />
-                </View>
+                <CategoryBadge type={x.category} size={40} radius={14} />
                 <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
                   <Text
                     numberOfLines={1}

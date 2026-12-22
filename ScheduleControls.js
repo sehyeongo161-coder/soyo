@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, Pressable, Platform } from "react-native";
 import { TossButton, AppIcon as Icon } from "./ui";
+import { CategoryGlyph, getCategoryStyle } from "./CategoryIcon";
 
-export const categoryIcons = { 이동: "car-outline", 관광: "camera-outline", 산책: "walk-outline", 카페: "cafe-outline", 식사: "restaurant-outline", 숙소: "bed-outline", 쇼핑: "bag-handle-outline", 기타: "ellipsis-horizontal" };
-export const transportIcons = { 도보: "walk-outline", 자동차: "car-outline", 대중교통: "bus-outline", 택시: "car-sport-outline", 자전거: "bicycle-outline", 기차: "train-outline", 항공: "airplane-outline" };
+export const categoryIcons = { 이동: "car", 관광: "camera", 산책: "walk", 카페: "cafe", 식사: "restaurant", 숙소: "bed", 쇼핑: "bag-handle", 기타: "sparkles" };
+export const transportIcons = { 도보: "walk", 자동차: "car", 대중교통: "bus", 택시: "car-sport", 자전거: "bicycle", 기차: "train", 항공: "airplane" };
 
 function Wheel({ count, initial, label, onChange }) {
   const ref = useRef(null), timer = useRef(null);
@@ -62,21 +63,27 @@ export function ClockField({ value, onChange }) {
 
 export function CategoryPicker({ options, value, onChange }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-    {options.map((type) => <Pressable key={type} accessibilityRole="button" accessibilityLabel={type} accessibilityState={{ selected: value === type }} onPress={() => onChange(type)}
-      style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: value === type ? "#EDF6F0" : "#F2F4F6" }}>
-      <Icon name={categoryIcons[type] || transportIcons[type] || "ellipsis-horizontal"} size={18} color={value === type ? "#247A50" : "#6B7684"} />
-      <Text style={{ fontSize: 13, fontWeight: "600", color: value === type ? "#247A50" : "#4E5968" }}>{type}</Text>
-    </Pressable>)}
+    {options.map((type) => {
+      const active = value === type;
+      const palette = getCategoryStyle(type);
+      return <Pressable key={type} accessibilityRole="button" accessibilityLabel={type} accessibilityState={{ selected: active }} onPress={() => onChange(type)}
+        style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: active ? palette.bg : "#F5F6F8", borderWidth: 1, borderColor: active ? palette.border : "transparent" }}>
+        <CategoryGlyph type={type} size={17} />
+        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "600", color: active ? palette.fg : "#4E5968" }}>{type}</Text>
+      </Pressable>;
+    })}
   </View>;
 }
 
 export function TransferRow({ from, to, transfer, onPress }) {
   const label = transfer ? `${transfer.mode} · ${transfer.minutes}분` : "이동 설정";
-  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 29, paddingVertical: 2, gap: 17 }}>
+  const palette = transfer ? getCategoryStyle(transfer.mode) : null;
+  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 32, paddingVertical: 2, gap: 16 }}>
     <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#DEE5E1", minHeight: 32 }} />
     <Pressable accessibilityRole="button" accessibilityLabel={`${from.place}에서 ${to.place} 이동 설정`} onPress={onPress}
-      style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: transfer ? "#F2F5F3" : "transparent" }}>
-      <Icon name={transportIcons[transfer?.mode] || "add"} size={15} color="#75817B" /><Text style={{ fontSize: 12, fontWeight: "500", color: "#64736B" }}>{label}</Text>
+      style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: palette ? palette.bg : "transparent" }}>
+      {transfer ? <CategoryGlyph type={transfer.mode} size={15} /> : <Icon name="add" size={15} color="#75817B" />}
+      <Text style={{ fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#64736B" }}>{label}</Text>
     </Pressable>
   </View>;
 }

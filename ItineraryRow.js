@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, TextInput } from "react-native";
 import { theme, TossPressable, AppIcon as Icon } from "./ui";
-import { categoryIcons } from "./ScheduleControls";
+import { CategoryBadge } from "./CategoryIcon";
 
 export default function ItineraryRow({ item, index, color, selected, hasPin, onFocus, onEdit, onSaveMemo, onComplete, dragHandle }) {
   const [expanded, setExpanded] = useState(false);
@@ -37,12 +37,8 @@ export default function ItineraryRow({ item, index, color, selected, hasPin, onF
       {dragHandle}
       <TossPressable accessibilityLabel={item.place + (item.completed ? " 완료 취소" : " 완료 표시")}
         onPress={onComplete} scaleTo={0.94}
-        style={{ width: 32, minHeight: 48, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-        <View style={{ width: 28, height: 28, borderRadius: 10,
-          backgroundColor: item.completed ? "#E5E8EB" : selected ? color : "#F2F4F6",
-          alignItems: "center", justifyContent: "center" }}>
-          <Icon name={item.completed ? "check" : categoryIcons[item.type] || categoryIcons.기타} size={18} color={selected && !item.completed ? "white" : theme.inkSub} />
-        </View>
+        style={{ width: 38, minHeight: 48, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <CategoryBadge type={item.type} size={34} radius={11} completed={item.completed} selected={selected} selectedColor={color} />
       </TossPressable>
       <Pressable accessibilityRole="button" accessibilityLabel={item.place + (expanded ? " 메모 접기" : " 메모 펼치기")} accessibilityState={{ expanded }}
         onPress={toggleExpanded} style={{ flex: 1, minWidth: 0, gap: 5, minHeight: 60, justifyContent: "center" }}>
