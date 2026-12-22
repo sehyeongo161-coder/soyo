@@ -2,6 +2,8 @@ import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
 import BackupPanel from "./BackupPanel";
+import CloudSyncPanel, {useCloudSync} from "./CloudSync";
+const {syncPayload}=require("./syncLogic");
 const { validateState } = require("./backup");
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
@@ -188,7 +190,8 @@ function Planner() {
   } = useWindowDimensions();
   const isDesktop = width >= 900;
   const [data, setData] = useState(null);
-  const set = update => setData(current => syncStatePlaces(typeof update === "function" ? update(current) : update));
+  const latestData=useRef(data);latestData.current=data;
+  const set = update => setData(current => {const next=syncStatePlaces(typeof update === "function" ? update(current) : update);latestData.current=next;return next;});
   const path = usePathname();
   const page = path === "/trip" ? 0 : path === "/settings" ? 4 : 2;
   const P = n => router.navigate(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
@@ -209,6 +212,7 @@ function Planner() {
   const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
+  const cloud = useCloudSync(data,restoreCloud);
   useEffect(() => {
     injectWebStyles();
     AsyncStorage.getItem(key).then(v => set(v ? JSON.parse(v) : createInitialState())).catch(() => N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요."));
@@ -222,6 +226,21 @@ function Planner() {
       animated: false
     });
   }, [page, data?.selectedId]);
+  async function restoreCloud(value,expected) {
+    const next=syncStatePlaces(validateState(value));
+    const work=queue.current.then(async()=>{
+      if(syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
+      if(syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      await AsyncStorage.setItem(key,JSON.stringify(next));
+      if(syncPayload(latestData.current)!==expected){
+        await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
+      }
+      latestData.current=next;set(next);D(0);focusOn(null);setMobileMap(false);
+    });
+    queue.current=work.catch(()=>{});
+    await work;
+  }
   async function restoreBackup(value) {
     const next=syncStatePlaces(validateState(value));
     await queue.current;
@@ -710,7 +729,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
