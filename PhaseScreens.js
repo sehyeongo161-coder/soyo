@@ -1405,7 +1405,7 @@ export function ExpensePanel({
   );
 }
 
-export function SettingsPanel({ download, busy }) {
+export function SettingsPanel({ download, busy, backup }) {
   return (
     <ScrollView
       contentContainerStyle={{
@@ -1427,6 +1427,7 @@ export function SettingsPanel({ download, busy }) {
       >
         설정
       </Text>
+      {backup}
       <View style={box}>
         <Text style={title}>기존 여행 가져오기</Text>
         <Text style={muted}>
