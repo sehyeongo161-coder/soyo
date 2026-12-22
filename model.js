@@ -106,4 +106,68 @@ function reorderDay(day, id, target) {
   // without being displayed, so restoring an order also restores its settings.
   return { ...day, items };
 }
-module.exports = { dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+
+const PLACE_KINDS = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
+const LEGACY_PLACE_TYPES = { restaurants: "식사", cafes: "카페", lodgings: "숙소" };
+function savedPlaces(trip) {
+  return Object.entries(trip.candidates || {}).flatMap(([group, entries]) =>
+    Array.isArray(entries) ? entries.filter(x => x && x.id && x.name).map(x => ({
+      ...x,
+      type: PLACE_KINDS.includes(x.type) ? x.type : LEGACY_PLACE_TYPES[group] || "관광",
+      candidateGroup: group,
+      savedPlaceKey: group + ":" + x.id,
+    })) : []
+  );
+}
+function candidateFields(place) {
+  return {
+    place: place.name || "",
+    type: PLACE_KINDS.includes(place.type) ? place.type : "관광",
+    address: place.address || "",
+    memo: place.memo || "",
+    position: Array.isArray(place.position) ? place.position : null,
+    source: place.source || "",
+    sourceLink: place.link || place.sourceLink || "",
+    manualPlace: !!place.manualPlace || (!!place.savedPlaceKey && !place.source && !place.position && !place.address),
+    savedPlaceKey: place.savedPlaceKey || "",
+  };
+}
+function saveCandidate(trip, values, original) {
+  const group = original?.candidateGroup || "places";
+  const candidates = trip.candidates || {};
+  const entries = Array.isArray(candidates[group]) ? candidates[group] : [];
+  const id = original?.id || makeId();
+  const { candidateGroup, savedPlaceKey, place, sourceLink, ...metadata } = original || {};
+  const record = {
+    ...metadata,
+    id,
+    name: values.place.trim(),
+    type: values.type,
+    address: values.address || "",
+    memo: values.memo || "",
+    position: Array.isArray(values.position) ? values.position : null,
+    source: values.source || "",
+    link: values.sourceLink || "",
+    manualPlace: !!values.manualPlace,
+  };
+  return {
+    ...candidates,
+    [group]: original ? entries.map(x => x.id === id ? record : x) : [...entries, record],
+  };
+}
+function removeCandidate(trip, candidate) {
+  const group = candidate.candidateGroup;
+  const candidates = trip.candidates || {};
+  return { ...candidates, [group]: (candidates[group] || []).filter(x => x.id !== candidate.id) };
+}
+function savedPlaceDays(trip, candidate) {
+  return trip.days.flatMap((day, i) =>
+    day.items.some(x => x.savedPlaceKey === candidate.savedPlaceKey) ? [i + 1] : []
+  );
+}
+function appendItineraryItem(days, target, item) {
+  if (!Number.isInteger(target) || target < 0 || target >= days.length) return days;
+  return days.map((d, i) => i === target ? { ...d, items: [...d.items, item] } : d);
+}
+
+module.exports = { savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

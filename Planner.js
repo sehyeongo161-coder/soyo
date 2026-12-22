@@ -27,7 +27,8 @@ const {
   reorderDay,
   resolveTripMunicipality,
   isOverseasTrip,
-  placeSearchProvider
+  placeSearchProvider,
+  savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem
 } = require("./model");
 const {
   tint
@@ -230,6 +231,7 @@ function Planner() {
   const days = t.days;
   const safeDay = Math.min(day, days.length - 1);
   const items = days[safeDay].items;
+  const places = savedPlaces(t);
   const isPrepExpense = mode === "경비" && expenseScope === "prep";
   const expenses = isPrepExpense ? (t.ledger?.prep || []) : (t.ledger["day" + (safeDay + 1)] || []);
   const spent = total(t);
@@ -372,7 +374,7 @@ function Planner() {
       }, existing ? () => patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }) : null,
       { submitLabel: "이동 설정 저장" });
   }
-  function entry(type, x, initial = {}, manualPlace = false) {
+  function entry(type, x, initial = {}, manualPlace = false, chooseDay = false) {
     const plan = type === "일정";
     const useManualPlace = manualPlace || (plan && !!x?.manualPlace);
     const cost = type === "지출";
@@ -399,13 +401,14 @@ function Planner() {
       }
     });
     const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : undefined]];
+    if (plan && chooseDay) fields.push(["targetDay", "방문할 날짜", days.map((_, i) => (i + 1) + "일차")]);
     if (plan) fields.push(["time", "시간", "clock"], ["type", "분류", kinds]);
     if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["숙박", "항공", "교통", "식비", "카페", "관광", "쇼핑", "기타"]]);
     if (!pack) fields.push(["memo", "메모", "multi"]);
     open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
       [field]: "",
       ...(plan ? {
-        type: "관광", manualPlace: useManualPlace
+        type: "관광", manualPlace: useManualPlace, ...(chooseDay ? { targetDay: (safeDay + 1) + "일차" } : {})
       } : cost ? {
         category: isPrepExpense ? "숙박" : "식비"
       } : {}),
@@ -421,8 +424,29 @@ function Planner() {
           amount: +v.amount
         } : {})
       };
-      store(x ? list.map(y => y === x ? next : y) : [...list, next]);
+      if (plan && chooseDay) {
+        const target = days.findIndex((_, i) => v.targetDay === (i + 1) + "일차");
+        if (target < 0) return "방문할 날짜를 선택해 주세요.";
+        const { targetDay, ...item } = next;
+        patch({ days: appendItineraryItem(days, target, item) });
+        focusOn(null);
+        D(target);
+        M("일정");
+      } else store(x ? list.map(y => y === x ? next : y) : [...list, next]);
     }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
+  }
+  function candidateForm(original, initial = {}, manual = false) {
+    const values = original ? candidateFields(original) : {
+      place: "", type: "관광", memo: "", manualPlace: manual, ...initial
+    };
+    if (original && !values.source && !values.position && !values.address) values.manualPlace = true;
+    open(original ? "저장한 장소 수정" : "장소 저장", [
+      ["place", "장소", "place"], ["type", "분류", kinds], ["memo", "메모", "multi"]
+    ], values, v => {
+      if (!v.place?.trim()) return "장소 이름을 입력해 주세요.";
+      patch({ candidates: saveCandidate(t, v, original) });
+    }, original ? () => patch({ candidates: removeCandidate(t, original) }) : null,
+    { kind: "candidate", manualPlace: !!values.manualPlace, submitLabel: original ? "변경 내용 저장하기" : "장소 저장하기" });
   }
   async function download() {
     if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
@@ -468,30 +492,19 @@ function Planner() {
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
     notes: t.notes
   }, v => patch(v));
-  const addPlace = () => showPlaces({ mode: "add" });
+  const addPlace = () => showPlaces({ mode: mode === "장소" ? "save" : "add" });
   const useSaved = c => {
     const pickerMode = placePicker?.mode || "add";
     showPlaces(null);
-    const kind = {
-      이동: "이동",
-      관광: "관광",
-      식사: "식사",
-      카페: "카페",
-      숙소: "숙소",
-      쇼핑: "쇼핑"
-    }[c.type] || "관광";
-    const patchPlace = {
-      place: c.name || "",
-      manualPlace: false,
-      type: kind,
-      address: c.address || "",
-      ...(c.source ? { source: c.source, sourceLink: c.link || "" } : {}),
-      position: Array.isArray(c.position) ? c.position : null
-    };
+    const { memo, ...patchPlace } = candidateFields(c);
+    if (pickerMode === "save") {
+      candidateForm(null, { ...patchPlace, memo }, patchPlace.manualPlace);
+      return;
+    }
     if (pickerMode === "edit" && form) {
       F(cur => cur ? {
         ...cur,
-        manualPlace: false,
+        manualPlace: patchPlace.manualPlace,
         initial: { ...cur.initial, position: Array.isArray(c.position) ? c.position : null },
         values: { ...cur.values, ...patchPlace }
       } : cur);
@@ -499,8 +512,8 @@ function Planner() {
     }
     entry("일정", null, {
       ...patchPlace,
-      memo: c.memo || ""
-    });
+      memo
+    }, patchPlace.manualPlace);
   };
   const moveChecklist = (from, to) => {
     if (to < 0 || to >= t.checklist.length) return;
@@ -508,7 +521,29 @@ function Planner() {
     next.splice(to, 0, next.splice(from, 1)[0]);
     patch({ checklist: next });
   };
-  const homeContent = mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
+  const homeContent = mode === "장소" ? <View style={{backgroundColor:"white",borderRadius:20,padding:18,gap:4}}>
+    {places.length === 0 ? <View style={{alignItems:"center",paddingVertical:42,gap:10}}>
+      <Icon name="map-pin" size={28} color={theme.gray}/>
+      <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
+      <Text style={{...muted,textAlign:"center",lineHeight:20}}>날짜와 시간은 나중에 정해도 괜찮아요.</Text>
+    </View> : places.map((c,i)=>{
+      const assigned = savedPlaceDays(t,c);
+      return <View key={c.savedPlaceKey} style={{paddingVertical:14,gap:8,borderBottomWidth:i===places.length-1?0:1,borderColor:theme.line}}>
+        <View style={{...row,alignItems:"flex-start"}}>
+          <TossPressable accessibilityLabel={c.name+" 수정"} onPress={()=>candidateForm(c)} style={{flex:1,gap:5,minHeight:44}}>
+            <Text style={bold}>{c.name}</Text>
+            <Text style={txt(13,"600",theme.greenDark)}>{c.type}{assigned.length ? " · "+assigned.map(n=>n+"일차").join(", ")+" 일정에 추가됨" : " · 일정 미정"}</Text>
+            {!!c.address && <Text style={muted}>{c.address}</Text>}
+            {!!c.memo && <Text style={{...muted,lineHeight:20}}>{c.memo}</Text>}
+          </TossPressable>
+          <View pointerEvents="none" style={{width:24,height:44,justifyContent:"center",alignItems:"center"}}><Icon name="chevron-right" size={18} color={theme.gray}/></View>
+        </View>
+        <TossPressable accessibilityLabel={c.name+" 일정에 추가"} onPress={()=>{const fields=candidateFields(c);entry("일정",null,fields,fields.manualPlace,true);}} hoverBg="#E5F1E8" style={{alignSelf:"flex-start",flexDirection:"row",gap:6,alignItems:"center",justifyContent:"center",paddingHorizontal:12,minHeight:44,borderRadius:10,backgroundColor:"#EDF6F0"}}>
+          <Icon name="plus" size={16} color={theme.greenDark}/><Text style={txt(13,"700",theme.greenDark)}>일정에 추가</Text>
+        </TossPressable>
+      </View>;
+    })}
+  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
     backgroundColor: "white",
     borderRadius: 24,
     padding: 20,
@@ -563,22 +598,22 @@ function Planner() {
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} onPress={()=>editTransfer(from,to)} />}
     />}
  </View>;
-  const showMapForMode = isDesktop ? mapVisible : mobileMap;
+  const showMapForMode = mode !== "장소" && (isDesktop ? mapVisible : mobileMap);
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
-      <View style={{flexDirection:"row",gap:20}}>
-      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab!=="준비물")setEditingChecklist(false);}}
+      <View style={{flexDirection:"row",gap:isDesktop?16:width<380?8:12}}>
+      {["일정","장소","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab==="장소"){setMobileMap(false);focusOn(null);}if(tab!=="준비물")setEditingChecklist(false);}}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
       </View>
-      <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
+      {mode !== "장소" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?"#EDF6F0":"#F2F5F3"}}>
         <Icon name={showMapForMode && isDesktop ? "maximize" : "map"} size={15} color={showMapForMode ? "#247A50" : theme.inkSub}/>
-        <Text style={txt(12,"700",showMapForMode ? "#247A50" : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>
-      </TossPressable>
+        {(isDesktop || width>=410) && <Text style={txt(12,"700",showMapForMode ? "#247A50" : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>}
+      </TossPressable>}
     </View>
-    {mode === "준비물" ? <View style={space}>
+    {mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>날짜 상관없이 저장</Text></View> : mode === "준비물" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
       {t.checklist.length > 0 && <TossPressable accessibilityLabel={editingChecklist ? "준비물 수정 완료" : "준비물 순서 및 삭제 수정"} onPress={() => setEditingChecklist(v => !v)}
         hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?"#EDF6F0":"#F2F4F6"}}>
@@ -593,7 +628,7 @@ function Planner() {
       </TossPressable>
     </View>}
   </View>;
-  const homeFooter = <TossButton solid title={mode === "일정" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
+  const homeFooter = <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,
     backgroundColor: "#247A50",
     borderRadius: 14
@@ -653,8 +688,9 @@ function Planner() {
  </View>
  <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
+      const wasSave = placePicker?.mode === "save";
       showPlaces(null);
-      if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
+      if (wasSave) candidateForm(null, {}, true); else if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
     }} onUsePlace={useSaved} />
       <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={() => F(null)}>
         {form && <>
@@ -691,7 +727,7 @@ function Planner() {
               ...form,
               values: {
                 ...form.values,
-                ...(k === "place" && form.manualPlace ? { position: null, address: "", source: "", sourceLink: "" } : {}),
+                ...(k === "place" && form.manualPlace ? { position: null, address: "", source: "", sourceLink: "", savedPlaceKey: "" } : {}),
                 [k]: v
               }
             });

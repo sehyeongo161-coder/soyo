@@ -12,7 +12,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
-const { placeSearchProvider, placeSearchPath } = require("./model");
+const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
 const row = {
   flexDirection: "row",
@@ -46,12 +46,7 @@ export default function PlaceSearch({
 
   useEffect(() => () => request.current?.abort(), []);
 
-  const saved = Object.entries(trip.candidates).flatMap(([kind, items]) =>
-    items.map((x) => ({
-      ...x,
-      type: { restaurants: "식사", cafes: "카페", lodgings: "숙소" }[kind] || "관광",
-    })),
-  );
+  const saved = savedPlaces(trip);
 
   function edit(value) {
     request.current?.abort();
@@ -126,6 +121,7 @@ export default function PlaceSearch({
   );
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
+  const isSave = mode === "save";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
@@ -160,12 +156,12 @@ export default function PlaceSearch({
                   letterSpacing: -0.4,
                 }}
               >
-                {isEdit ? "장소 다시 검색하기" : `${day + 1}일차 장소 추가`}
+                {isEdit ? "장소 다시 검색하기" : isSave ? "가고 싶은 장소 추가" : `${day + 1}일차 장소 추가`}
               </Text>
               <Text style={caption}>
                 {isEdit
                   ? `${providerLabel}에서 장소를 고르면 주소를 함께 불러와요. 시간과 메모는 유지돼요.`
-                  : `${providerLabel} 장소 검색으로 장소와 주소를 함께 찾아요.`}
+                  : isSave ? "날짜는 나중에 정하고 장소부터 모아 보세요." : `${providerLabel} 장소 검색으로 장소와 주소를 함께 찾아요.`}
               </Text>
             </View>
             <TossPressable
@@ -185,7 +181,7 @@ export default function PlaceSearch({
           </View>
 
           <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line }}>
-            {["검색", "저장한 장소"].map((x) => (
+            {(isSave ? ["검색"] : ["검색", "저장한 장소"]).map((x) => (
               <Pressable
                 accessibilityRole="tab"
                 accessibilityState={{ selected: tab === x }}
@@ -402,7 +398,7 @@ export default function PlaceSearch({
                     ? isGoogle
                       ? "예: 도쿄 타워, 오사카 도톤보리, 파리 에펠탑"
                       : "예: 구례 카페, 하동 쌍계사"
-                    : "기존 여행의 장소 모음을 이곳에서 불러올 수 있어요."}
+                    : "장소 탭에 저장해 둔 장소를 일정에 추가할 수 있어요."}
                 </Text>
               </View>
             )}
