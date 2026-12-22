@@ -1726,7 +1726,7 @@ function CalendarRangePicker({
 }
 
 export function TripForm({ values, onChange, areas, edit = false }) {
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(true);
   const [pickingEnd, setPickingEnd] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
@@ -1745,7 +1745,6 @@ export function TripForm({ values, onChange, areas, edit = false }) {
   const handlePickDate = (ymd) => {
     if (edit) {
       setField({ date: ymd });
-      setCalendarOpen(false);
       return;
     }
     if (!startDate || !pickingEnd) {
@@ -1762,7 +1761,6 @@ export function TripForm({ values, onChange, areas, edit = false }) {
     const nextCount = Math.min(14, diff + 1);
     setField({ date: startDate, count: String(nextCount) });
     setPickingEnd(false);
-    setCalendarOpen(false);
   };
 
   const setDays = (n) => {
@@ -2019,7 +2017,6 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 onPress={() => {
                   setField({ date: "" });
                   setPickingEnd(false);
-                  setCalendarOpen(false);
                 }}
                 style={{ minHeight: 44, justifyContent: "center" }}
               >
