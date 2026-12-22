@@ -1,6 +1,8 @@
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
+import BackupPanel from "./BackupPanel";
+const { validateState } = require("./backup");
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
@@ -35,6 +37,7 @@ const {
   tint, valid
 } = require("./route");
 const key = "soyo.local.v1";
+const previousKey = "soyo.local.before-import.v1";
 const areas = REGIONS.map(x => x.name);
 const kinds = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
 const row = {
@@ -219,6 +222,17 @@ function Planner() {
       animated: false
     });
   }, [page, data?.selectedId]);
+  async function restoreBackup(value) {
+    const next=syncStatePlaces(validateState(value));
+    await queue.current;
+    await AsyncStorage.setItem(previousKey,JSON.stringify(data));
+    await AsyncStorage.setItem(key,JSON.stringify(next));
+    set(next);D(0);focusOn(null);setMobileMap(false);
+  }
+  async function readPrevious() {
+    const raw=await AsyncStorage.getItem(previousKey);
+    return raw?validateState(JSON.parse(raw)):null;
+  }
   if (!data) return <View style={{
     flex: 1,
     alignItems: "center",
@@ -696,7 +710,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
