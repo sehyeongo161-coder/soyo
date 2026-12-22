@@ -1,6 +1,7 @@
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
+import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
 import React, { useState, useEffect, useRef } from "react";
 import { Animated, View, Text, Pressable, ScrollView, TextInput, Modal, KeyboardAvoidingView, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
@@ -22,7 +23,8 @@ const {
   offset,
   total,
   create,
-  merge
+  merge,
+  reorderDay
 } = require("./model");
 const {
   tint
@@ -166,6 +168,7 @@ function Planner() {
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
   const [mapVisible, setMapVisible] = useState(true);
+  const [dragging, setDragging] = useState(false);
   const [placePicker, showPlaces] = useState(null);
   const [form, F] = useState(null);
   const [notice, N] = useState("");
@@ -173,6 +176,7 @@ function Planner() {
   const [busy, B] = useState(false);
   const [focus, focusOn] = useState(null);
   const scroll = useRef();
+  const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   useEffect(() => {
     injectWebStyles();
@@ -340,7 +344,7 @@ function Planner() {
     const store = a => plan ? patch({
       days: days.map((d, i) => i === safeDay ? {
         ...d,
-        items: a.sort((u, v) => (u.time || "99").localeCompare(v.time || "99"))
+        items: a
       } : d)
     }) : cost ? patch({
       ledger: {
@@ -483,9 +487,19 @@ function Planner() {
     }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차를 계획해 볼까요?</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> : items.map((x, i) => <React.Fragment key={x.id}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { setMapVisible(true); focusOn({
+      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+      onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
+      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { setMapVisible(true); focusOn({
       id: x.id
-    }); }} onEdit={() => entry("일정", x)} onComplete={() => patch({
+    }); }} onEdit={() => entry("일정", x)} onSaveMemo={memo => patch({
+      days: days.map((d, j) => j === safeDay ? {
+        ...d,
+        items: items.map(y => y.id === x.id ? {
+          ...y,
+          memo
+        } : y)
+      } : d)
+    })} onComplete={() => patch({
       days: days.map((d, j) => j === safeDay ? {
         ...d,
         items: items.map(y => y === x ? {
@@ -493,7 +507,9 @@ function Planner() {
           completed: !y.completed
         } : y)
       } : d)
-    })} />{i < items.length - 1 && <TransferRow from={x} to={items[i+1]} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===x.id&&v.toId===items[i+1].id)} onPress={()=>editTransfer(x,items[i+1])}/>}</React.Fragment>)}
+    })} />}
+      renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} onPress={()=>editTransfer(from,to)} />}
+    />}
  </View>;
   const homeToolbar = <View style={{paddingHorizontal:24,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
@@ -573,7 +589,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id + (mapVisible ? "-map" : "-full")} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={mapVisible}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} /> : <MapHome key={t.id + (mapVisible ? "-map" : "-full")} trip={t} day={safeDay} changeDay={changeDay} focus={focus} reset={() => focusOn(null)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={mapVisible} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlacePicker key={placePicker ? placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";

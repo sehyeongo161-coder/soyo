@@ -47,4 +47,15 @@ function merge(local, remote) {
     destinations: [...imported, ...local.destinations],
   };
 }
-module.exports = { dated, offset, total, create, merge };
+function reorderDay(day, id, target) {
+  const from = day.items.findIndex((item) => item.id === id);
+  if (from < 0 || !Number.isInteger(target)) return day;
+  const to = Math.max(0, Math.min(day.items.length - 1, target));
+  if (from === to) return day;
+  const items = [...day.items];
+  items.splice(to, 0, items.splice(from, 1)[0]);
+  // Transfer settings belong to endpoint IDs. Non-adjacent pairs stay stored
+  // without being displayed, so restoring an order also restores its settings.
+  return { ...day, items };
+}
+module.exports = { dated, offset, total, create, merge, reorderDay };

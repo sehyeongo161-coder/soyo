@@ -81,11 +81,13 @@ function MobileGrip({ start, move, end, children }) {
 }
 
 
-export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,toolbar,footer,showMap=true,mode="일정"}){
+export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,toolbar,footer,showMap=true,mode="일정",scrollInfo,scrollEnabled=true}){
  const {width,height:viewportHeight}=useWindowDimensions(), desktop=width>=900;
  const [index,I]=useState(1),[reload,L]=useState(0);
  const [size]=useState(()=>new Animated.Value(360));
  const current=useRef(360),startAt=useRef(360),activeStep=useRef(1);
+ const viewport=useRef(null);
+ const measureViewport=()=>viewport.current?.measureInWindow((x,y,w,h)=>{if(scrollInfo)Object.assign(scrollInfo.current,{top:y,height:h})});
  const available=Math.max(200,viewportHeight-60);
  const stops=useMemo(()=>[96,Math.min(available-24,Math.max(240,Math.round(available*.52))),Math.max(160,available-24)],[available]);
  useEffect(()=>{const l=size.addListener(({value})=>current.current=value);return ()=>size.removeListener(l)},[size]);
@@ -122,25 +124,30 @@ export default function MapHome({trip,day,changeDay,focus,reset,children,scroll,
  </View></View>
  {desktop&&<View pointerEvents="none" style={{position:"absolute",left:16,bottom:30,backgroundColor:"#ffffffee",paddingHorizontal:14,paddingVertical:10,borderRadius:12,flexDirection:"row",alignItems:"center",gap:8,...floatShadow}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:color}}/><Text style={{fontSize:12,fontWeight:"600",color:theme.inkSub}}>{day+1}일차 · {route.length}곳 표시 · 점선은 방문 순서</Text></View>}
  </View>;
- const content=<ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:20,paddingBottom:24}} showsVerticalScrollIndicator={true}>{children}</ScrollView>;
+ const content=(full=false)=><View ref={viewport} onLayout={measureViewport} style={{flex:1,minHeight:0}}>
+ <ScrollView ref={scroll} scrollEnabled={scrollEnabled} style={{flex:1,minHeight:0}} scrollEventThrottle={16}
+ onScroll={e=>{if(scrollInfo)Object.assign(scrollInfo.current,{offset:e.nativeEvent.contentOffset.y,height:e.nativeEvent.layoutMeasurement.height})}}
+ onContentSizeChange={(w,h)=>{if(scrollInfo)scrollInfo.current.contentHeight=h}}
+ contentContainerStyle={full?{paddingHorizontal:desktop?32:16,paddingVertical:16,paddingBottom:28}:{paddingHorizontal:20,paddingBottom:24}}
+ showsVerticalScrollIndicator={true}>{children}</ScrollView></View>;
 
  if(!showMap)return <View style={{flex:1,backgroundColor:theme.bg,minHeight:0}}>
  <View style={{flex:1,width:"100%",minHeight:0}}>
  <View style={{backgroundColor:"white",borderBottomLeftRadius:desktop?24:0,borderBottomRightRadius:desktop?24:0,overflow:"hidden"}}>{toolbar}</View>
- <ScrollView ref={scroll} style={{flex:1,minHeight:0}} contentContainerStyle={{paddingHorizontal:desktop?32:16,paddingVertical:16,paddingBottom:28}} showsVerticalScrollIndicator={true}>{children}</ScrollView>
+ {content(true)}
  {footer&&<View style={{paddingHorizontal:desktop?32:16,paddingBottom:16,paddingTop:8,backgroundColor:theme.bg}}>{footer}</View>}
  </View>
  </View>;
  if(desktop)return <View style={{flex:1,minHeight:0}}>
  <View style={{flex:1,minHeight:0,flexDirection:"row"}}>
  <View style={{width:width>=1200?392:352,backgroundColor:"white",borderRightWidth:1,borderColor:theme.line}}>
- {toolbar}{content}{footer&&<View style={{paddingHorizontal:24,paddingVertical:16,backgroundColor:"white"}}>{footer}</View>}
+ {toolbar}{content()}{footer&&<View style={{paddingHorizontal:24,paddingVertical:16,backgroundColor:"white"}}>{footer}</View>}
  </View>{map}
  </View></View>;
  return <View style={{flex:1,overflow:"hidden"}}>
  {map}
  <Animated.View style={{height:size,flexShrink:0,backgroundColor:"white",borderTopLeftRadius:24,borderTopRightRadius:24,overflow:"hidden",...floatShadow}}>
- <Grip {...{start,move,end,step}} label={mode+" 패널 높이 조절"}/>{index===0?info:toolbar}{index!==0&&content}{index!==0&&footer&&<View style={{paddingHorizontal:24,paddingTop:10,paddingBottom:16,backgroundColor:"white"}}>{footer}</View>}
+ <Grip {...{start,move,end,step}} label={mode+" 패널 높이 조절"}/>{index===0?info:toolbar}{index!==0&&content()}{index!==0&&footer&&<View style={{paddingHorizontal:24,paddingTop:10,paddingBottom:16,backgroundColor:"white"}}>{footer}</View>}
  </Animated.View>
  </View>
 }
