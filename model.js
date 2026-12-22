@@ -1,5 +1,7 @@
 const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName, inferMunicipality } = require("./seed");
 
+const { locationOf, valid } = require("./route");
+
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 function isOverseasTrip(trip) {
   return trip?.scope === "overseas" || OVERSEAS_AREAS.includes(trip?.province);
@@ -170,4 +172,60 @@ function appendItineraryItem(days, target, item) {
   return days.map((d, i) => i === target ? { ...d, items: [...d.items, item] } : d);
 }
 
-module.exports = { savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+
+function samePlace(a, b) {
+  const normalize = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!normalize(a.name) || normalize(a.name) !== normalize(b.name)) return false;
+  if (valid(a.position) && valid(b.position)) {
+    return Math.abs(a.position[0] - b.position[0]) < 0.0005 &&
+      Math.abs(a.position[1] - b.position[1]) < 0.0005;
+  }
+  if (a.address && b.address) return normalize(a.address) === normalize(b.address);
+  return true;
+}
+// Keep the place collection independently of the itinerary, and link scheduled
+// copies by a stable candidate key. Removing a day item returns its place to candidates.
+function syncScheduledPlaces(trip) {
+  let candidates = trip.candidates || {};
+  let places = savedPlaces(trip);
+  const days = trip.days.map(day => {
+    const items = day.items.map(item => {
+      if (typeof item.place !== "string" || !item.place.trim()) return item;
+      const position = locationOf(trip, item) || null;
+      const match = {name: item.place, address: item.address, position};
+      const matches = places.filter(c => samePlace(c, match));
+      let candidate = places.find(c => c.savedPlaceKey === item.savedPlaceKey) ||
+        (matches.length === 1 ? matches[0] : undefined);
+      if (!candidate) {
+        candidates = saveCandidate({candidates}, {...item, position, type: PLACE_KINDS.includes(item.type) ? item.type : "기타"});
+        places = savedPlaces({candidates});
+        // Other legacy buckets can follow the primary "places" bucket.
+        const added = candidates.places[candidates.places.length - 1];
+        candidate = places.find(c => c.candidateGroup === "places" && c.id === added.id);
+      } else if ((!valid(candidate.position) && position) || (!candidate.address && item.address)) {
+        candidates = saveCandidate({candidates}, {
+          ...candidateFields(candidate), position: valid(candidate.position) ? candidate.position : position,
+          address: candidate.address || item.address, source: candidate.source || item.source,
+          sourceLink: candidate.link || item.sourceLink,
+        }, candidate);
+        places = savedPlaces({candidates});
+        candidate = places.find(c => c.savedPlaceKey === candidate.savedPlaceKey);
+      }
+      const improved = !position && valid(candidate.position) ? {position:candidate.position,address:item.address || candidate.address || ""} : {};
+      return item.savedPlaceKey === candidate.savedPlaceKey && !Object.keys(improved).length ? item : {...item, ...improved, savedPlaceKey: candidate.savedPlaceKey};
+    });
+    return items.every((item, i) => item === day.items[i]) ? day : {...day, items};
+  });
+  return candidates === trip.candidates && days.every((d,i) => d === trip.days[i]) ? trip : {...trip, candidates, days};
+}
+function syncStatePlaces(state) {
+  if (!state) return state;
+  const destinations = state.destinations.map(syncScheduledPlaces);
+  return destinations.every((trip, i) => trip === state.destinations[i]) ? state : {...state, destinations};
+}
+function candidatePins(trip) {
+  return savedPlaces(trip).filter(c => valid(c.position) && savedPlaceDays(trip,c).length === 0)
+    .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
+}
+
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

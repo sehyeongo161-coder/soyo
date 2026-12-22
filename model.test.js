@@ -172,3 +172,51 @@ test("manual saved places keep category and memo without map coordinates", () =>
   assert.equal(fields.manualPlace,true);
   assert.equal(fields.position,null);
 });
+
+const { syncScheduledPlaces, syncStatePlaces, candidatePins } = require("./model");
+test("existing and newly scheduled places are automatically saved, linked, and retained after removing an itinerary item",()=>{
+ const trip=create("부산","부산",2);
+ const a={id:"first",place:"카페 A",type:"카페",position:[35.1,129.1],address:"부산 A",memo:"테라스"};
+ const b={id:"second",place:"카페 A",type:"카페",position:[35.1,129.1],address:"부산 A",time:"11:00"};
+ trip.days[0].items.push(a);
+ trip.days[1].items.push(b);
+ const synced=syncScheduledPlaces(trip);
+ assert.equal(savedPlaces(synced).length,1);
+ const candidate=savedPlaces(synced)[0];
+ assert.equal(candidate.name,a.place);
+ assert.equal(candidate.memo,a.memo);
+ assert.deepEqual(candidate.position,a.position);
+ assert.deepEqual(savedPlaceDays(synced,candidate),[1,2]);
+ assert.deepEqual(candidatePins(synced),[]);
+ assert.equal(syncScheduledPlaces(synced),synced);
+ assert.equal(trip.candidates.places.length,0);
+ const removed=syncScheduledPlaces({...synced,days:synced.days.map(d=>({...d,items:[]}))});
+ assert.equal(savedPlaces(removed).length,1);
+ assert.deepEqual(candidatePins(removed),[{id:candidate.savedPlaceKey,p:a.position,title:a.place,type:a.type}]);
+ const state={destinations:[trip,synced]};
+ const updated=syncStatePlaces(state);
+ assert.equal(updated.destinations[1],synced);
+ assert.equal(syncStatePlaces(updated),updated);
+});
+test("matching a saved place avoids duplication, but identical names at distinct locations remain separate",()=>{
+ let trip=create("부산","부산",2);
+ trip={...trip,candidates:saveCandidate(trip,{place:"카페",type:"카페",position:[35.1,129.1],address:"A",memo:"후보 메모"})};
+ const saved=savedPlaces(trip)[0];
+ trip.days[0].items=[{id:"a",place:"카페",type:"카페",position:[35.1,129.1],address:"A"},{id:"b",place:"카페",type:"카페",position:[35.2,129.2],address:"B"}];
+ trip=syncScheduledPlaces(trip);
+ assert.equal(savedPlaces(trip).length,2);
+ assert.equal(trip.days[0].items[0].savedPlaceKey,saved.savedPlaceKey);
+ assert.equal(savedPlaces(trip)[0].memo,"후보 메모");
+ assert.deepEqual(candidatePins(trip),[]);
+});
+test("candidate pins are unassigned only and never include places without coordinates",()=>{
+ let trip=create("부산","부산",2);
+ trip={...trip,candidates:saveCandidate(trip,{place:"후보",type:"카페",position:[35.2,129.2]})};
+ trip={...trip,candidates:saveCandidate(trip,{place:"메모",type:"기타",manualPlace:true})};
+ trip.days[1].items=[{id:"fixed",place:"확정",type:"관광",position:[35.1,129.1]}];
+ trip=syncScheduledPlaces(trip);
+ assert.equal(savedPlaces(trip).length,3);
+ assert.deepEqual(candidatePins(trip).map(c=>c.title),["후보"]);
+ assert.equal(routeFor(trip,0).length,0);
+ assert.equal(routeFor(trip,1).length,1);
+});

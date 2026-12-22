@@ -56,3 +56,13 @@ test("map badges keep order and the matching shared category glyph and palette",
  assert(!markerMarkup("+",null,"#49B838",true).includes("<svg"));
  assert(markerMarkup(1,"카페","#49B838",true).includes("3px solid #ffbf60"));
 });
+
+test("candidate badge is the same category glyph but has no visit number",()=>{
+ const {candidateMarkerMarkup,CANDIDATE_SIZE}=require("./mapMarker");
+ const html=candidateMarkerMarkup("카페");
+ assert(html.includes('aria-label="후보 장소 · 카페"'));
+ assert(html.includes(categorySvg("카페",23)));
+ assert(html.includes("width:"+CANDIDATE_SIZE+"px"));
+ assert(!html.includes("번 "));
+ assert(candidateMarkerMarkup("카페",true).includes("3px solid #ffbf60"));
+});

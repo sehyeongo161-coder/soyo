@@ -22,4 +22,18 @@ function createMarkerNode(n, type, tint, selected = false) {
   node.innerHTML = markerMarkup(n, type, tint, selected);
   return node;
 }
-module.exports = { markerMarkup, createMarkerNode, MARKER_WIDTH, MARKER_HEIGHT };
+const CANDIDATE_SIZE = 32;
+function candidateMarkerMarkup(type, selected = false) {
+  const category = resolveCategoryKey(type);
+  const palette = getCategoryStyle(category);
+  return '<div aria-label="후보 장소 · ' + category + '" style="width:' + CANDIDATE_SIZE +
+    'px;height:' + CANDIDATE_SIZE + 'px;box-sizing:border-box;display:grid;place-items:center;border:2px solid white;border-radius:50%;background:' +
+    palette.bg + ';box-shadow:0 2px 6px #0005;outline:' + (selected ? '3px solid #ffbf60' : 'none') + '">' +
+    categorySvg(category, 23) + '</div>';
+}
+function createCandidateNode(type, selected) {
+  const node=document.createElement("div");
+  node.innerHTML=candidateMarkerMarkup(type, selected);
+  return node;
+}
+module.exports = { candidateMarkerMarkup, createCandidateNode, CANDIDATE_SIZE, markerMarkup, createMarkerNode, MARKER_WIDTH, MARKER_HEIGHT };

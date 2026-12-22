@@ -3,7 +3,7 @@ import React from 'react'
 import RouteView from './RouteView'
 const {css,js,license}=require('./leafletAssets.json')
 const {valid}=require('./route')
-const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT}=require('./mapMarker')
+const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE}=require('./mapMarker')
 const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
 body,html,#map{margin:0;width:100%;height:100%;background:#eaf4e4}
 .leaflet-control-attribution{font-size:10px}
@@ -15,17 +15,19 @@ const logic=`
 const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.25,maxZoom:19,minZoom:2})
 map.attributionControl.setPrefix(false)
 L.control.zoom({position:'topright'}).addTo(map)
-const {stops,center,zoom,focus,tint,pick,day,markerWidth,markerHeight,pickMarkerHtml}=data
+const {stops,candidates,center,zoom,focus,focusCandidate,tint,pick,day,markerWidth,markerHeight,candidateSize,pickMarkerHtml}=data
 document.documentElement.style.setProperty('--tint',tint)
 const hint=document.getElementById('hint')
-hint.textContent=pick?'지도를 눌러 위치 지정':(day+1)+'일차 · '+(stops.length>1?stops.length+'곳 · 직선 연결':stops.length?'1곳 · 위치 2개부터 연결':'일정 수정에서 위치를 지정하세요')
+hint.textContent=pick?'지도를 눌러 위치 지정':(day+1)+'일차 · 일정 '+stops.length+'곳 · 후보 '+candidates.length+'곳'
 const pts=stops.map(x=>x.p)
-const active=stops.find(x=>x.n===focus)
+const all=[...stops,...candidates]
+const fitPts=all.map(x=>x.p)
+const active=stops.find(x=>x.n===focus)||candidates.find(x=>x.id===focusCandidate)
 function fit(){
  if(map.getSize().y<120)return
  if(active)map.setView(active.p,16,{animate:false})
- else if(new Set(pts.map(String)).size>1)map.fitBounds(pts,{paddingTopLeft:[44,68],paddingBottomRight:[63,55],maxZoom:16,animate:false})
- else map.setView(pts[0]||center,pts.length?15:zoom,{animate:false})
+ else if(new Set(fitPts.map(String)).size>1)map.fitBounds(fitPts,{paddingTopLeft:[44,68],paddingBottomRight:[63,55],maxZoom:16,animate:false})
+ else map.setView(fitPts[0]||center,fitPts.length?15:zoom,{animate:false})
 }
 map.setView(center,zoom)
 fit()
@@ -38,13 +40,14 @@ if(pts.length>1){
  L.polyline(pts,{color:tint,weight:4,dashArray:'8 7',opacity:1,interactive:false}).addTo(map)
 }
 function badge(stop,offset){
- const width=stop.n==='+'?markerHeight:markerWidth
- return L.divIcon({className:'soyo-marker',iconSize:[width,markerHeight],iconAnchor:[width/2-offset[0],markerHeight/2-offset[1]],html:stop.markerHtml})
+ const width=stop.candidate?candidateSize:stop.n==='+'?markerHeight:markerWidth
+ const height=stop.candidate?candidateSize:markerHeight
+ return L.divIcon({className:'soyo-marker',iconSize:[width,height],iconAnchor:[width/2-offset[0],height/2-offset[1]],html:stop.markerHtml})
 }
-const pins=stops.map(s=>{
+const pins=all.map(s=>{
  const label=document.createElement('span')
  label.textContent=s.title
- const m=L.marker(s.p,{icon:badge(s,[0,0]),title:s.title,keyboard:true,riseOnHover:true}).addTo(map)
+ const m=L.marker(s.p,{icon:badge(s,[0,0]),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s===active?1000:s.candidate?0:20}).addTo(map)
  m.bindTooltip(label,{direction:'top',offset:[0,-18]})
  m.on('click',()=>{map.panTo(s.p);m.openTooltip()})
  if(s===active)m.openTooltip()
@@ -62,9 +65,9 @@ function spread(){
  q=a.add([Math.cos(angle)*r,Math.sin(angle)*r])
  }
  taken.push(q)
- if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:tint,weight:1.5,interactive:false}).addTo(map))
+ if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#9ca9a2':tint,weight:1.5,interactive:false}).addTo(map))
  const offset=q.subtract(a)
- m.setIcon(badge(stops[i],[offset.x,offset.y]))
+ m.setIcon(badge(all[i],[offset.x,offset.y]))
  m.getTooltip().options.offset=[offset.x,offset.y-18]
  })
 }
@@ -84,8 +87,8 @@ if(pick){
  })
 }
 `
-export default function RouteMap({stops=[],center,zoom,focus,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion}){
- const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus)})),center,zoom,focus,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
+export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion}){
+ const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,s.id===focusCandidate)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
- return <MapProvider {...{stops,center,zoom,focus,tint,day,initialPin,onPick,trip,onSelect,fitVersion}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></MapProvider>
+ return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></MapProvider>
 }
