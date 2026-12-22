@@ -76,11 +76,12 @@ export default function ItineraryRow({
           accessibilityLabel={
             item.place + (item.completed ? " 완료 취소" : " 완료 표시")
           }
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!item.completed }}
           onPress={onComplete}
           scaleTo={0.9}
-          hitSlop={6}
           style={{
-            width: 34,
+            width: 44,
             minHeight: 44,
             alignItems: "center",
             justifyContent: "center",
@@ -110,7 +111,7 @@ export default function ItineraryRow({
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: selected ? "#247A50" : theme.inkSub }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: selected ? "#247A50" : theme.inkSub }}>
               {index + 1} · {item.time || "시간 미정"}
             </Text>
             <CategoryBadge
@@ -145,14 +146,14 @@ export default function ItineraryRow({
           </View>
           <Text
             numberOfLines={1}
-            style={{ fontSize: 12, lineHeight: 17, color: theme.inkSub }}
+            style={{ fontSize: 13, lineHeight: 19, color: theme.inkSub }}
           >
             {[item.type, item.address].filter(Boolean).join(" · ")}
           </Text>
           {!expanded && hasMemo && (
             <Text
               numberOfLines={1}
-              style={{ fontSize: 12, lineHeight: 17, color: theme.gray }}
+              style={{ fontSize: 13, lineHeight: 19, color: theme.gray }}
             >
               {memoText.trim()}
             </Text>
@@ -167,8 +168,8 @@ export default function ItineraryRow({
               hoverBg="#E4F1E9"
               scaleTo={0.94}
               style={{
-                width: 38,
-                height: 38,
+                width: 44,
+                height: 44,
                 borderRadius: 11,
                 alignItems: "center",
                 justifyContent: "center",
@@ -184,8 +185,8 @@ export default function ItineraryRow({
             hoverBg="#F2F4F6"
             scaleTo={0.94}
             style={{
-              width: 38,
-              height: 38,
+              width: 44,
+              height: 44,
               borderRadius: 11,
               alignItems: "center",
               justifyContent: "center",

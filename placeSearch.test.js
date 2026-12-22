@@ -117,6 +117,8 @@ test("google places search keeps api key on upstream headers and normalizes resu
  assert.equal(url.origin,"https://places.googleapis.com");
  assert.equal(opts.method,"POST");
  assert.equal(opts.headers["X-Goog-Api-Key"],"fake-google-key");
+ // Keep the exact Pro-or-lower field mask: adding hours, ratings, or website fields can increase the billed SKU.
+ assert.equal(opts.headers["X-Goog-FieldMask"],"places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryTypeDisplayName,places.googleMapsUri");
  assert.equal(body.includes("fake-google-key"),false);
 });
 test("missing google api key returns 503 with fallback link and rejects unknown provider",async()=>{

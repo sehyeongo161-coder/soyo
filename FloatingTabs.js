@@ -50,7 +50,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                     borderRadius: 999,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: pressed ? theme.greenDark : theme.green,
+                    backgroundColor: pressed ? "#21642C" : theme.greenDark,
                     transform: [{ scale: pressed ? 0.94 : 1 }],
                     ...(Platform.OS === "web" ? { cursor: "pointer" } : null),
                   })}

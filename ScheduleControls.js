@@ -57,7 +57,7 @@ export function ClockField({ value, onChange }) {
       </View>
       <TossButton small title="시간 선택 완료" onPress={() => expand(false)} />
     </View>}
-    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#6B7684" }}>시간 미정으로 변경</Text></Pressable>}
+    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#6B7684" }}>시간 미정으로 변경</Text></Pressable>}
   </View>;
 }
 
@@ -67,7 +67,7 @@ export function CategoryPicker({ options, value, onChange }) {
       const active = value === type;
       const palette = getCategoryStyle(type);
       return <Pressable key={type} accessibilityRole="button" accessibilityLabel={type} accessibilityState={{ selected: active }} onPress={() => onChange(type)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: active ? palette.bg : "#F5F6F8", borderWidth: 1, borderColor: active ? palette.border : "transparent" }}>
+        style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: active ? palette.bg : "#F5F6F8", borderWidth: 1, borderColor: active ? palette.border : "transparent" }}>
         <CategoryGlyph type={type} size={17} />
         <Text style={{ fontSize: 13, fontWeight: active ? "700" : "600", color: active ? palette.fg : "#4E5968" }}>{type}</Text>
       </Pressable>;

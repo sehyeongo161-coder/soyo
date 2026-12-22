@@ -1766,9 +1766,10 @@ export function TripForm({ values, onChange, areas, edit = false }) {
     setPickingEnd(false);
   };
 
-  const labelStyle = { fontSize: 13, fontWeight: "700", color: theme.inkSub };
+  const labelStyle = { fontSize: 14, fontWeight: "700", color: theme.inkSub };
   const inputStyle = {
-    fontSize: 15,
+    fontSize: 16,
+    minHeight: 48,
     fontWeight: "600",
     color: theme.ink,
     backgroundColor: theme.inputBg,
@@ -1820,17 +1821,22 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 onPress={() => setField(changeTripRegion(values, area))}
-                hoverBg={active ? theme.greenDark : "#E5E8EB"}
+                hitSlop={2}
+                hoverBg={active ? "#21642C" : "#E5E8EB"}
                 style={{
                   paddingHorizontal: 11,
                   paddingVertical: 6,
+                  minWidth: 40,
+                  minHeight: 40,
+                  alignItems: "center",
+                  justifyContent: "center",
                   borderRadius: 99,
-                  backgroundColor: active ? theme.green : theme.inputBg,
+                  backgroundColor: active ? theme.greenDark : theme.inputBg,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: "700",
                     color: active ? "#FFFFFF" : theme.inkSub,
                   }}
@@ -1853,14 +1859,19 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     onPress={() => setField(changeTripMunicipality(values, city))}
-                    hoverBg={active ? theme.greenDark : "#E5E8EB"}
+                    hitSlop={2}
+                    hoverBg={active ? "#21642C" : "#E5E8EB"}
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 8,
+                      minWidth: 40,
+                      minHeight: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
                       borderRadius: 12,
                       borderWidth: 1,
-                      borderColor: active ? theme.green : theme.line,
-                      backgroundColor: active ? theme.green : theme.surface,
+                      borderColor: active ? theme.greenDark : theme.line,
+                      backgroundColor: active ? theme.greenDark : theme.surface,
                     }}
                   >
                     <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#FFFFFF" : theme.inkSub }}>
@@ -1882,8 +1893,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
           style={inputStyle}
         />
         {isOverseas && (
-          <Text style={{ fontSize: 11, color: theme.green, fontWeight: "600" }}>
-            해외 여행 일정은 Google Maps 검색 엔진으로 장소를 찾아요.
+          <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "600" }}>
+            해외 여행은 Google Maps에서 장소를 검색해요.
           </Text>
         )}
       </View>
