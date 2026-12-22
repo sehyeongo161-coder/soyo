@@ -2,8 +2,8 @@
   "name": "소요(逍遙) - 여행 파트너",
   "short_name": "소요(逍遙)",
   "description": "국내·해외 여행 일정과 동선을 함께 정리하는 여행 파트너",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#F2F4F6",
@@ -11,13 +11,13 @@
   "lang": "ko",
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

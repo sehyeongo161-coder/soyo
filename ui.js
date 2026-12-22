@@ -123,7 +123,7 @@ export function injectWebStyles() {
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1")
   ) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 }
 

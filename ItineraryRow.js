@@ -14,15 +14,27 @@ export default function ItineraryRow({
   onSaveMemo,
   onComplete,
   dragHandle,
+  draft,
+  onDraft,
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const [editingMemo, setEditingMemo] = useState(false);
-  const [memoDraft, setMemoDraft] = useState(item.memo || "");
-  const hasMemo = !!item.memo?.trim();
+  const memoText =
+    typeof item.memo === "string"
+      ? item.memo
+      : item.memo == null
+        ? ""
+        : String(item.memo);
+  const [expanded, setExpanded] = useState(draft !== undefined);
+  const [editingMemo, setEditingMemo] = useState(draft !== undefined);
+  const [memoDraft, setMemoDraft] = useState(draft !== undefined ? draft : memoText);
+  const hasMemo = !!memoText.trim();
+  const changeDraft = (v) => {
+    setMemoDraft(v);
+    onDraft?.(v);
+  };
 
   const toggleExpanded = () => {
     setExpanded((v) => {
-      if (v) setEditingMemo(false);
+      if (v && editingMemo) return v;
       return !v;
     });
   };
@@ -31,15 +43,17 @@ export default function ItineraryRow({
       onEdit?.();
       return;
     }
-    setMemoDraft(item.memo || "");
+    changeDraft(memoText);
     setEditingMemo(true);
   };
   const saveMemo = () => {
     onSaveMemo?.(memoDraft.trim());
+    onDraft?.(undefined);
     setEditingMemo(false);
   };
   const cancelMemoEdit = () => {
-    setMemoDraft(item.memo || "");
+    setMemoDraft(memoText);
+    onDraft?.(undefined);
     setEditingMemo(false);
   };
 
@@ -140,7 +154,7 @@ export default function ItineraryRow({
               numberOfLines={1}
               style={{ fontSize: 12, lineHeight: 17, color: theme.gray }}
             >
-              {item.memo.trim()}
+              {memoText.trim()}
             </Text>
           )}
         </Pressable>
@@ -198,7 +212,7 @@ export default function ItineraryRow({
               <TextInput
                 accessibilityLabel={item.place + " 메모 입력"}
                 value={memoDraft}
-                onChangeText={setMemoDraft}
+                onChangeText={changeDraft}
                 placeholder="메모를 입력해 주세요."
                 placeholderTextColor={theme.gray}
                 multiline
@@ -290,7 +304,7 @@ export default function ItineraryRow({
                   color: hasMemo ? theme.inkSub : theme.gray,
                 }}
               >
-                {hasMemo ? item.memo.trim() : "아직 메모가 없어요."}
+                {hasMemo ? memoText.trim() : "아직 메모가 없어요."}
               </Text>
               <TossPressable
                 accessibilityLabel={item.place + " 메모 수정"}

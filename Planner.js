@@ -177,6 +177,7 @@ function Planner() {
   const [busy, B] = useState(false);
   const [focus, focusOn] = useState(null);
   const scroll = useRef();
+  const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   useEffect(() => {
@@ -215,6 +216,7 @@ function Planner() {
       selectedId: x.id
     });
     focusOn(null);
+    setMobileMap(false);
     D(0);
     P(0);
     M(initialMode);
@@ -283,12 +285,16 @@ function Planner() {
           selectedId: x.id,
           destinations: [next, ...all]
         });
+        focusOn(null);
+        setMobileMap(false);
         D(0);
         P(0);
         M("일정");
       }
     }, edit && all.length > 1 ? () => {
       const rest = all.filter(x => x !== t);
+      focusOn(null);
+      setMobileMap(false);
       D(0);
       P(2);
       set({
@@ -321,6 +327,7 @@ function Planner() {
     };
     set({ ...data, selectedId: next.id, destinations: [next, ...all] });
     focusOn(null);
+    setMobileMap(false);
     D(0);
     P(0);
     M("일정");
@@ -490,7 +497,7 @@ function Planner() {
         textAlign: "center"
       }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
-      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
+      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
     }); }} onEdit={() => entry("일정", x)} onSaveMemo={memo => patch({
       days: days.map((d, j) => j === safeDay ? {

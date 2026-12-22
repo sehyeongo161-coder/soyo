@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import RouteMap from "./RouteMap";
 import { centers } from "./Explore";
@@ -26,6 +26,7 @@ export default function MapHome({
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
   const viewport = useRef(null);
+  const [reload, setReload] = useState(0);
 
   const measureViewport = () =>
     viewport.current?.measureInWindow((x, y, w, h) => {
@@ -35,6 +36,11 @@ export default function MapHome({
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [day, mode, scroll]);
+
+  // 목록 영역이 다시 마운트되면 새 ScrollView는 맨 위에서 시작하므로 측정값도 함께 초기화한다.
+  useEffect(() => {
+    if (scrollInfo) Object.assign(scrollInfo.current, { offset: 0 });
+  }, [showMap, desktop, scrollInfo]);
 
   const item = trip.days[day].items.find((v) => v.id === focus?.id);
   const pin = locationOf(trip, item);
@@ -58,6 +64,7 @@ export default function MapHome({
       }}
     >
       <RouteMap
+        key={reload}
         stops={route}
         center={center}
         zoom={pin ? 16 : centers[trip.name] ? 13 : 9}
@@ -102,7 +109,10 @@ export default function MapHome({
           )}
           <TossPressable
             accessibilityLabel="전체 동선 보기"
-            onPress={() => reset()}
+            onPress={() => {
+              reset();
+              setReload((v) => v + 1);
+            }}
             style={{
               backgroundColor: "white",
               borderRadius: 14,

@@ -1,9 +1,14 @@
-const CACHE_NAME = "soyo-pwa-v1";
+const CACHE_NAME = "soyo-pwa-v2";
+// 하위 경로(/soyo/)에 배포돼도 동작하도록 서비스 워커 스코프를 기준 경로로 사용한다.
+const BASE = self.registration.scope;
+const BASE_PATH = new URL(BASE).pathname;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"]).catch(() => {}),
+      cache
+        .addAll([BASE, BASE + "manifest.json", BASE + "icons/icon-192.png", BASE + "icons/icon-512.png"])
+        .catch(() => {}),
     ),
   );
   self.skipWaiting();
@@ -26,7 +31,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith(BASE_PATH + "api/")) {
     return;
   }
 
@@ -36,11 +41,11 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(BASE, copy)).catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match("/") || Response.error()),
+        .catch(() => caches.match(BASE).then((cached) => cached || Response.error())),
     );
     return;
   }
@@ -48,12 +53,15 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.ok && (url.pathname.startsWith("/_expo/") || url.pathname.startsWith("/icons/"))) {
+        if (
+          response.ok &&
+          (url.pathname.startsWith(BASE_PATH + "_expo/") || url.pathname.startsWith(BASE_PATH + "icons/"))
+        ) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
         }
         return response;
       })
-      .catch(() => caches.match(request)),
+      .catch(() => caches.match(request).then((cached) => cached || Response.error())),
   );
 });
