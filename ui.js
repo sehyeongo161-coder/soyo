@@ -138,6 +138,7 @@ export function TossPressable({
   disabled,
   accessibilityLabel,
   accessibilityRole = "button",
+  accessibilityState,
   hitSlop,
 }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -166,6 +167,7 @@ export function TossPressable({
       disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
       style={[style,hovered&&hoverBg?{backgroundColor:hoverBg}:null,
         {transform:[{scale}]},Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
