@@ -1,0 +1,21 @@
+// PROTOTYPE INSERT: merge only inside the existing match /databases/{database}/documents.
+// Do NOT replace the existing rules for other apps. Verify no broader match grants access.
+// Model: soyo_sync_v1/{uid}: schema:int=1, revision:int>=1, payload:string <=700000, updatedAt:timestamp.
+// Only the logged-in UID can read or write its own document. Never list/delete.
+match /soyo_sync_v1/{uid} {
+  function isAuthenticated() { return request.auth != null; }
+  function isOwner() { return isAuthenticated() && request.auth.uid == uid; }
+  function validSyncRecord() {
+    let data = request.resource.data;
+    return data.keys().hasAll(['schema','revision','payload','updatedAt'])
+      && data.keys().hasOnly(['schema','revision','payload','updatedAt'])
+      && data.schema is int && data.schema == 1
+      && data.revision is int && data.revision >= 1 && data.revision <= 2147483647
+      && data.payload is string && data.payload.size() > 0 && data.payload.size() <= 700000
+      && data.updatedAt is timestamp && data.updatedAt == request.time;
+  }
+  allow get: if isOwner();
+  allow list, delete: if false;
+  allow create: if isOwner() && validSyncRecord() && request.resource.data.revision == 1;
+  allow update: if isOwner() && validSyncRecord() && request.resource.data.revision == resource.data.revision + 1;
+}

@@ -1,0 +1,27 @@
+const {validateState}=require("./backup");
+const MAX_SYNC_BYTES=700000;
+function syncPayload(state) {
+  validateState(state);
+  const payload=JSON.stringify({version:7,destinations:state.destinations});
+  const size=typeof TextEncoder!=="undefined"?new TextEncoder().encode(payload).length:encodeURIComponent(payload).replace(/%[0-9A-F]{2}/gi,"x").length;
+  if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 백업 파일을 이용해 주세요.");
+  return payload;
+}
+function readPayload(payload,selectedId) {
+  if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
+  return validateState({...JSON.parse(payload),selectedId});
+}
+function recordValue(value) {
+  if(!value||!Number.isSafeInteger(value.revision)||value.revision<1||value.schema!==1)throw Error("클라우드 저장본 형식을 확인해 주세요.");
+  readPayload(value.payload);
+  return {revision:value.revision,payload:value.payload};
+}
+function decideSync(local,remote,base) {
+  if(remote&&local===remote.payload)return "same";
+  if(!base)return remote?"choose":"start";
+  if(!remote)return "missing";
+  if(local===base.payload&&remote.revision>=base.revision)return "pull";
+  if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
+  return "conflict";
+}
+module.exports={syncPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
