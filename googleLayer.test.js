@@ -51,6 +51,17 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  click.fn({latLng:{lat:()=>25.04,lng:()=>121.53}});assert.deepEqual(picked,[25.04,121.53]);
  api.update({...options,focus:0,fitVersion:1});assert.equal(maps,1);
  observer();assert(g.current.bounds.points.length===2);
+ const candidate={id:"c",p:[25.1,121.5],title:"후보",type:"카페"};
+ const previousCount=pins.length;
+ api.update({...options,candidates:[candidate],focusCandidate:"c"});
+ assert.equal(maps,1);
+ assert.equal(pins.length,previousCount+stops.length+1);
+ assert(pins[previousCount].options.content.innerHTML.includes("후보 장소 · 카페"));
+ assert(!pins[previousCount].options.content.innerHTML.includes("번 "));
+ assert.deepEqual(g.current.center,{lat:25.1,lng:121.5});
+ assert.deepEqual(polylines.at(-1).options.path,[{lat:25.033,lng:121.565},{lat:25.037,lng:121.499}]);
+ api.update({...options,candidates:[candidate]});
+ assert.equal(g.current.bounds.points.length,3);
  api.dispose();assert(disconnected);assert(listeners.every(l=>l.removed));
  delete global.document;delete global.ResizeObserver;
 });

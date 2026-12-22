@@ -17,6 +17,15 @@ test('NAVER map adapter with a simulated SDK',()=>{
  assert.equal(markers[0].icon.anchor.o,28)
  assert.deepEqual(lines[0].path.map(p=>[p.lat(),p.lng()]),stops.map(s=>s.p))
  dispose();assert.equal(listeners.length,0)
+ const markerCount=markers.length,lineCount=lines.length
+ const clearOverlay=drawNaver(m,root,{center:[35,127],zoom:10,stops,candidates:[{id:"c",p:[35.3,127.4],type:"카페",title:"후보"}]})
+ const overlay=markers.slice(markerCount)
+ assert.equal(overlay.length,stops.length+1)
+ assert(overlay[0].icon.content.innerHTML.includes("후보 장소 · 카페"))
+ assert(!overlay[0].icon.content.innerHTML.includes("번 "))
+ assert.equal(lines.length,lineCount+1)
+ assert.deepEqual(lines.at(-1).path.map(p=>[p.lat(),p.lng()]),stops.map(s=>s.p))
+ clearOverlay();assert.equal(listeners.length,0)
  let picked
  const clear=drawNaver(m,root,{center:[35,127],zoom:10,pick:true},p=>picked=p)
  listeners[0]({coord:new m.LatLng(35.1,127.1)})

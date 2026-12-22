@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import RouteMap from "./RouteMap";
+import { CategoryBadge } from "./CategoryIcon";
+const { candidatePins } = require("./model");
 import { centers } from "./Explore";
 import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
 
@@ -45,10 +47,12 @@ export default function MapHome({
   }, [showMap, desktop, scrollInfo]);
 
   const item = trip.days[day].items.find((v) => v.id === focus?.id);
-  const pin = locationOf(trip, item);
+  const candidates = candidatePins(trip);
+  const candidate = candidates.find(c=>c.id===focus?.candidateId);
+  const pin = candidate?.p || locationOf(trip, item);
   const itemIndex = item ? trip.days[day].items.indexOf(item) : -1;
   const route = routeFor(trip, day);
-  const center = pin || centerFor(trip, route, centers);
+  const center = pin || centerFor(trip, [...route,...candidates], centers);
   const color = tint(day);
 
   const contentMaxWidth =
@@ -72,6 +76,8 @@ export default function MapHome({
           if (chosen) onSelectPlace?.(chosen);
         }}
         stops={route}
+        candidates={candidates}
+        focusCandidate={candidate?.id}
         center={center}
         zoom={pin ? 16 : centers[trip.name] ? 13 : 9}
         day={day}
@@ -94,7 +100,7 @@ export default function MapHome({
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
           {!desktop && onCloseMap && (
             <TossPressable
-              accessibilityLabel="일정 목록으로 돌아가기"
+              accessibilityLabel="목록으로 돌아가기"
               onPress={onCloseMap}
               style={{
                 backgroundColor: "#247A50",
@@ -114,7 +120,7 @@ export default function MapHome({
             </TossPressable>
           )}
           <TossPressable
-            accessibilityLabel="전체 동선 보기"
+            accessibilityLabel="전체 장소 보기"
             onPress={() => {
               reset();
               setReload((v) => v + 1);
@@ -136,7 +142,7 @@ export default function MapHome({
               numberOfLines={1}
               style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}
             >
-              {pin ? "전체 동선" : trip.name + " · " + (day + 1) + "일차"}
+              {pin ? "전체 장소" : trip.name + " · " + (day + 1) + "일차"}
             </Text>
           </TossPressable>
         </View>
@@ -169,7 +175,7 @@ export default function MapHome({
         </View>
       </View>
 
-      {!desktop && item ? (
+      {!desktop && (item || candidate) ? (
         <View
           style={{
             position: "absolute",
@@ -186,7 +192,7 @@ export default function MapHome({
             ...floatShadow,
           }}
         >
-          <View
+          {candidate ? <CategoryBadge type={candidate.type} size={32} radius={16}/> : <View
             style={{
               width: 28,
               height: 28,
@@ -199,21 +205,19 @@ export default function MapHome({
             <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
               {itemIndex + 1}
             </Text>
-          </View>
+          </View>}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text
               numberOfLines={1}
               style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}
             >
-              {item.place}
+              {candidate?.title || item?.place}
             </Text>
             <Text
               numberOfLines={1}
               style={{ fontSize: 12, color: theme.inkSub }}
             >
-              {[item.time || "시간 미정", item.type, item.address]
-                .filter(Boolean)
-                .join(" · ")}
+              {candidate ? `후보 장소 · ${candidate.type}` : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
             </Text>
           </View>
           {onCloseMap && (
@@ -259,7 +263,7 @@ export default function MapHome({
             }}
           />
           <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-            {day + 1}일차 · {route.length}곳 표시 · 점선은 방문 순서
+            {day + 1}일차 · 일정 {route.length}곳 · 후보 {candidates.length}곳{"\n"}번호 = 일정, 아이콘만 = 후보
           </Text>
         </View>
       )}
