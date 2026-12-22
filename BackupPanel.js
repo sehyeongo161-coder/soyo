@@ -14,19 +14,23 @@ function chooseFile(onFile) {
   input.addEventListener("change",()=>{const file=input.files?.[0];cleanup();if(file)onFile(file)},{once:true});
   input.click();
 }
-export default function BackupPanel({data,restore,readPrevious}) {
+export default function BackupPanel({data,restore,readPrevious,readSharedOriginal}) {
   const [pending,setPending]=useState(null),[busy,B]=useState(false),[message,M]=useState("");
   const web=Platform.OS==="web"&&typeof document!=="undefined";
   const summary=backupSummary(data);
-  function download() {
+  function download(state=data,label="soyo") {
     try {
       const link=document.createElement("a");
-      const url=URL.createObjectURL(new Blob([encodeBackup(data)],{type:"application/json"}));
-      link.href=url;link.download="soyo-"+new Date().toISOString().slice(0,10)+".json";
+      const url=URL.createObjectURL(new Blob([encodeBackup(state)],{type:"application/json"}));
+      link.href=url;link.download=label+"-"+new Date().toISOString().slice(0,10)+".json";
       document.body.appendChild(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
       M("백업 파일을 만들었어요. 파일을 휴대폰에 보낸 뒤 가져오세요.");
     } catch { M("파일을 만들지 못했어요. 브라우저의 다운로드 설정을 확인해 주세요."); }
+  }
+  async function original() {
+    try {const state=await readSharedOriginal();if(!state){M("최초 공동 동기화 백업이 아직 없어요.");return;}download(state,"soyo-before-share");}
+    catch{M("최초 저장본을 읽지 못했어요.");}
   }
   async function read(file) {
     M("");setPending(null);
@@ -50,10 +54,11 @@ export default function BackupPanel({data,restore,readPrevious}) {
   }
   return <View style={box}>
     <Text style={title}>여행 백업 및 기기 이전</Text>
-    <Text style={muted}>컴퓨터에 저장한 일정을 파일로 내보내고, 휴대폰에서 같은 파일을 가져오세요. 서버로 여행 데이터를 올리지 않아요.</Text>
+    <Text style={muted}>컴퓨터에 저장한 일정을 파일로 내보내고, 휴대폰에서 같은 파일을 가져오세요. 이 백업 파일은 기기에 저장돼요. 공동 동기화가 연결된 경우 복원한 여행도 공유될 수 있어요.</Text>
     <Text style={{...muted,fontWeight:"700"}}>현재 여행 {summary.trips}개 · 일정 {summary.schedules}개</Text>
     {web ? <>
-      <TossButton title="이 기기 여행 내보내기" icon="download" solid onPress={download}/>
+      <TossButton title="이 기기 여행 내보내기" icon="download" solid onPress={()=>download()}/>
+      {readSharedOriginal&&<TossButton title="공동 동기화 전 최초 여행 백업 내보내기" onPress={original}/>}
       <TossButton title="백업 파일 가져오기" icon="upload" onPress={()=>chooseFile(read)}/>
     </> : <Text style={muted}>백업 파일 이전은 웹 브라우저 또는 웹앱에서 이용할 수 있어요.</Text>}
     <TossButton title="가져오기 전 저장본 복원" onPress={previous}/>
