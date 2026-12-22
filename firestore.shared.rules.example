@@ -1,0 +1,18 @@
+// PROTOTYPE INSERT: inside existing match /databases/{database}/documents.
+// Existing private UID and legacy matches remain unchanged. Only this precise public document is exposed.
+// schema:int=1, revision:int>=1, payload:string <=700000 (public itinerary JSON), updatedAt:timestamp.
+match /soyo_shared_v1/workspace {
+  function validSharedRecord() {
+    let data = request.resource.data;
+    return data.keys().hasAll(['schema','revision','payload','updatedAt'])
+      && data.keys().hasOnly(['schema','revision','payload','updatedAt'])
+      && data.schema is int && data.schema == 1
+      && data.revision is int && data.revision >= 1 && data.revision <= 2147483647
+      && data.payload is string && data.payload.size() > 0 && data.payload.size() <= 700000
+      && data.updatedAt is timestamp && data.updatedAt == request.time;
+  }
+  allow get: if true;
+  allow list, delete: if false;
+  allow create: if validSharedRecord() && request.resource.data.revision == 1;
+  allow update: if validSharedRecord() && request.resource.data.revision == resource.data.revision + 1;
+}

@@ -19,3 +19,18 @@ test("first link requires a choice and later updates never silently overwrite si
  assert.equal(decideSync("old",null,base),"missing");
  assert.equal(decideSync("remote",changed,base),"same");
 });
+
+test("public workspace never uses an account ID; new default device automatically pulls, modified device requires choice",()=>{
+ const {SHARED_COLLECTION,SHARED_DOCUMENT,isPristine,decideSharedSync}=require("./syncLogic");
+ const {syncStatePlaces}=require("./model");
+ const first=syncStatePlaces(createInitialState()),second=syncStatePlaces(createInitialState());
+ assert.equal(SHARED_COLLECTION,"soyo_shared_v1");assert.equal(SHARED_DOCUMENT,"workspace");
+ assert.ok(isPristine(first));assert.ok(isPristine(second));
+ second.destinations[0].basic.memo="existing local itinerary";
+ assert.equal(isPristine(second),false);
+ const remote={revision:1,payload:"cloud"};
+ assert.equal(decideSharedSync("local",remote,null,true),"pull");
+ assert.equal(decideSharedSync("local",remote,null,false),"choose");
+ assert.equal(decideSharedSync("local",null,null,true),"start");
+ assert.equal(decideSharedSync("local",remote,{revision:1,payload:"other"},true),"conflict");
+});

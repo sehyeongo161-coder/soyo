@@ -1,5 +1,20 @@
 const {validateState}=require("./backup");
 const MAX_SYNC_BYTES=700000;
+const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
+const {createInitialState}=require("./seed");
+const {syncStatePlaces}=require("./model");
+let pristineSignature;
+function signature(state) {
+  return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
+}
+function isPristine(state) {
+  if(!pristineSignature)pristineSignature=signature(syncStatePlaces(createInitialState()));
+  return signature(state)===pristineSignature;
+}
+function decideSharedSync(local,remote,base,pristine=false) {
+  const choice=decideSync(local,remote,base);
+  return choice==="choose"&&pristine?"pull":choice;
+}
 function syncPayload(state) {
   validateState(state);
   const payload=JSON.stringify({version:7,destinations:state.destinations});
@@ -24,4 +39,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={syncPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
