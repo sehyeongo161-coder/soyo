@@ -9,7 +9,7 @@ if (fs.existsSync(serverEnvFile)) {
 
 const {createPlaceSearch,fileUsage}=require('./server/placeSearch.cjs');
 const positive=(key,fallback)=>{const value=process.env[key];return value!==undefined&&/^[0-9]+$/.test(value)?Math.min(Number(value),1000000):fallback};
-const searchPlaces=createPlaceSearch({clientId:process.env.NAVER_SEARCH_CLIENT_ID,clientSecret:process.env.NAVER_SEARCH_CLIENT_SECRET,googleApiKey:process.env.GOOGLE_MAPS_API_KEY,store:fileUsage(path.join(__dirname,'.search-usage.local.json')),dailyLimit:positive('NAVER_SEARCH_DAILY_LIMIT',500),monthlyLimit:positive('NAVER_SEARCH_MONTHLY_LIMIT',10000)});
+const searchPlaces=createPlaceSearch({clientId:process.env.NAVER_SEARCH_CLIENT_ID,clientSecret:process.env.NAVER_SEARCH_CLIENT_SECRET,googleApiKey:process.env.GOOGLE_MAPS_API_KEY,googleQuotaVerified:process.env.GOOGLE_QUOTA_VERIFIED==="true",googleDailyLimit:positive('GOOGLE_SEARCH_DAILY_LIMIT',100),googleMonthlyLimit:positive('GOOGLE_SEARCH_MONTHLY_LIMIT',3000),store:fileUsage(path.join(__dirname,'.search-usage.local.json')),dailyLimit:positive('NAVER_SEARCH_DAILY_LIMIT',500),monthlyLimit:positive('NAVER_SEARCH_MONTHLY_LIMIT',10000)});
 const web = path.join(__dirname, "web-dist");
 const types = {
   ".html": "text/html; charset=utf-8",

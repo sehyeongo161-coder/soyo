@@ -32,7 +32,7 @@
     "build": "expo export --platform web --output-dir web-dist",
     "lint": "eslint Planner.js MapHome.js PhaseScreens.js src/app PlaceSearch.js placeResult.js seed.js server/placeSearch.cjs api",
     "typecheck": "tsc --noEmit",
-    "test": "node --test model.test.js route.test.js naverLayer.test.js placeSearch.test.js"
+    "test": "node --test model.test.js route.test.js naverLayer.test.js googleLayer.test.js placeSearch.test.js"
   },
   "private": true,
   "devDependencies": {

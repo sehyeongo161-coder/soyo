@@ -16,6 +16,10 @@ import {
   AppIcon as Icon,
 } from "./ui";
 
+const { isOverseasTrip } = require("./model");
+const { centerFor, mapLink } = require("./mapRegion");
+const { routeFor } = require("./route");
+
 export const centers = {
   구례: [35.202, 127.462],
   하동: [35.067, 127.752],
@@ -69,7 +73,7 @@ export default function Explore({ trip, all, children }) {
 
   const t = all.find((x) => x.id === chosen) || trip;
   const point = centers[t.name];
-  const [lat, lng] = point || centers[t.province] || [36.3, 127.8];
+  const [lat, lng] = centerFor(t, (t.days || []).flatMap((_, i) => routeFor(t, i)), centers);
   const span = point ? 0.04 : centers[t.province] ? 0.62 : 2.4;
   const url =
     "https://www.openstreetmap.org/export/embed.html?bbox=" +
@@ -116,7 +120,7 @@ export default function Explore({ trip, all, children }) {
     <TossPressable
       onPress={() =>
         Linking.openURL(
-          "https://map.naver.com/p/search/" + encodeURIComponent(q),
+          mapLink(t, q),
         )
       }
       hoverBg={theme.greenSoftHover}
@@ -166,7 +170,7 @@ export default function Explore({ trip, all, children }) {
                 : "전국 지도"}
           </Text>
         </View>
-        {link(t.province + " " + t.name, "네이버 지도")}
+        {link(t.province + " " + t.name, isOverseasTrip(t) ? "Google 지도" : "네이버 지도")}
       </View>
 
       {pills(
@@ -186,7 +190,7 @@ export default function Explore({ trip, all, children }) {
           backgroundColor: "#E6EEEB",
         }}
       >
-        <MapFrame
+        <MapFrame trip={t}
           url={url}
           lat={lat}
           lng={lng}

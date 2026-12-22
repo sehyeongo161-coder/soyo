@@ -5,7 +5,7 @@ const now=()=>new Date("2026-12-21T02:00:00Z");
 function fixture(extra={}){
  let stored={};
  const store={load:()=>structuredClone(stored),save:value=>{stored=structuredClone(value)}};
- const options={clientId:"fake-id",clientSecret:"fake-secret",store,now,fetchImpl:async()=>({ok:true,json:async()=>({items:[{title:"<b>사성암</b>",roadAddress:"전남 구례군",mapx:"1274808500",mapy:"351801700",category:"관광"}]})}),...extra};
+ const options={googleQuotaVerified:true,clientId:"fake-id",clientSecret:"fake-secret",store,now,fetchImpl:async()=>({ok:true,json:async()=>({items:[{title:"<b>사성암</b>",roadAddress:"전남 구례군",mapx:"1274808500",mapy:"351801700",category:"관광"}]})}),...extra};
  return {handler:createPlaceSearch(options),options,usage:()=>stored};
 }
 async function run(handler,{method="GET",headers={},query="구례 사성암"}={}){
@@ -159,4 +159,30 @@ test("vercel https origin with x-forwarded-proto is allowed and memoryUsage work
   }
  });
  assert.equal(blocked.status,403);
+});
+test("Google quota verification blocks upstream even with a key",async()=>{
+ let calls=0;
+ const f=fixture({googleApiKey:"fake-google-key",googleQuotaVerified:false,
+ fetchImpl:async()=>{calls++;throw Error("must not call")}});
+ let code,body;const res={setHeader(){},writeHead(s){code=s},end(s){body=JSON.parse(s)}};
+ await f.handler({method:"GET",headers:{host:"localhost:8190"}},res,new URL("http://localhost:8190/api/places/search?provider=google&q=Taipei"));
+ assert.equal(code,503);assert.equal(calls,0);assert.match(body.searchUrl,/google.com/);
+});
+test("Google counters are separate, bounded at 100/day, persisted across restart",async()=>{
+ let stored={},calls=0,clock=new Date("2026-12-21T02:00:00Z");
+ const store={load:()=>structuredClone(stored),save:v=>{stored=structuredClone(v)}};
+ const opts={googleApiKey:"fake",googleQuotaVerified:true,store,googleDailyLimit:500,googleMonthlyLimit:99999,
+ clientId:"fake",clientSecret:"fake",now:()=>clock,perMinute:1000,
+ fetchImpl:async()=>{calls++;return {ok:true,json:async()=>({places:[],items:[]})}}};
+ let handler=createPlaceSearch(opts),status;
+ const res={setHeader(){},writeHead(s){status=s},end(){}};
+ const req={method:"GET",headers:{host:"localhost:8190"}};
+ const url=new URL("http://localhost:8190/api/places/search?provider=google&q=Taipei");
+ for(let i=0;i<100;i++){await handler(req,res,url);assert.equal(status,200)}
+ handler=createPlaceSearch(opts);
+ await handler(req,res,url);assert.equal(status,429);assert.equal(calls,100);
+ const naver=await run(handler);assert.equal(naver.status,200);assert.equal(stored.google.dayCount,100);assert.equal(stored.dayCount,1);
+ clock=new Date("2026-12-22T02:00:00Z");await handler(req,res,url);assert.equal(status,200);
+ stored.google.monthCount=3000;handler=createPlaceSearch(opts);
+ await handler(req,res,url);assert.equal(status,429);
 });

@@ -5,6 +5,7 @@ import { centers } from "./Explore";
 import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
 
 const { locationOf, routeFor, tint } = require("./route");
+const { centerFor } = require("./mapRegion");
 export { locationOf };
 
 export default function MapHome({
@@ -13,6 +14,7 @@ export default function MapHome({
   changeDay,
   focus,
   reset,
+  onSelectPlace,
   onCloseMap,
   children,
   scroll,
@@ -45,9 +47,8 @@ export default function MapHome({
   const item = trip.days[day].items.find((v) => v.id === focus?.id);
   const pin = locationOf(trip, item);
   const itemIndex = item ? trip.days[day].items.indexOf(item) : -1;
-  const center =
-    pin || centers[trip.name] || centers[trip.province] || [36.3, 127.8];
   const route = routeFor(trip, day);
+  const center = pin || centerFor(trip, route, centers);
   const color = tint(day);
 
   const contentMaxWidth =
@@ -64,7 +65,12 @@ export default function MapHome({
       }}
     >
       <RouteMap
-        key={reload}
+        trip={trip}
+        fitVersion={reload}
+        onSelect={(n) => {
+          const chosen = trip.days[day].items[n - 1];
+          if (chosen) onSelectPlace?.(chosen);
+        }}
         stops={route}
         center={center}
         zoom={pin ? 16 : centers[trip.name] ? 13 : 9}

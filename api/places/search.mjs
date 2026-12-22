@@ -18,6 +18,11 @@ const searchPlaces = createPlaceSearch({
     process.env.NCP_APIGW_API_KEY ||
     "",
   googleApiKey: process.env.GOOGLE_MAPS_API_KEY || "",
+  // This memory counter is only a per-instance soft limit.
+  // The verified Google Cloud project quota is the global cap.
+  googleQuotaVerified: process.env.GOOGLE_QUOTA_VERIFIED === "true",
+  googleDailyLimit: positive(process.env.GOOGLE_SEARCH_DAILY_LIMIT, 100),
+  googleMonthlyLimit: positive(process.env.GOOGLE_SEARCH_MONTHLY_LIMIT, 3000),
   store: memoryUsage(),
   dailyLimit: positive(process.env.NAVER_SEARCH_DAILY_LIMIT, 500),
   monthlyLimit: positive(process.env.NAVER_SEARCH_MONTHLY_LIMIT, 10000),

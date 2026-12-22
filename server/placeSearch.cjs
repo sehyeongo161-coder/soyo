@@ -34,6 +34,9 @@ function createPlaceSearch({
   clientId,
   clientSecret,
   googleApiKey,
+  googleQuotaVerified = false,
+  googleDailyLimit = 100,
+  googleMonthlyLimit = 3000,
   store,
   fetchImpl = fetch,
   now = () => new Date(),
@@ -112,6 +115,12 @@ function createPlaceSearch({
           encodeURIComponent(query),
       });
 
+    if (provider === "google" && !googleQuotaVerified)
+      return reply(res, 503, {
+        message: "Google 검색 과금 방지 설정 확인 중이에요. 외부 지도를 이용해 주세요.",
+        searchUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query),
+      });
+
     if (storeFailed)
       return reply(res, 503, {
         message: "검색 사용량을 확인할 수 없어요. 서버 상태를 확인해 주세요.",
@@ -121,8 +130,12 @@ function createPlaceSearch({
       timestamp = date.getTime(),
       day = date.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }),
       month = day.slice(0, 7);
-    const dayCount = usage.day === day ? usage.dayCount : 0,
-      monthCount = usage.month === month ? usage.monthCount : 0;
+    // NAVER keeps its original counters. Google has a separate namespace.
+    const current = provider === "google" ? (usage.google || {}) : usage;
+    const dayCount = current.day === day ? current.dayCount : 0,
+      monthCount = current.month === month ? current.monthCount : 0;
+    const dayLimit = provider === "google" ? Math.min(100, googleDailyLimit) : dailyLimit;
+    const monthLimit = provider === "google" ? Math.min(3000, googleMonthlyLimit) : monthlyLimit;
     if (
       !Number.isSafeInteger(dayCount) ||
       !Number.isSafeInteger(monthCount) ||
@@ -130,7 +143,7 @@ function createPlaceSearch({
       monthCount < 0
     )
       return reply(res, 503, { message: "검색 사용량 설정을 확인해 주세요." });
-    if (dayCount >= dailyLimit || monthCount >= monthlyLimit)
+    if (dayCount >= dayLimit || monthCount >= monthLimit)
       return reply(res, 429, {
         message: "앱의 검색 이용 한도에 도달했어요. 직접 추가를 이용해 주세요.",
       });
@@ -145,12 +158,13 @@ function createPlaceSearch({
       });
     }
 
-    const next = {
+    const counts = {
       day,
       month,
       dayCount: dayCount + 1,
       monthCount: monthCount + 1,
     };
+    const next = provider === "google" ? { ...usage, google: counts } : { ...usage, ...counts };
     try {
       store.save(next);
       usage = next;

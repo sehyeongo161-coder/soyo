@@ -1,4 +1,4 @@
-import NaverMap from './NaverMap'
+import MapProvider from './MapProvider'
 import React from 'react'
 import RouteView from './RouteView'
 const {css,js,license}=require('./leafletAssets.json')
@@ -85,8 +85,8 @@ if(pick){
  })
 }
 `
-export default function RouteMap({stops=[],center,zoom,focus,tint,day=0,initialPin,onPick}){
+export default function RouteMap({stops=[],center,zoom,focus,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion}){
  const payload=JSON.stringify({stops,center,zoom,focus,tint,day,initialPin,pick:!!onPick}).replace(/</g,'\\u003c')
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
- return <NaverMap {...{stops,center,zoom,focus,tint,day,initialPin,onPick}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></NaverMap>
+ return <MapProvider {...{stops,center,zoom,focus,tint,day,initialPin,onPick,trip,onSelect,fitVersion}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></MapProvider>
 }

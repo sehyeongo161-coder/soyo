@@ -58,4 +58,8 @@ function reorderDay(day, id, target) {
   // without being displayed, so restoring an order also restores its settings.
   return { ...day, items };
 }
-module.exports = { dated, offset, total, create, merge, reorderDay };
+const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
+function isOverseasTrip(t) {
+  return t?.scope === "overseas" || OVERSEAS_AREAS.includes(t?.province);
+}
+module.exports = { dated, offset, total, create, merge, reorderDay, isOverseasTrip };

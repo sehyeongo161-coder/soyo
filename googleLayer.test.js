@@ -1,0 +1,52 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {drawGoogle}=require("./googleLayer");
+const {isOverseasTrip}=require("./model");
+const {centerFor,mapLink}=require("./mapRegion");
+test("domestic/overseas provider classification and stored/city/country fallback",()=>{
+ assert.equal(isOverseasTrip({province:"대만"}),true);
+ assert.equal(isOverseasTrip({province:"전남"}),false);
+ const centers={타이베이:[25.033,121.565],대만:[23.5,121]};
+ const t={name:"타이베이 맛집 여행",province:"대만"};
+ assert.deepEqual(centerFor(t,[{p:[25.04,121.51]}],centers),[25.04,121.51]);
+ assert.deepEqual(centerFor(t,[],centers),centers.타이베이);
+ assert.deepEqual(centerFor({...t,name:"아직 미정"},[],centers),centers.대만);
+ assert.match(mapLink(t,"타이베이 101"),/^https:\/\/www.google.com\/maps\/search/);
+ assert.match(mapLink({province:"전남"},"구례"),/map.naver.com/);
+});
+test("Taipei numbered markers, straight route, focus, resize, update without another map",()=>{
+ let maps=0,observer,disconnected=false,selected,picked;
+ const pins=[],polylines=[],listeners=[];
+ global.document={createElement:()=>({style:{},textContent:""})};
+ global.ResizeObserver=class{constructor(fn){observer=fn}observe(){}disconnect(){disconnected=true}};
+ class Obj{
+ constructor(options){this.options=options;this.map=options?.map}
+ addListener(type,fn){const handle={type,fn,removed:false,remove(){this.removed=true}};listeners.push(handle);return handle}
+ setMap(map){this.map=map}
+ close(){}setContent(x){this.content=x}open(){}panTo(p){this.center=p}
+ setCenter(p){this.center=p}setZoom(z){this.zoom=z}getZoom(){return this.zoom}
+ fitBounds(b){this.bounds=b}
+ }
+ const g={Map:class extends Obj{constructor(o,c){super(c);maps++;g.current=this}},
+ marker:{AdvancedMarkerElement:class extends Obj{constructor(o){super(o);pins.push(this)}}},
+ Polyline:class extends Obj{constructor(o){super(o);polylines.push(this)}},
+ InfoWindow:Obj,LatLngBounds:class{constructor(){this.points=[]}extend(p){this.points.push(p)}},
+ event:{trigger(){},clearInstanceListeners(){},addListenerOnce:(m,t,fn)=>m.addListener(t,fn)}};
+ const stops=[{n:1,p:[25.033,121.565],title:"10:00 타이베이101 <script>"},{n:3,p:[25.037,121.499],title:"용산사"}];
+ const options={center:[25,121],zoom:12,stops,tint:"#123456"};
+ const api=drawGoogle(g,{replaceChildren(){}},options,p=>picked=p,n=>selected=n);
+ assert.equal(maps,1);
+ assert.deepEqual(pins.map(p=>p.options.content.textContent),["1","3"]);
+ assert.equal(pins[0].options.title,stops[0].title);
+ assert.deepEqual(polylines[0].options.path,[{lat:25.033,lng:121.565},{lat:25.037,lng:121.499}]);
+ listeners.find(l=>l.type==="click").fn();assert.equal(selected,1);
+ const prev=pins.slice();
+ api.update({...options,focus:3,day:1,pick:true,initialPin:[25.1,121.6]});
+ assert.equal(maps,1);assert(prev.every(p=>p.map===null));
+ assert.deepEqual(g.current.center,{lat:25.037,lng:121.499});assert.equal(g.current.zoom,16);
+ const click=listeners.filter(l=>l.type==="click"&&!l.removed).at(-1);
+ click.fn({latLng:{lat:()=>25.04,lng:()=>121.53}});assert.deepEqual(picked,[25.04,121.53]);
+ api.update({...options,focus:0,fitVersion:1});assert.equal(maps,1);
+ observer();assert(g.current.bounds.points.length===2);
+ api.dispose();assert(disconnected);assert(listeners.every(l=>l.removed));
+ delete global.document;delete global.ResizeObserver;
+});

@@ -7,9 +7,7 @@ import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
-function isOverseasTrip(t) {
-  return t?.scope === "overseas" || OVERSEAS_AREAS.includes(t?.province);
-}
+const { isOverseasTrip } = require("./model");
 
 const maps = require("./maps.json");
 const { offset, total } = require("./model");
