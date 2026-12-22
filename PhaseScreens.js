@@ -1251,12 +1251,14 @@ export function ExpensePanel({
   expenses,
   spent,
   day,
+  isPrep = false,
   add,
   editBudget,
   editExpense,
 }) {
   const budget = Number(trip.basic.budget || 0);
   const amount = expenses.reduce((n, x) => n + Number(x.amount), 0);
+  const prepAmount = (trip.ledger?.prep || []).reduce((n, x) => n + Number(x.amount), 0);
   const ratio = budget > 0 ? Math.min(1, spent / budget) : 0;
   const overBudget = budget > 0 && spent > budget;
 
@@ -1335,13 +1337,14 @@ export function ExpensePanel({
         <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
           {trip.basic.people}명 기준 · 1인당{" "}
           {money(Math.round(spent / Math.max(1, trip.basic.people)))}
+          {prepAmount > 0 ? ` · 사전 준비 ${money(prepAmount)}` : ""}
         </Text>
       </View>
 
       <View style={{ ...box, gap: 12 }}>
         <View style={row}>
-          <Text style={title}>{day + 1}일차 지출</Text>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink }}>
+          <Text style={title}>{isPrep ? "여행 준비 경비" : `${day + 1}일차 지출`}</Text>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
             {money(amount)}
           </Text>
         </View>
@@ -1349,8 +1352,17 @@ export function ExpensePanel({
         {expenses.length === 0 ? (
           <View style={{ alignItems: "center", paddingVertical: 26, gap: 10 }}>
             <Icon name="credit-card" size={26} color={theme.gray} />
-            <Text style={muted}>아직 이 날짜에 기록한 지출이 없어요.</Text>
-            <TossButton title="첫 지출 기록하기" icon="plus" small onPress={add} />
+            <Text style={{ ...muted, textAlign: "center" }}>
+              {isPrep
+                ? "호텔, 항공권, 패스 등 미리 결제한 비용을 기록해 보세요."
+                : "아직 이 날짜에 기록한 지출이 없어요."}
+            </Text>
+            <TossButton
+              title={isPrep ? "준비 경비 기록하기" : "첫 지출 기록하기"}
+              icon="plus"
+              small
+              onPress={add}
+            />
           </View>
         ) : (
           <View>

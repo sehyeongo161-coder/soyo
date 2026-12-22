@@ -56,6 +56,12 @@ function ListRow({
   right,
   check,
   toggle,
+  editing,
+  onMoveUp,
+  onMoveDown,
+  onRemove,
+  canMoveUp,
+  canMoveDown,
   last = false
 }) {
   return <View style={{
@@ -64,14 +70,23 @@ function ListRow({
     borderColor: theme.line,
     paddingVertical: 14
   }}>
-      {toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle} scaleTo={0.85}>
+      {editing ? <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+          <TossPressable accessibilityLabel={title + " 위로 이동"} disabled={!canMoveUp} onPress={onMoveUp} scaleTo={0.9}
+            style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveUp?1:0.35}}>
+            <Icon name="chevron-up" size={16} color={theme.inkSub} />
+          </TossPressable>
+          <TossPressable accessibilityLabel={title + " 아래로 이동"} disabled={!canMoveDown} onPress={onMoveDown} scaleTo={0.9}
+            style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveDown?1:0.35}}>
+            <Icon name="chevron-down" size={16} color={theme.inkSub} />
+          </TossPressable>
+        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle} scaleTo={0.85}>
           <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#C4CDD4"} />
         </TossPressable>}
       <TossPressable onPress={onPress} scaleTo={0.985} style={{
       flex: 1,
       gap: 4
     }}>
-        <Text style={[bold, check && {
+        <Text style={[bold, !editing && check && {
         textDecorationLine: "line-through",
         color: theme.gray
       }]}>
@@ -85,7 +100,10 @@ function ListRow({
             {sub}
           </Text>}
       </TossPressable>
-      {right || <Icon name="chevron-right" size={18} color="#B0B8C1" />}
+      {editing ? <TossPressable accessibilityLabel={title + " 삭제"} hitSlop={6} onPress={onRemove} hoverBg={theme.dangerSoft} scaleTo={0.9}
+          style={{width:34,height:34,borderRadius:10,backgroundColor:theme.dangerSoft,alignItems:"center",justifyContent:"center"}}>
+          <Icon name="x" size={16} color={theme.danger} />
+        </TossPressable> : right || <Icon name="chevron-right" size={18} color="#B0B8C1" />}
     </View>;
 }
 function AnimatedFormModal({
@@ -167,6 +185,8 @@ function Planner() {
   const P = n => router.navigate(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
+  const [editingChecklist, setEditingChecklist] = useState(false);
+  const [expenseScope, setExpenseScope] = useState("day");
   const [mapVisible, setMapVisible] = useState(true);
   const [mobileMap, setMobileMap] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -207,7 +227,8 @@ function Planner() {
   const days = t.days;
   const safeDay = Math.min(day, days.length - 1);
   const items = days[safeDay].items;
-  const expenses = t.ledger["day" + (safeDay + 1)] || [];
+  const isPrepExpense = mode === "경비" && expenseScope === "prep";
+  const expenses = isPrepExpense ? (t.ledger?.prep || []) : (t.ledger["day" + (safeDay + 1)] || []);
   const spent = total(t);
   const delta = offset(b.travelDate);
   const select = (x, initialMode = "일정") => {
@@ -217,6 +238,8 @@ function Planner() {
     });
     focusOn(null);
     setMobileMap(false);
+    setEditingChecklist(false);
+    setExpenseScope("day");
     D(0);
     P(0);
     M(initialMode);
@@ -349,6 +372,7 @@ function Planner() {
     const pack = type === "준비물";
     const field = plan ? "place" : cost ? "title" : pack ? "text" : "name";
     const list = plan ? items : cost ? expenses : pack ? t.checklist : t.candidates.places;
+    const ledgerKey = isPrepExpense ? "prep" : "day" + (safeDay + 1);
     const store = a => plan ? patch({
       days: days.map((d, i) => i === safeDay ? {
         ...d,
@@ -357,7 +381,7 @@ function Planner() {
     }) : cost ? patch({
       ledger: {
         ...t.ledger,
-        ["day" + (safeDay + 1)]: a
+        [ledgerKey]: a
       }
     }) : pack ? patch({
       checklist: a
@@ -369,14 +393,14 @@ function Planner() {
     });
     const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : undefined]];
     if (plan) fields.push(["time", "시간", "clock"], ["type", "분류", kinds]);
-    if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["교통", "식비", "카페", "숙박", "관광", "쇼핑", "기타"]]);
+    if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["숙박", "항공", "교통", "식비", "카페", "관광", "쇼핑", "기타"]]);
     if (!pack) fields.push(["memo", "메모", "multi"]);
     open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
       [field]: "",
       ...(plan ? {
         type: "관광", manualPlace: useManualPlace
       } : cost ? {
-        category: "식비"
+        category: isPrepExpense ? "숙박" : "식비"
       } : {}),
       ...initial
     }, v => {
@@ -420,10 +444,17 @@ function Planner() {
   };
   const dates = days.map((_, i) => i + 1 + "일차");
   const dayPicker = <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:2}}>
-    {dates.map((label,i)=><TossPressable key={label} accessibilityLabel={label} onPress={()=>changeDay(i)} hoverBg={i===safeDay?"#E2EEE6":"#ECEFF2"}
-      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:i===safeDay?"#EDF6F0":"#F2F4F6"}}>
-      <Text style={txt(13,"600",i===safeDay?"#247A50":theme.inkSub)}>{label}</Text>
-    </TossPressable>)}
+    {mode === "경비" && <TossPressable key="prep" accessibilityLabel="준비 경비" onPress={()=>setExpenseScope("prep")} hoverBg={expenseScope==="prep"?"#E2EEE6":"#ECEFF2"}
+      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:expenseScope==="prep"?"#EDF6F0":"#F2F4F6"}}>
+      <Text style={txt(13,"600",expenseScope==="prep"?"#247A50":theme.inkSub)}>준비 경비</Text>
+    </TossPressable>}
+    {dates.map((label,i)=>{
+      const active = mode === "경비" ? expenseScope === "day" && i === safeDay : i === safeDay;
+      return <TossPressable key={label} accessibilityLabel={label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?"#E2EEE6":"#ECEFF2"}
+      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:active?"#EDF6F0":"#F2F4F6"}}>
+      <Text style={txt(13,"600",active?"#247A50":theme.inkSub)}>{label}</Text>
+    </TossPressable>;
+    })}
   </ScrollView>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
   const subtitle = [b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
@@ -464,7 +495,13 @@ function Planner() {
       memo: c.memo || ""
     });
   };
-  const homeContent = mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
+  const moveChecklist = (from, to) => {
+    if (to < 0 || to >= t.checklist.length) return;
+    const next = [...t.checklist];
+    next.splice(to, 0, next.splice(from, 1)[0]);
+    patch({ checklist: next });
+  };
+  const homeContent = mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
     backgroundColor: "white",
     borderRadius: 24,
     padding: 20,
@@ -473,8 +510,8 @@ function Planner() {
  <Text style={{
       ...muted,
       marginBottom: 4
-    }}>여행 전 챙길 것들을 체크해 보세요.</Text>
- {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} last={i === t.checklist.length - 1} toggle={() => patch({
+    }}>{editingChecklist ? "화살표로 순서를 바꾸거나 X를 눌러 삭제하세요." : "여행 전 챙길 것들을 체크해 보세요."}</Text>
+ {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} editing={editingChecklist} canMoveUp={i > 0} canMoveDown={i < t.checklist.length - 1} onMoveUp={() => moveChecklist(i, i - 1)} onMoveDown={() => moveChecklist(i, i + 1)} onRemove={() => patch({ checklist: t.checklist.filter(y => y !== x) })} last={i === t.checklist.length - 1} toggle={() => patch({
       checklist: t.checklist.map(y => y === x ? {
         ...y,
         checked: !y.checked
@@ -523,7 +560,7 @@ function Planner() {
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <View style={{flexDirection:"row",gap:20}}>
-      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>M(tab)}
+      {["일정","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab!=="준비물")setEditingChecklist(false);}}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
@@ -534,7 +571,14 @@ function Planner() {
         <Text style={txt(12,"700",showMapForMode ? "#247A50" : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>
       </TossPressable>
     </View>
-    {mode === "준비물" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text></View> : dayPicker}
+    {mode === "준비물" ? <View style={space}>
+      <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
+      {t.checklist.length > 0 && <TossPressable accessibilityLabel={editingChecklist ? "준비물 수정 완료" : "준비물 순서 및 삭제 수정"} onPress={() => setEditingChecklist(v => !v)}
+        hoverBg="#E8EEEA" style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?"#EDF6F0":"#F2F4F6"}}>
+        <Icon name={editingChecklist ? "check" : "edit-2"} size={13} color={editingChecklist ? "#247A50" : theme.inkSub}/>
+        <Text style={txt(12,"700",editingChecklist ? "#247A50" : theme.inkSub)}>{editingChecklist ? "완료" : "수정"}</Text>
+      </TossPressable>}
+    </View> : dayPicker}
     {mode === "일정" && <View style={space}>
       <Text style={txt(12,"500",theme.inkSub)}>{items.length}개 일정 · 지도에 {items.filter(x=>locationOf(t,x)).length}곳</Text>
       <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F2F4F6" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
