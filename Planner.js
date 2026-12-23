@@ -664,6 +664,13 @@ function Planner() {
     }
     return null;
   })();
+  const toggleVisitedCity = (cityId) => {
+    set((current) => {
+      const prev = Array.isArray(current.visitedCities) ? current.visitedCities : [];
+      const next = prev.includes(cityId) ? prev.filter((x) => x !== cityId) : [...prev, cityId];
+      return { ...current, visitedCities: next };
+    });
+  };
   const showMapForMode = isDesktop ? mapVisible : mobileMap;
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
@@ -750,7 +757,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

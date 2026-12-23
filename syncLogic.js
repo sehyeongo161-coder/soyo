@@ -17,7 +17,13 @@ function decideSharedSync(local,remote,base,pristine=false) {
 }
 function syncPayload(state) {
   validateState(state);
-  const payload=JSON.stringify({version:7,destinations:state.destinations});
+  const visitedCities = Array.isArray(state.visitedCities)
+    ? [...new Set(state.visitedCities.filter((x) => typeof x === "string" && x.length > 0))]
+    : [];
+  const body = visitedCities.length
+    ? { version: 7, destinations: state.destinations, visitedCities }
+    : { version: 7, destinations: state.destinations };
+  const payload = JSON.stringify(body);
   const size=typeof TextEncoder!=="undefined"?new TextEncoder().encode(payload).length:encodeURIComponent(payload).replace(/%[0-9A-F]{2}/gi,"x").length;
   if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 백업 파일을 이용해 주세요.");
   return payload;

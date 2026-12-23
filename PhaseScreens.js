@@ -5,6 +5,7 @@ import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, 
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
+import KoreaCityMap from "./KoreaCityMap";
 
 const maps = require("./maps.json");
 const { offset, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
@@ -609,7 +610,7 @@ function PassportStampPanel({
   );
 }
 
-export function TripList({ trips, selectedId, select, add, openSettings, width }) {
+export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], onToggleVisited }) {
   const [homeTab, setHomeTab] = useState("trips");
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
@@ -1187,14 +1188,14 @@ export function TripList({ trips, selectedId, select, add, openSettings, width }
         onCreateInProvince={addForScope}
         compact={isWide}
       />
-      {!isWide && scopeTab !== "해외" && (
-        <KoreaTripMap
+      {(isWide || scopeTab !== "해외") && (
+        <KoreaCityMap
           trips={trips.filter((t) => !isOverseasTrip(t))}
-          selectedProvince={selectedProvince}
-          onSelectProvince={setSelectedProvince}
+          visitedCities={visitedCities}
+          onToggleVisited={onToggleVisited}
           onOpenTrip={select}
-          onCreateInProvince={addForScope}
-          compact
+          onCreateInCity={(prov, city) => add(prov, "domestic", city)}
+          compact={isWide}
         />
       )}
     </View>
