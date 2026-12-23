@@ -7,7 +7,23 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    mapId:"DEMO_MAP_ID",streetViewControl:false,mapTypeControl:false,fullscreenControl:false,
    clickableIcons:false,gestureHandling:"greedy"});
  let options=initial,markers=[],lines=[],handles=[],disposed=false;
- const info=new g.InfoWindow();
+ const info=new g.InfoWindow({headerDisabled:true,disableAutoPan:true});
+ const makeLabel=(title,onOpen)=>{
+   const label=document.createElement("span");
+   label.textContent=title+" ›";
+   if(label.style){
+     label.style.display="inline-block";
+     label.style.padding="2px 4px";
+     label.style.fontWeight="700";
+     label.style.fontSize="13px";
+     label.style.lineHeight="1.3";
+     label.style.color="#191F28";
+     label.style.whiteSpace="nowrap";
+     label.style.cursor="pointer";
+   }
+   label.addEventListener?.("click",onOpen);
+   return label;
+ };
  function clear(){
    info.close();handles.forEach(h=>h.remove());handles=[];
    markers.forEach(m=>{m.map=null});markers=[];
@@ -32,19 +48,19 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    candidates.forEach(s=>{
      const active=s.id===next.focusCandidate;
      const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:createCandidateNode(s.type,active),anchorTop:"-50%",zIndex:active?1000:1});
-     const show=()=>{const label=document.createElement("span");label.textContent=s.title+" ›";if(label.style)label.style.cursor="pointer";label.addEventListener?.("click",()=>onSelect({candidateId:s.id,openInfo:true}));info.setContent(label);info.open({map,anchor:marker})};
-     handles.push(marker.addListener("click",()=>{show();map.panTo(latLng(s.p));onSelect({candidateId:s.id})}));
+     const show=()=>{info.setContent(makeLabel(s.title,()=>onSelect({candidateId:s.id,openInfo:true})));info.open({map,anchor:marker,shouldFocus:false})};
+     handles.push(marker.addListener("click",()=>{show();onSelect({candidateId:s.id})}));
      markers.push(marker);if(active)show();
    });
    stops.forEach(s=>{
      const node=createMarkerNode(s.n,s.type,next.tint,s.n===next.focus);
      const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:node,anchorTop:"-50%",zIndex:s.n===next.focus?1000:2});
-     const makeLabel=()=>{const label=document.createElement("span");label.textContent=s.title+" ›";if(label.style)label.style.cursor="pointer";label.addEventListener?.("click",()=>onSelect({n:s.n,openInfo:true}));return label};
+     const show=()=>{info.setContent(makeLabel(s.title,()=>onSelect({n:s.n,openInfo:true})));info.open({map,anchor:marker,shouldFocus:false})};
      handles.push(marker.addListener("click",()=>{
-       info.setContent(makeLabel());info.open({map,anchor:marker});map.panTo(latLng(s.p));onSelect(s.n);
+       show();onSelect(s.n);
      }));
      markers.push(marker);
-     if(s.n===next.focus){info.setContent(makeLabel());info.open({map,anchor:marker})}
+     if(s.n===next.focus)show();
    });
    if(stops.length>1)lines.push(new g.Polyline({map,path:stops.map(s=>latLng(s.p)),geodesic:true,
      strokeColor:next.tint||"#49B838",strokeOpacity:0,strokeWeight:4,
@@ -52,6 +68,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    if(next.pick)handles.push(map.addListener("click",e=>{
      const p=[e.latLng.lat(),e.latLng.lng()];if(valid(p))onPick(p);
    }));
+   else handles.push(map.addListener("click",()=>info.close()));
    if(next.pick&&valid(next.initialPin))markers.push(new g.marker.AdvancedMarkerElement({map,position:latLng(next.initialPin),title:"선택 위치"}));
    fit();
  }
