@@ -73,7 +73,7 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
   const address = (place?.address || "").trim();
   const regionHint = address ? address.split(/\s+/).slice(0, 2).join(" ") : trip?.name || "";
   const query = [name, address].filter(Boolean).join(" ").trim() || trip?.name || "";
-  const reviewQuery = [regionHint, name].filter(Boolean).join(" ").trim() || query;
+  const reviewQuery = [regionHint, name, "후기"].filter(Boolean).join(" ").trim() || query;
   const encoded = encodeURIComponent(query);
   const encodedReview = encodeURIComponent(reviewQuery);
 
@@ -102,7 +102,9 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
 
   const reviewUrl = isGoogle
     ? null
-    : `https://search.naver.com/search.naver?where=view&query=${encodedReview}`;
+    : isDesktop
+      ? `https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query=${encodedReview}`
+      : `https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query=${encodedReview}`;
 
   return {
     isGoogle,
