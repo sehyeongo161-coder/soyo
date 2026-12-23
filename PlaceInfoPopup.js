@@ -16,7 +16,58 @@ import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "
 
 const { placeSearchProvider } = require("./model");
 
-function buildExternalUrls(trip, place, isDesktop) {
+function latLngToMercator(lat, lng) {
+  const x = (lng * 20037508.34) / 180;
+  const y =
+    (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180)) *
+    (20037508.34 / 180);
+  return { x: x.toFixed(6), y: y.toFixed(6) };
+}
+
+function buildDirectionUrl(trip, place, isDesktop, currentPos) {
+  const isGoogle = placeSearchProvider(trip) === "google";
+  const name = (place?.place || place?.name || "").trim();
+  const address = (place?.address || "").trim();
+  const query = [name, address].filter(Boolean).join(" ").trim() || trip?.name || "";
+  const encoded = encodeURIComponent(query);
+  const pos = Array.isArray(place?.position) && place.position.length >= 2 ? place.position : null;
+
+  if (isGoogle) {
+    const dest = pos ? `${pos[0]},${pos[1]}` : encoded;
+    const origin = currentPos ? `&origin=${currentPos[0]},${currentPos[1]}` : "";
+    return `https://www.google.com/maps/dir/?api=1${origin}&destination=${dest}`;
+  }
+
+  if (isDesktop) {
+    const startPart = currentPos
+      ? (() => {
+          const m = latLngToMercator(currentPos[0], currentPos[1]);
+          return `${m.x},${m.y},${encodeURIComponent("내 위치")},`;
+        })()
+      : "-";
+    if (pos) {
+      const m = latLngToMercator(pos[0], pos[1]);
+      const endPart = `${m.x},${m.y},${encodeURIComponent(name || query)},`;
+      return `https://map.naver.com/p/directions/${startPart}/${endPart}/-/transit`;
+    }
+    return `https://map.naver.com/p/directions/${startPart}/-/-/transit?search=${encoded}`;
+  }
+
+  const params = ["menu=route", "pathType=0", "showMap=true"];
+  if (currentPos) {
+    params.push(`sname=${encodeURIComponent("내 위치")}`);
+    params.push(`sx=${currentPos[1]}`);
+    params.push(`sy=${currentPos[0]}`);
+  }
+  params.push(`ename=${encodeURIComponent(name || query)}`);
+  if (pos) {
+    params.push(`ex=${pos[1]}`);
+    params.push(`ey=${pos[0]}`);
+  }
+  return `https://m.map.naver.com/route.nhn?${params.join("&")}`;
+}
+
+function buildExternalUrls(trip, place, isDesktop, currentPos) {
   const isGoogle = placeSearchProvider(trip) === "google";
   const name = (place?.place || place?.name || "").trim();
   const address = (place?.address || "").trim();
@@ -25,7 +76,6 @@ function buildExternalUrls(trip, place, isDesktop) {
   const reviewQuery = [regionHint, name].filter(Boolean).join(" ").trim() || query;
   const encoded = encodeURIComponent(query);
   const encodedReview = encodeURIComponent(reviewQuery);
-  const pos = Array.isArray(place?.position) ? place.position : null;
 
   const mapUrl =
     place?.sourceLink && /^https?:\/\//.test(place.sourceLink)
@@ -36,13 +86,7 @@ function buildExternalUrls(trip, place, isDesktop) {
           ? `https://map.naver.com/p/search/${encoded}`
           : `https://m.map.naver.com/search2/search.naver?query=${encoded}`;
 
-  const directionUrl = isGoogle
-    ? pos
-      ? `https://www.google.com/maps/dir/?api=1&destination=${pos[0]},${pos[1]}`
-      : `https://www.google.com/maps/dir/?api=1&destination=${encoded}`
-    : isDesktop
-      ? `https://map.naver.com/p/directions/-/-/-/transit?c=15.00,0,0,0,dh&search=${encoded}`
-      : `https://m.map.naver.com/route.nhn?menu=route&ename=${encodeURIComponent(name || query)}${pos ? `&ex=${pos[1]}&ey=${pos[0]}` : ""}`;
+  const directionUrl = buildDirectionUrl(trip, place, isDesktop, currentPos);
 
   const reviewUrl = isGoogle
     ? null
@@ -74,6 +118,7 @@ export default function PlaceInfoPopup({
   const [anim] = useState(() => new Animated.Value(0));
   const [copied, setCopied] = useState(false);
   const [editingMemo, setEditingMemo] = useState(false);
+  const [currentPos, setCurrentPos] = useState(null);
 
   const data = target?.data || null;
   const isItem = target?.kind === "item";
@@ -97,6 +142,24 @@ export default function PlaceInfoPopup({
     }
   }, [visible, data, anim]);
 
+  // 팝업이 열릴 때 미리 현재 위치를 확보해 길찾기 클릭 시 팝업 차단 없이 출발지를 자동 입력한다.
+  useEffect(() => {
+    if (!visible || Platform.OS !== "web" || typeof navigator === "undefined" || !navigator.geolocation) return;
+    let active = true;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (active && pos?.coords) {
+          setCurrentPos([pos.coords.latitude, pos.coords.longitude]);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 },
+    );
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
   if (!visible || !data) return null;
 
   const name = data.place || data.name || "장소";
@@ -104,7 +167,12 @@ export default function PlaceInfoPopup({
   const address = data.address || "";
   const assignedDays = target?.assignedDays || [];
   const hasPin = !!target?.hasPin;
-  const { mapLabel, mapUrl, directionUrl, reviewUrl } = buildExternalUrls(trip, data, isDesktop);
+  const { mapLabel, mapUrl, directionUrl, reviewUrl } = buildExternalUrls(
+    trip,
+    data,
+    isDesktop,
+    currentPos,
+  );
 
   const openUrl = (url) => {
     if (!url) return;
@@ -113,6 +181,43 @@ export default function PlaceInfoPopup({
       return;
     }
     Linking.openURL(url).catch(() => {});
+  };
+
+  const openDirections = () => {
+    if (
+      !currentPos &&
+      Platform.OS === "web" &&
+      typeof window !== "undefined" &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      // 동기 클릭 시점에 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
+      const pending = window.open("", "_blank");
+      let settled = false;
+      const finish = (pos) => {
+        if (settled) return;
+        settled = true;
+        const url = buildDirectionUrl(trip, data, isDesktop, pos);
+        if (pending && !pending.closed) pending.location.href = url;
+        else openUrl(url);
+      };
+      const timer = setTimeout(() => finish(null), 2500);
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          clearTimeout(timer);
+          const coords = p?.coords ? [p.coords.latitude, p.coords.longitude] : null;
+          if (coords) setCurrentPos(coords);
+          finish(coords);
+        },
+        () => {
+          clearTimeout(timer);
+          finish(null);
+        },
+        { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 },
+      );
+      return;
+    }
+    openUrl(directionUrl);
   };
 
   const copyAddress = async () => {
@@ -172,7 +277,7 @@ export default function PlaceInfoPopup({
       key: "dir",
       label: "길찾기",
       icon: "navigation",
-      onPress: () => openUrl(directionUrl),
+      onPress: openDirections,
     },
     ...(reviewUrl
       ? [
