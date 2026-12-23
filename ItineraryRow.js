@@ -10,6 +10,7 @@ export default function ItineraryRow({
   selected,
   hasPin,
   onFocus,
+  onInspect,
   onEdit,
   onSaveMemo,
   onComplete,
@@ -98,10 +99,12 @@ export default function ItineraryRow({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            item.place + (expanded ? " 메모 접기" : " 메모 펼치기")
+            onInspect
+              ? item.place + " 장소 정보 보기"
+              : item.place + (expanded ? " 메모 접기" : " 메모 펼치기")
           }
-          accessibilityState={{ expanded }}
-          onPress={toggleExpanded}
+          accessibilityState={onInspect ? undefined : { expanded }}
+          onPress={onInspect || toggleExpanded}
           style={{
             flex: 1,
             minWidth: 0,
@@ -139,7 +142,7 @@ export default function ItineraryRow({
               {item.place}
             </Text>
             <Icon
-              name={expanded ? "chevron-up" : "chevron-down"}
+              name={onInspect ? "chevron-right" : expanded ? "chevron-up" : "chevron-down"}
               size={14}
               color={theme.gray}
             />

@@ -17,6 +17,7 @@ export default function MapHome({
   focus,
   reset,
   onSelectPlace,
+  onInspectFocus,
   onCloseMap,
   children,
   scroll,
@@ -192,34 +193,40 @@ export default function MapHome({
             ...floatShadow,
           }}
         >
-          {candidate ? <CategoryBadge type={candidate.type} size={32} radius={16}/> : <View
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              backgroundColor: color,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+          <TossPressable
+            accessibilityLabel={(candidate?.title || item?.place) + " 장소 정보 보기"}
+            onPress={onInspectFocus}
+            style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12 }}
           >
-            <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
-              {itemIndex + 1}
-            </Text>
-          </View>}
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Text
-              numberOfLines={1}
-              style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}
+            {candidate ? <CategoryBadge type={candidate.type} size={32} radius={16}/> : <View
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                backgroundColor: color,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
             >
-              {candidate?.title || item?.place}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={{ fontSize: 12, color: theme.inkSub }}
-            >
-              {candidate ? `후보 장소 · ${candidate.type}` : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
-            </Text>
-          </View>
+              <Text style={{ fontSize: 13, fontWeight: "800", color: "#FFFFFF" }}>
+                {itemIndex + 1}
+              </Text>
+            </View>}
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}
+              >
+                {candidate?.title || item?.place}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 12, color: theme.inkSub }}
+              >
+                {candidate ? `후보 장소 · ${candidate.type}` : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+          </TossPressable>
           {onCloseMap && (
             <TossPressable
               accessibilityLabel="목록에서 보기"

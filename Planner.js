@@ -1,6 +1,7 @@
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
+import PlaceInfoPopup from "./PlaceInfoPopup";
 import BackupPanel from "./BackupPanel";
 import CloudSyncPanel, {useCloudSync} from "./CloudSync";
 const {syncPayload,SHARED_ORIGINAL_KEY}=require("./syncLogic");
@@ -208,6 +209,7 @@ function Planner() {
   const [err, E] = useState("");
   const [busy, B] = useState(false);
   const [focus, focusOn] = useState(null);
+  const [placeInfo, setPlaceInfo] = useState(null);
   const scroll = useRef();
   const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
@@ -578,7 +580,7 @@ function Planner() {
       return <View key={c.savedPlaceKey} style={{paddingVertical:14,gap:8,borderBottomWidth:i===places.length-1?0:1,borderColor:theme.line}}>
         <View style={{...row,alignItems:"flex-start"}}>
           <CategoryBadge type={c.type} size={36} radius={12}/>
-          <TossPressable accessibilityLabel={c.name+" 수정"} onPress={()=>candidateForm(c)} style={{flex:1,gap:5,minHeight:44}}>
+          <TossPressable accessibilityLabel={c.name+" 장소 정보 보기"} onPress={()=>setPlaceInfo({kind:"place",savedPlaceKey:c.savedPlaceKey})} style={{flex:1,gap:5,minHeight:44}}>
             <Text style={bold}>{c.name}</Text>
             <Text style={txt(13,"600",theme.greenDark)}>{c.type}{assigned.length ? " · "+assigned.map(n=>n+"일차").join(", ")+" 일정에 추가됨" : " · 일정 미정"}</Text>
             {!!c.address && <Text style={muted}>{c.address}</Text>}
@@ -625,7 +627,7 @@ function Planner() {
         textAlign: "center"
       }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
-      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
+      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
     }); }} onEdit={() => entry("일정", x)} onSaveMemo={memo => patch({
       days: days.map((d, j) => j === safeDay ? {
@@ -647,6 +649,21 @@ function Planner() {
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} onPress={()=>editTransfer(from,to)} />}
     />}
  </View>;
+  const resolvedPlaceInfo = (() => {
+    if (!placeInfo) return null;
+    if (placeInfo.kind === "item") {
+      const idx = items.findIndex(x => x.id === placeInfo.id);
+      if (idx < 0) return null;
+      const it = items[idx];
+      return { kind: "item", data: it, index: idx, hasPin: !!locationOf(t, it) };
+    }
+    if (placeInfo.kind === "place") {
+      const c = places.find(x => x.savedPlaceKey === placeInfo.savedPlaceKey);
+      if (!c) return null;
+      return { kind: "place", data: c, assignedDays: savedPlaceDays(t, c), hasPin: valid(c.position) };
+    }
+    return null;
+  })();
   const showMapForMode = isDesktop ? mapVisible : mobileMap;
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
@@ -733,8 +750,64 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={focusOn} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope) => trip(false, "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} /> : page === 4 ? <SettingsPanel download={download} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(chosen) => { focusOn({ id: chosen.id }); setPlaceInfo({ kind: "item", id: chosen.id }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
+ <PlaceInfoPopup
+   key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
+   visible={!!resolvedPlaceInfo && !form && !placePicker}
+   target={resolvedPlaceInfo}
+   trip={t}
+   day={safeDay}
+   onClose={() => setPlaceInfo(null)}
+   onFocusMap={() => {
+     if (!resolvedPlaceInfo) return;
+     if (resolvedPlaceInfo.kind === "item") {
+       if (isDesktop) setMapVisible(true); else setMobileMap(true);
+       focusOn({ id: resolvedPlaceInfo.data.id });
+     } else {
+       focusSavedPlace(resolvedPlaceInfo.data);
+     }
+   }}
+   onEdit={() => {
+     if (!resolvedPlaceInfo) return;
+     if (resolvedPlaceInfo.kind === "item") entry("일정", resolvedPlaceInfo.data);
+     else candidateForm(resolvedPlaceInfo.data);
+   }}
+   onAddToSchedule={resolvedPlaceInfo?.kind === "place" ? () => {
+     const fields = candidateFields(resolvedPlaceInfo.data);
+     entry("일정", null, fields, fields.manualPlace, true);
+   } : undefined}
+   onToggleComplete={resolvedPlaceInfo?.kind === "item" ? () => {
+     const targetItem = resolvedPlaceInfo.data;
+     patch({
+       days: days.map((d, j) => j === safeDay ? {
+         ...d,
+         items: items.map(y => y.id === targetItem.id ? { ...y, completed: !y.completed } : y)
+       } : d)
+     });
+   } : undefined}
+   onSaveMemo={(memo) => {
+     if (!resolvedPlaceInfo) return;
+     if (resolvedPlaceInfo.kind === "item") {
+       const targetItem = resolvedPlaceInfo.data;
+       patch({
+         days: days.map((d, j) => j === safeDay ? {
+           ...d,
+           items: items.map(y => y.id === targetItem.id ? { ...y, memo } : y)
+         } : d)
+       });
+     } else {
+       const c = resolvedPlaceInfo.data;
+       const list = t.candidates?.places || [];
+       patch({
+         candidates: {
+           ...t.candidates,
+           places: list.map(y => (y.savedPlaceKey === c.savedPlaceKey || y.id === c.id) ? { ...y, memo } : y)
+         }
+       });
+     }
+   }}
+ />
  <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";
