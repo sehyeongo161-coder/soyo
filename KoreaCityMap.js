@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, ScrollView, Pressable } from "react-native";
+import { View, Text, ScrollView, Pressable, Modal, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 
 const mapData = require("./koreaCitiesMap.json");
 
@@ -75,9 +75,12 @@ export default function KoreaCityMap({
   onCreateInCity,
   compact = false,
 }) {
+  const { width: winWidth } = useWindowDimensions();
+  const isWideModal = winWidth >= 820;
   const [zoomProv, setZoomProv] = useState("전국");
   const [selectedId, setSelectedId] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
 
@@ -149,6 +152,258 @@ export default function KoreaCityMap({
 
   const labelFontSize = Math.max(5.5, Math.min(10, vbWidth / 34));
 
+  const renderSvgMap = (isFull = false) => (
+    <View
+      style={{
+        backgroundColor: "#F5F8F4",
+        borderRadius: 16,
+        padding: isFull ? 16 : 10,
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        flex: isFull && isWideModal ? 1 : undefined,
+      }}
+    >
+      <View
+        style={{
+          width: "100%",
+          maxWidth: isFull
+            ? zoomProv === "전국"
+              ? 460
+              : 560
+            : zoomProv === "전국"
+              ? compact
+                ? 250
+                : 320
+              : 320,
+          aspectRatio: Math.max(0.62, Math.min(1.5, aspectRatio)),
+        }}
+      >
+        <Svg width="100%" height="100%" viewBox={activeViewBox}>
+          {mapData.cities.map((c) => {
+            const inFocusProv = zoomProv === "전국" || c.province === zoomProv;
+            const st = tripCityStats[c.id];
+            const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+            const isPlanned = !isVisited && st && st.planned > 0;
+            const isSelected = selectedId === c.id;
+            const isHovered = hoveredId === c.id;
+
+            let fill = "#E6EBE5";
+            if (!inFocusProv) {
+              fill = "#EFF2EE";
+            } else if (isVisited) {
+              fill = isSelected || isHovered ? "#2E8B3D" : "#44AD53";
+            } else if (isPlanned) {
+              fill = isSelected || isHovered ? "#D97706" : "#F6AD55";
+            } else if (isSelected || isHovered) {
+              fill = "#D3DFD1";
+            }
+
+            const stroke = isSelected
+              ? "#181C19"
+              : inFocusProv
+                ? "#FFFFFF"
+                : "#E5EAE3";
+            const strokeWidth = isSelected
+              ? Math.max(1.2, vbWidth / 220)
+              : Math.max(0.55, vbWidth / 520);
+
+            return (
+              <Path
+                key={c.id}
+                d={c.d}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={strokeWidth}
+                strokeLinejoin="round"
+                onPress={() => handleCityPress(c)}
+                onMouseEnter={() => setHoveredId(c.id)}
+                onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
+              />
+            );
+          })}
+
+          {zoomProv !== "전국" &&
+            zoomCities.map((c) => {
+              const st = tripCityStats[c.id];
+              const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+              return (
+                <SvgText
+                  key={c.id + "-lbl"}
+                  x={c.cx}
+                  y={c.cy}
+                  fill={isVisited ? "#FFFFFF" : "#2D362F"}
+                  fontSize={labelFontSize}
+                  fontWeight="700"
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  onPress={() => handleCityPress(c)}
+                >
+                  {shortCityLabel(c.city)}
+                </SvgText>
+              );
+            })}
+        </Svg>
+      </View>
+
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 14,
+          marginTop: isFull ? 12 : 8,
+        }}
+      >
+        {[
+          { label: "다녀온 곳", color: "#44AD53" },
+          { label: "예정", color: "#F6AD55" },
+          { label: "미방문", color: "#DCE3DA" },
+        ].map((item) => (
+          <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
+            <Text style={{ fontSize: 11.5, color: theme.inkSub, fontWeight: "600" }}>
+              {item.label}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const renderSelectionCard = (closeOnAction = false) =>
+    selectedCity ? (
+      <View
+        style={{
+          backgroundColor: theme.surfaceTint,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: theme.line,
+          padding: 14,
+          gap: 10,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
+              {selectedCity.province === selectedCity.city
+                ? selectedCity.city
+                : `${selectedCity.province} · ${selectedCity.city}`}
+            </Text>
+            <Text style={{ fontSize: 12, color: theme.inkSub }}>
+              {isSelectedVisited
+                ? isSelectedTripDone
+                  ? `완료한 여행 ${selectedTripInfo.visited}개`
+                  : "다녀온 곳으로 체크됨"
+                : selectedTripInfo?.planned
+                  ? `예정된 여행 ${selectedTripInfo.planned}개`
+                  : "아직 안 가본 시·군이에요"}
+            </Text>
+          </View>
+          <TossPressable
+            accessibilityLabel="선택 해제"
+            onPress={() => setSelectedId(null)}
+            style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: theme.inputBg, alignItems: "center", justifyContent: "center" }}
+          >
+            <Icon name="x" size={14} color={theme.inkSub} />
+          </TossPressable>
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {onToggleVisited && (
+            <TossButton
+              small
+              solid={!isSelectedManual}
+              title={isSelectedManual ? "체크 해제" : "다녀왔어요"}
+              icon={isSelectedManual ? "check-circle" : "check"}
+              onPress={() => onToggleVisited(selectedCity.id)}
+              style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+            />
+          )}
+          {selectedTripInfo?.trips?.length === 1 && onOpenTrip ? (
+            <TossButton
+              small
+              title="여행 열기"
+              icon="arrow-right"
+              onPress={() => {
+                if (closeOnAction) setFullscreen(false);
+                onOpenTrip(selectedTripInfo.trips[0]);
+              }}
+              style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+            />
+          ) : (
+            onCreateInCity && (
+              <TossButton
+                small
+                title="여행 만들기"
+                icon="plus"
+                onPress={() => {
+                  if (closeOnAction) setFullscreen(false);
+                  onCreateInCity(selectedCity.province, selectedCity.city);
+                }}
+                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+              />
+            )
+          )}
+        </View>
+      </View>
+    ) : (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
+        <Text style={{ fontSize: 12, color: theme.gray }}>
+          {hoveredCity
+            ? hoveredCity.province === hoveredCity.city
+              ? hoveredCity.city
+              : `${hoveredCity.province} · ${hoveredCity.city}`
+            : zoomProv === "전국"
+              ? "도를 누르면 시·군으로 확대돼요"
+              : `${zoomProv} 시·군을 눌러 방문 체크하세요`}
+        </Text>
+        <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
+          시·군 눌러 체크
+        </Text>
+      </View>
+    );
+
+  const renderProvinceChips = () => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+      style={{ flexGrow: 0 }}
+    >
+      {ZOOM_PROVINCES.map((p) => {
+        const active = zoomProv === p;
+        return (
+          <Pressable
+            key={p}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              setZoomProv(p);
+              setSelectedId(null);
+            }}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: active ? theme.greenSoft : theme.inputBg,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: active ? "700" : "600",
+                color: active ? theme.greenDark : theme.inkSub,
+              }}
+            >
+              {p}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+
   return (
     <View
       style={{
@@ -160,7 +415,7 @@ export default function KoreaCityMap({
         gap: 12,
       }}
     >
-      {/* 헤더 + 진행률 */}
+      {/* 헤더 + 진행률 + 전체보기 버튼 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
@@ -170,41 +425,47 @@ export default function KoreaCityMap({
             {summary.visited} / {summary.total}개 시·군 ({summary.pct}%)
           </Text>
         </View>
-        {zoomProv !== "전국" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {zoomProv !== "전국" && (
+            <TossPressable
+              accessibilityLabel="전국 지도로 돌아가기"
+              onPress={() => {
+                setZoomProv("전국");
+                setSelectedId(null);
+              }}
+              hoverBg={theme.greenSoftHover}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 3,
+                paddingHorizontal: 9,
+                paddingVertical: 6,
+                borderRadius: 9,
+                backgroundColor: theme.greenSoft,
+              }}
+            >
+              <Icon name="chevron-left" size={13} color={theme.greenDark} />
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>전국</Text>
+            </TossPressable>
+          )}
           <TossPressable
-            accessibilityLabel="전국 지도로 돌아가기"
-            onPress={() => {
-              setZoomProv("전국");
-              setSelectedId(null);
-            }}
-            hoverBg={theme.greenSoftHover}
+            accessibilityLabel="지도 전체보기"
+            onPress={() => setFullscreen(true)}
+            hoverBg="#E6ECE7"
             style={{
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
-              paddingHorizontal: 10,
+              paddingHorizontal: 9,
               paddingVertical: 6,
-              borderRadius: 99,
-              backgroundColor: theme.greenSoft,
+              borderRadius: 9,
+              backgroundColor: theme.inputBg,
             }}
           >
-            <Icon name="chevron-left" size={13} color={theme.greenDark} />
-            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>전국</Text>
+            <Icon name="maximize" size={13} color={theme.inkSub} />
+            <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub }}>전체보기</Text>
           </TossPressable>
-        ) : (
-          <View
-            style={{
-              backgroundColor: theme.greenSoft,
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 99,
-            }}
-          >
-            <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>
-              다녀옴 {summary.visited}
-            </Text>
-          </View>
-        )}
+        </View>
       </View>
 
       {/* 진행률 바 */}
@@ -226,241 +487,147 @@ export default function KoreaCityMap({
         />
       </View>
 
-      {/* 도별 빠른 확대 칩 */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+      {renderProvinceChips()}
+      {renderSvgMap(false)}
+      {renderSelectionCard(false)}
+
+      {/* 지도 전체보기 모달 */}
+      <Modal
+        visible={fullscreen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFullscreen(false)}
       >
-        {ZOOM_PROVINCES.map((p) => {
-          const active = zoomProv === p;
-          return (
-            <Pressable
-              key={p}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                setZoomProv(p);
-                setSelectedId(null);
-              }}
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(17, 25, 23, 0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: isWideModal ? 24 : 0,
+          }}
+        >
+          <Pressable
+            accessibilityLabel="전체보기 닫기"
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={() => setFullscreen(false)}
+          />
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 940,
+              height: isWideModal ? "88%" : "100%",
+              backgroundColor: theme.surface,
+              borderRadius: isWideModal ? 24 : 0,
+              overflow: "hidden",
+              ...floatShadow,
+            }}
+          >
+            {/* 모달 헤더 */}
+            <View
               style={{
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 8,
-                backgroundColor: active ? theme.greenSoft : theme.inputBg,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 20,
+                paddingVertical: 16,
+                borderBottomWidth: 1,
+                borderColor: theme.line,
+                gap: 12,
               }}
             >
-              <Text
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
+                  대한민국 여행 지도
+                </Text>
+                <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                  총 {summary.total}개 시·군 중 {summary.visited}곳 방문 ({summary.pct}%) · 예정 {summary.planned}곳
+                </Text>
+              </View>
+              {zoomProv !== "전국" && (
+                <TossPressable
+                  accessibilityLabel="전국 보기"
+                  onPress={() => {
+                    setZoomProv("전국");
+                    setSelectedId(null);
+                  }}
+                  hoverBg={theme.greenSoftHover}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    paddingHorizontal: 11,
+                    paddingVertical: 7,
+                    borderRadius: 10,
+                    backgroundColor: theme.greenSoft,
+                  }}
+                >
+                  <Icon name="chevron-left" size={14} color={theme.greenDark} />
+                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>전국 보기</Text>
+                </TossPressable>
+              )}
+              <TossPressable
+                accessibilityLabel="전체보기 닫기"
+                onPress={() => setFullscreen(false)}
+                hoverBg={theme.inputBg}
                 style={{
-                  fontSize: 11.5,
-                  fontWeight: active ? "700" : "600",
-                  color: active ? theme.greenDark : theme.inkSub,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 99,
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                {p}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {/* 시·군 단위 SVG 지도 */}
-      <View
-        style={{
-          backgroundColor: "#F5F8F4",
-          borderRadius: 16,
-          padding: 10,
-          alignItems: "center",
-          justifyContent: "center",
-          overflow: "hidden",
-        }}
-      >
-        <View
-          style={{
-            width: "100%",
-            maxWidth: zoomProv === "전국" ? (compact ? 250 : 320) : 320,
-            aspectRatio: Math.max(0.62, Math.min(1.5, aspectRatio)),
-          }}
-        >
-          <Svg width="100%" height="100%" viewBox={activeViewBox}>
-            {mapData.cities.map((c) => {
-              const inFocusProv = zoomProv === "전국" || c.province === zoomProv;
-              const st = tripCityStats[c.id];
-              const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
-              const isPlanned = !isVisited && st && st.planned > 0;
-              const isSelected = selectedId === c.id;
-              const isHovered = hoveredId === c.id;
-
-              let fill = "#E6EBE5";
-              if (!inFocusProv) {
-                fill = "#EFF2EE";
-              } else if (isVisited) {
-                fill = isSelected || isHovered ? "#2E8B3D" : "#44AD53";
-              } else if (isPlanned) {
-                fill = isSelected || isHovered ? "#D97706" : "#F6AD55";
-              } else if (isSelected || isHovered) {
-                fill = "#D3DFD1";
-              }
-
-              const stroke = isSelected
-                ? "#181C19"
-                : inFocusProv
-                  ? "#FFFFFF"
-                  : "#E5EAE3";
-              const strokeWidth = isSelected
-                ? Math.max(1.2, vbWidth / 220)
-                : Math.max(0.55, vbWidth / 520);
-
-              return (
-                <Path
-                  key={c.id}
-                  d={c.d}
-                  fill={fill}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeLinejoin="round"
-                  onPress={() => handleCityPress(c)}
-                  onMouseEnter={() => setHoveredId(c.id)}
-                  onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
-                />
-              );
-            })}
-
-            {/* 도 확대 시 각 시·군 이름 라벨 표시 */}
-            {zoomProv !== "전국" &&
-              zoomCities.map((c) => {
-                const st = tripCityStats[c.id];
-                const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
-                return (
-                  <SvgText
-                    key={c.id + "-lbl"}
-                    x={c.cx}
-                    y={c.cy}
-                    fill={isVisited ? "#FFFFFF" : "#2D362F"}
-                    fontSize={labelFontSize}
-                    fontWeight="700"
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                    onPress={() => handleCityPress(c)}
-                  >
-                    {shortCityLabel(c.city)}
-                  </SvgText>
-                );
-              })}
-          </Svg>
-        </View>
-
-        {/* 범례 */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 14,
-            marginTop: 8,
-          }}
-        >
-          {[
-            { label: "다녀온 곳", color: "#44AD53" },
-            { label: "예정", color: "#F6AD55" },
-            { label: "미방문", color: "#DCE3DA" },
-          ].map((item) => (
-            <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
-              <Text style={{ fontSize: 11, color: theme.inkSub, fontWeight: "600" }}>
-                {item.label}
-              </Text>
+                <Icon name="x" size={20} color={theme.inkSub} />
+              </TossPressable>
             </View>
-          ))}
-        </View>
-      </View>
 
-      {/* 선택한 시·군 체크 / 여행 만들기 패널 */}
-      {selectedCity ? (
-        <View
-          style={{
-            backgroundColor: theme.surfaceTint,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: theme.line,
-            padding: 13,
-            gap: 10,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 14.5, fontWeight: "800", color: theme.ink }}>
-                {selectedCity.province === selectedCity.city
-                  ? selectedCity.city
-                  : `${selectedCity.province} · ${selectedCity.city}`}
-              </Text>
-              <Text style={{ fontSize: 12, color: theme.inkSub }}>
-                {isSelectedVisited
-                  ? isSelectedTripDone
-                    ? `완료한 여행 ${selectedTripInfo.visited}개`
-                    : "다녀온 곳으로 체크됨"
-                  : selectedTripInfo?.planned
-                    ? `예정된 여행 ${selectedTripInfo.planned}개`
-                    : "아직 안 가본 시·군이에요"}
-              </Text>
-            </View>
-            <TossPressable
-              accessibilityLabel="선택 해제"
-              onPress={() => setSelectedId(null)}
-              style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: theme.inputBg, alignItems: "center", justifyContent: "center" }}
+            {/* 모달 본문 */}
+            <ScrollView
+              contentContainerStyle={{
+                padding: 20,
+                gap: 16,
+                flexGrow: 1,
+              }}
+              showsVerticalScrollIndicator={false}
             >
-              <Icon name="x" size={14} color={theme.inkSub} />
-            </TossPressable>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {onToggleVisited && (
-              <TossButton
-                small
-                solid={!isSelectedManual}
-                title={isSelectedManual ? "체크 해제" : "다녀왔어요"}
-                icon={isSelectedManual ? "check-circle" : "check"}
-                onPress={() => onToggleVisited(selectedCity.id)}
-                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-              />
-            )}
-            {selectedTripInfo?.trips?.length === 1 && onOpenTrip ? (
-              <TossButton
-                small
-                title="여행 열기"
-                icon="arrow-right"
-                onPress={() => onOpenTrip(selectedTripInfo.trips[0])}
-                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-              />
-            ) : (
-              onCreateInCity && (
-                <TossButton
-                  small
-                  title="여행 만들기"
-                  icon="plus"
-                  onPress={() => onCreateInCity(selectedCity.province, selectedCity.city)}
-                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-                />
-              )
-            )}
+              {renderProvinceChips()}
+              <View
+                style={{
+                  flexDirection: isWideModal ? "row" : "column",
+                  gap: 18,
+                  alignItems: isWideModal ? "flex-start" : "stretch",
+                  flex: 1,
+                }}
+              >
+                {renderSvgMap(true)}
+                <View style={{ width: isWideModal ? 300 : "100%", gap: 14 }}>
+                  {renderSelectionCard(true)}
+                  <View
+                    style={{
+                      backgroundColor: theme.surfaceTint,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: theme.line,
+                      padding: 14,
+                      gap: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>
+                      사용 팁
+                    </Text>
+                    <Text style={{ fontSize: 12, lineHeight: 19, color: theme.inkSub }}>
+                      • 전국 지도에서 도를 누르면 시·군 단위로 크게 확대돼요.{"\n"}
+                      • 이미 다녀온 시·군을 눌러 체크하면 초록색으로 칠해져요.{"\n"}
+                      • 체크한 기록은 PC와 휴대폰 간 동기화·백업에 함께 저장돼요.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </ScrollView>
           </View>
         </View>
-      ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
-          <Text style={{ fontSize: 11.5, color: theme.gray }}>
-            {hoveredCity
-              ? hoveredCity.province === hoveredCity.city
-                ? hoveredCity.city
-                : `${hoveredCity.province} · ${hoveredCity.city}`
-              : zoomProv === "전국"
-                ? "도를 누르면 시·군으로 확대돼요"
-                : `${zoomProv} 시·군을 눌러 방문 체크하세요`}
-          </Text>
-          <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
-            시·군 눌러 체크
-          </Text>
-        </View>
-      )}
+      </Modal>
     </View>
   );
 }
