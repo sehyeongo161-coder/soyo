@@ -94,9 +94,10 @@ function clampVal(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
-function InteractiveMapViewport({ height, isFull, suppressClickRef, children }) {
+function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip, children }) {
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const [pointerPos, setPointerPos] = useState(null);
   const boxRef = useRef(null);
   const viewRef = useRef(view);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
@@ -231,8 +232,24 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, children }) 
       }
     };
 
+    const onBoxMouseMove = (e) => {
+      const rect = el.getBoundingClientRect();
+      setPointerPos({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        w: rect.width,
+        h: rect.height,
+      });
+    };
+
+    const onBoxMouseLeave = () => {
+      setPointerPos(null);
+    };
+
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("mousedown", onMouseDown);
+    el.addEventListener("mousemove", onBoxMouseMove);
+    el.addEventListener("mouseleave", onBoxMouseLeave);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     el.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -242,6 +259,8 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, children }) 
     return () => {
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("mousedown", onMouseDown);
+      el.removeEventListener("mousemove", onBoxMouseMove);
+      el.removeEventListener("mouseleave", onBoxMouseLeave);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
       el.removeEventListener("touchstart", onTouchStart);
@@ -340,6 +359,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, children }) 
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: "#F5F8F4",
+          position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
           touchAction: view.zoom > 1 ? "none" : "pan-y",
@@ -359,8 +379,44 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, children }) 
             ],
           }}
         >
-          {children}
+          {typeof children === "function" ? children(view.zoom) : children}
         </View>
+
+        {hoverTooltip && pointerPos && !dragging && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: clampVal(pointerPos.x + 12, 10, Math.max(10, pointerPos.w - 148)),
+              top: pointerPos.y < 44 ? pointerPos.y + 14 : pointerPos.y - 36,
+              backgroundColor: "rgba(255, 255, 255, 0.96)",
+              borderRadius: 99,
+              borderWidth: 1,
+              borderColor: theme.line,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              ...floatShadow,
+            }}
+          >
+            <View
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 99,
+                backgroundColor: hoverTooltip.statusColor,
+              }}
+            />
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: 12, fontWeight: "700", color: theme.ink }}
+            >
+              {hoverTooltip.text}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -380,6 +436,7 @@ export default function KoreaCityMap({
   const [selectedId, setSelectedId] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [showCityList, setShowCityList] = useState(false);
   const suppressClickRef = useRef(false);
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
@@ -460,6 +517,7 @@ export default function KoreaCityMap({
   }, [focusProvinces]);
 
   const baseLabelSize = Math.max(3.6, Math.min(6.4, vbWidth / 44));
+  const minReadableSvgFont = Math.max(2.5, vbWidth / 64);
 
   const cityLabelFontSize = (c, label) => {
     const charUnits = Math.max(1.2, label.length * 1.05);
@@ -467,6 +525,26 @@ export default function KoreaCityMap({
     const fitH = c.mh ? c.mh * 0.56 : baseLabelSize;
     return Math.max(1.8, Math.min(baseLabelSize, fitW, fitH));
   };
+
+  const hoverTooltip = useMemo(() => {
+    if (!hoveredCity) return null;
+    const st = tripCityStats[hoveredCity.id];
+    const isVisited = manualVisitedSet.has(hoveredCity.id) || (st && st.visited > 0);
+    const isPlanned = !isVisited && st && st.planned > 0;
+    const text =
+      hoveredCity.province === hoveredCity.city
+        ? hoveredCity.city
+        : `${hoveredCity.province} · ${hoveredCity.city}`;
+    return {
+      text,
+      statusColor: isVisited ? "#44AD53" : isPlanned ? "#F6AD55" : "#C5CEC3",
+    };
+  }, [hoveredCity, manualVisitedSet, tripCityStats]);
+
+  const sortedZoomCities = useMemo(
+    () => [...zoomCities].sort((a, b) => a.city.localeCompare(b.city, "ko")),
+    [zoomCities],
+  );
 
   const renderSvgMap = (isFull = false) => {
     const viewportHeight = isFull
@@ -496,79 +574,86 @@ export default function KoreaCityMap({
           height={viewportHeight}
           isFull={isFull}
           suppressClickRef={suppressClickRef}
+          hoverTooltip={hoverTooltip}
         >
-          <Svg width="100%" height="100%" viewBox={activeViewBox}>
-            {[...mapData.cities]
-              .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
-              .map((c) => {
-                const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
-                const st = tripCityStats[c.id];
-                const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
-                const isPlanned = !isVisited && st && st.planned > 0;
-                const isSelected = selectedId === c.id;
-                const isHovered = hoveredId === c.id;
+          {(currentZoom) => (
+            <Svg width="100%" height="100%" viewBox={activeViewBox}>
+              {[...mapData.cities]
+                .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
+                .map((c) => {
+                  const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
+                  const st = tripCityStats[c.id];
+                  const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+                  const isPlanned = !isVisited && st && st.planned > 0;
+                  const isSelected = selectedId === c.id;
+                  const isHovered = hoveredId === c.id;
 
-                let fill = "#E6EBE5";
-                if (!inFocusProv) {
-                  fill = "#EFF2EE";
-                } else if (isVisited) {
-                  fill = isSelected || isHovered ? "#2E8B3D" : "#44AD53";
-                } else if (isPlanned) {
-                  fill = isSelected || isHovered ? "#D97706" : "#F6AD55";
-                } else if (isSelected || isHovered) {
-                  fill = "#D3DFD1";
-                }
+                  let fill = "#E6EBE5";
+                  if (!inFocusProv) {
+                    fill = "#EFF2EE";
+                  } else if (isVisited) {
+                    fill = isSelected || isHovered ? "#2E8B3D" : "#44AD53";
+                  } else if (isPlanned) {
+                    fill = isSelected || isHovered ? "#D97706" : "#F6AD55";
+                  } else if (isSelected || isHovered) {
+                    fill = "#D3DFD1";
+                  }
 
-                const stroke = isSelected
-                  ? "#1E5F29"
-                  : inFocusProv
-                    ? "#FFFFFF"
-                    : "#E5EAE3";
-                const strokeWidth = isSelected
-                  ? Math.max(0.9, vbWidth / 280)
-                  : Math.max(0.5, vbWidth / 560);
+                  const stroke = isSelected
+                    ? "#1E5F29"
+                    : inFocusProv
+                      ? "#FFFFFF"
+                      : "#E5EAE3";
+                  const strokeWidth = isSelected
+                    ? Math.max(0.9, vbWidth / 280)
+                    : Math.max(0.5, vbWidth / 560);
 
-                return (
-                  <Path
-                    key={c.id}
-                    d={c.d}
-                    fill={fill}
-                    stroke={stroke}
-                    strokeWidth={strokeWidth}
-                    strokeLinejoin="round"
-                    style={{ cursor: "pointer" }}
-                    onPress={() => handleCityPress(c)}
-                    onMouseEnter={() => setHoveredId(c.id)}
-                    onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
-                  />
-                );
-              })}
+                  return (
+                    <Path
+                      key={c.id}
+                      d={c.d}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeLinejoin="round"
+                      style={{ cursor: "pointer" }}
+                      onPress={() => handleCityPress(c)}
+                      onMouseEnter={() => setHoveredId(c.id)}
+                      onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
+                    />
+                  );
+                })}
 
-            {zoomProv !== "전국" &&
-              zoomCities.map((c) => {
-                const st = tripCityStats[c.id];
-                const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
-                const label = shortCityLabel(c.city);
-                const fontSize = cityLabelFontSize(c, label);
-                return (
-                  <SvgText
-                    key={c.id + "-lbl"}
-                    x={c.cx}
-                    y={c.cy}
-                    fill={isVisited ? "#FFFFFF" : "#2D362F"}
-                    fontSize={fontSize}
-                    fontWeight="700"
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    alignmentBaseline="central"
-                    pointerEvents="none"
-                    style={{ pointerEvents: "none", userSelect: "none" }}
-                  >
-                    {label}
-                  </SvgText>
-                );
-              })}
-          </Svg>
+              {zoomProv !== "전국" &&
+                zoomCities.map((c) => {
+                  const st = tripCityStats[c.id];
+                  const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+                  const label = shortCityLabel(c.city);
+                  const fontSize = cityLabelFontSize(c, label);
+                  // 100% 배율에서 깨알처럼 안 보이는 초소형 시·군은 숨겼다가 확대 시 자연스럽게 표시
+                  const isVisible =
+                    fontSize * currentZoom >= minReadableSvgFont || selectedId === c.id;
+                  if (!isVisible) return null;
+                  return (
+                    <SvgText
+                      key={c.id + "-lbl"}
+                      x={c.cx}
+                      y={c.cy}
+                      fill={isVisited ? "#FFFFFF" : "#2D362F"}
+                      fontSize={fontSize}
+                      fontWeight="700"
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      alignmentBaseline="central"
+                      pointerEvents="none"
+                      style={{ pointerEvents: "none", userSelect: "none" }}
+                    >
+                      {label}
+                    </SvgText>
+                  );
+                })}
+            </Svg>
+          )}
         </InteractiveMapViewport>
 
         <View
@@ -731,6 +816,97 @@ export default function KoreaCityMap({
     </View>
   );
 
+  const renderRegionCityList = () => {
+    if (zoomProv === "전국" || !sortedZoomCities.length) return null;
+    return (
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderColor: theme.line,
+          paddingTop: 10,
+          gap: 8,
+        }}
+      >
+        <TossPressable
+          accessibilityRole="button"
+          onPress={() => setShowCityList((v) => !v)}
+          hoverBg={theme.inputBg}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingVertical: 6,
+            paddingHorizontal: 8,
+            borderRadius: 10,
+          }}
+        >
+          <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
+            {zoomProv} 시·군 목록 ({sortedZoomCities.length}곳)
+          </Text>
+          <Icon
+            name={showCityList ? "chevron-up" : "chevron-down"}
+            size={15}
+            color={theme.inkSub}
+          />
+        </TossPressable>
+
+        {showCityList && (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {sortedZoomCities.map((c) => {
+              const st = tripCityStats[c.id];
+              const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+              const isPlanned = !isVisited && st && st.planned > 0;
+              const isSelected = selectedId === c.id;
+              return (
+                <Pressable
+                  key={c.id + "-chip"}
+                  accessibilityRole="button"
+                  onPress={() => setSelectedId((cur) => (cur === c.id ? null : c.id))}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: isSelected
+                      ? theme.greenDark
+                      : isVisited
+                        ? "#BCE3C2"
+                        : isPlanned
+                          ? "#FBD38D"
+                          : theme.line,
+                    backgroundColor: isVisited
+                      ? theme.greenSoft
+                      : isPlanned
+                        ? "#FFF7ED"
+                        : theme.surfaceTint,
+                  }}
+                >
+                  {isVisited && <Icon name="check" size={11} color={theme.greenDark} />}
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: isSelected || isVisited ? "700" : "600",
+                      color: isVisited
+                        ? theme.greenDark
+                        : isPlanned
+                          ? "#C05621"
+                          : theme.inkSub,
+                    }}
+                  >
+                    {shortCityLabel(c.city)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    );
+  };
+
   return (
     <View
       style={{
@@ -817,6 +993,7 @@ export default function KoreaCityMap({
       {renderProvinceChips()}
       {renderSvgMap(false)}
       {renderSelectionCard(false)}
+      {renderRegionCityList()}
 
       {/* 지도 전체보기 모달 */}
       <Modal
@@ -930,6 +1107,7 @@ export default function KoreaCityMap({
                 {renderSvgMap(true)}
                 <View style={{ width: isWideModal ? 300 : "100%", gap: 14 }}>
                   {renderSelectionCard(true)}
+                  {renderRegionCityList()}
                   <View
                     style={{
                       backgroundColor: theme.surfaceTint,
