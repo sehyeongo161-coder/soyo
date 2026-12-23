@@ -73,12 +73,17 @@ export default function MapHome({
         trip={trip}
         fitVersion={reload}
         onSelect={(v) => {
-          if (v && typeof v === "object" && v.candidateId) {
-            onSelectPlace?.({ candidateId: v.candidateId });
+          if (v && typeof v === "object") {
+            if (v.candidateId) {
+              onSelectPlace?.({ candidateId: v.candidateId, openInfo: !!v.openInfo });
+              return;
+            }
+            const chosen = trip.days[day].items[(v.n || 0) - 1];
+            if (chosen) onSelectPlace?.({ id: chosen.id, openInfo: !!v.openInfo });
             return;
           }
           const chosen = trip.days[day].items[v - 1];
-          if (chosen) onSelectPlace?.({ id: chosen.id });
+          if (chosen) onSelectPlace?.({ id: chosen.id, openInfo: false });
         }}
         stops={route}
         candidates={candidates}
