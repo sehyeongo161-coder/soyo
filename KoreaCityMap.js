@@ -196,7 +196,9 @@ export default function KoreaCityMap({
         }}
       >
         <Svg width="100%" height="100%" viewBox={activeViewBox}>
-          {mapData.cities.map((c) => {
+          {[...mapData.cities]
+            .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
+            .map((c) => {
             const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
             const st = tripCityStats[c.id];
             const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
@@ -216,13 +218,13 @@ export default function KoreaCityMap({
             }
 
             const stroke = isSelected
-              ? "#181C19"
+              ? "#1E5F29"
               : inFocusProv
                 ? "#FFFFFF"
                 : "#E5EAE3";
             const strokeWidth = isSelected
-              ? Math.max(1.2, vbWidth / 220)
-              : Math.max(0.55, vbWidth / 520);
+              ? Math.max(0.9, vbWidth / 280)
+              : Math.max(0.5, vbWidth / 560);
 
             return (
               <Path
