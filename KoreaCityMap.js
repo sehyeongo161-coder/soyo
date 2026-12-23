@@ -258,6 +258,7 @@ export default function KoreaCityMap({
                 stroke={stroke}
                 strokeWidth={strokeWidth}
                 strokeLinejoin="round"
+                style={{ cursor: "pointer" }}
                 onPress={() => handleCityPress(c)}
                 onMouseEnter={() => setHoveredId(c.id)}
                 onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
@@ -281,7 +282,8 @@ export default function KoreaCityMap({
                   fontWeight="700"
                   textAnchor="middle"
                   alignmentBaseline="central"
-                  onPress={() => handleCityPress(c)}
+                  pointerEvents="none"
+                  style={{ pointerEvents: "none", userSelect: "none" }}
                 >
                   {label}
                 </SvgText>
