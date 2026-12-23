@@ -1,6 +1,6 @@
 const {valid}=require('./route')
 const {createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
-function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandidate,tint='#49B838',initialPin,pick},onPick){
+function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandidate,tint='#49B838',initialPin,pick},onPick,onSelect){
  const point=p=>new m.LatLng(p[0],p[1])
  const validCandidates=candidates.filter(s=>valid(s.p))
  const all=[...stops,...validCandidates]
@@ -24,16 +24,17 @@ function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandida
  return pin
  }
  const popup=new m.InfoWindow({content:' ',borderWidth:0,pixelOffset:new m.Point(0,-6)})
- function bind(pin,s){
- const show=()=>{const label=document.createElement('div');label.textContent=s.title;label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:210px';popup.setContent(label);popup.open(map,pin)}
- listen(pin,'click',show)
+ function bind(pin,s,isCandidate){
+ const trigger=()=>onSelect?.(isCandidate?{candidateId:s.id}:s.n)
+ const show=()=>{const label=document.createElement('div');label.textContent=s.title;label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:210px;cursor:pointer';label.addEventListener?.('click',e=>{e.stopPropagation();trigger()});popup.setContent(label);popup.open(map,pin)}
+ listen(pin,'click',()=>{show();trigger()})
  if(s===selected)show()
  }
  validCandidates.forEach(s=>{
  const pin=new m.Marker({map,position:point(s.p),zIndex:s===selected?1000:1,icon:{content:createCandidateNode(s.type,s===selected),anchor:new m.Point(CANDIDATE_SIZE/2,CANDIDATE_SIZE/2)}})
- layers.push(pin);bind(pin,s)
+ layers.push(pin);bind(pin,s,true)
  })
- stops.forEach((s,i)=>bind(marker(path[i],s.n,s===selected,s.type),s))
+ stops.forEach((s,i)=>bind(marker(path[i],s.n,s===selected,s.type),s,false))
  let draft=initialPin?marker(point(initialPin),'+',true):null
  listen(map,'click',e=>{
  popup.close()

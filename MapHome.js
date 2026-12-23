@@ -72,9 +72,13 @@ export default function MapHome({
       <RouteMap
         trip={trip}
         fitVersion={reload}
-        onSelect={(n) => {
-          const chosen = trip.days[day].items[n - 1];
-          if (chosen) onSelectPlace?.(chosen);
+        onSelect={(v) => {
+          if (v && typeof v === "object" && v.candidateId) {
+            onSelectPlace?.({ candidateId: v.candidateId });
+            return;
+          }
+          const chosen = trip.days[day].items[v - 1];
+          if (chosen) onSelectPlace?.({ id: chosen.id });
         }}
         stops={route}
         candidates={candidates}

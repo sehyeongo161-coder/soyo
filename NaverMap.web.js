@@ -17,9 +17,10 @@ function sdk(){
  })
  return loading
 }
-export default function NaverMap({children,onPick,...options}){
- const root=useRef(null), callback=useRef(onPick)
+export default function NaverMap({children,onPick,onSelect,...options}){
+ const root=useRef(null), callback=useRef(onPick), selectCb=useRef(onSelect)
  callback.current=onPick
+ selectCb.current=onSelect
  const [failed,fail]=useState(false)
  const config=JSON.stringify({...options,pick:!!onPick})
  const enabled=client&&typeof window!=='undefined'&&/^https?:$/.test(window.location.protocol)
@@ -32,7 +33,7 @@ export default function NaverMap({children,onPick,...options}){
  sdk().then(m=>{
  if(!active||unavailable)return
  clearTimeout(timer)
- dispose=drawNaver(m,root.current,JSON.parse(config),p=>callback.current?.(p))
+ dispose=drawNaver(m,root.current,JSON.parse(config),p=>callback.current?.(p),v=>selectCb.current?.(v))
  }).catch(fallback)
  return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback);try{dispose?.()}catch(error){console.warn("NAVER map cleanup failed",error)}}
  },[config,failed,enabled])
