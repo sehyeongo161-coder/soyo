@@ -174,9 +174,25 @@ export default function PlaceInfoPopup({
     currentPos,
   );
 
+  const popupFeatures = () => {
+    if (typeof window === "undefined") return "";
+    const w = Math.min(980, Math.max(420, Math.round(window.screen.availWidth * 0.78)));
+    const h = Math.min(780, Math.max(540, Math.round(window.screen.availHeight * 0.82)));
+    const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
+    const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
+    return `popup=yes,width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+  };
+
   const openUrl = (url) => {
     if (!url) return;
     if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (isDesktop) {
+        const pop = window.open(url, "soyoPlaceWindow", popupFeatures());
+        if (pop) {
+          pop.focus?.();
+          return;
+        }
+      }
       window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
@@ -191,15 +207,21 @@ export default function PlaceInfoPopup({
       typeof navigator !== "undefined" &&
       navigator.geolocation
     ) {
-      // 동기 클릭 시점에 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
-      const pending = window.open("", "_blank");
+      // 동기 클릭 시점에 팝업/탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
+      const pending = isDesktop
+        ? window.open("", "soyoPlaceWindow", popupFeatures()) || window.open("", "_blank")
+        : window.open("", "_blank");
       let settled = false;
       const finish = (pos) => {
         if (settled) return;
         settled = true;
         const url = buildDirectionUrl(trip, data, isDesktop, pos);
-        if (pending && !pending.closed) pending.location.href = url;
-        else openUrl(url);
+        if (pending && !pending.closed) {
+          pending.location.href = url;
+          pending.focus?.();
+        } else {
+          openUrl(url);
+        }
       };
       const timer = setTimeout(() => finish(null), 2500);
       navigator.geolocation.getCurrentPosition(

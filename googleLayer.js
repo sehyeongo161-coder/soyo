@@ -32,19 +32,19 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    candidates.forEach(s=>{
      const active=s.id===next.focusCandidate;
      const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:createCandidateNode(s.type,active),anchorTop:"-50%",zIndex:active?1000:1});
-     const show=()=>{const label=document.createElement("span");label.textContent=s.title;info.setContent(label);info.open({map,anchor:marker})};
-     handles.push(marker.addListener("click",()=>{show();map.panTo(latLng(s.p))}));
+     const show=()=>{const label=document.createElement("span");label.textContent=s.title;if(label.style)label.style.cursor="pointer";label.addEventListener?.("click",()=>onSelect({candidateId:s.id}));info.setContent(label);info.open({map,anchor:marker})};
+     handles.push(marker.addListener("click",()=>{show();map.panTo(latLng(s.p));onSelect({candidateId:s.id})}));
      markers.push(marker);if(active)show();
    });
    stops.forEach(s=>{
      const node=createMarkerNode(s.n,s.type,next.tint,s.n===next.focus);
      const marker=new g.marker.AdvancedMarkerElement({map,position:latLng(s.p),title:s.title,content:node,anchorTop:"-50%",zIndex:s.n===next.focus?1000:2});
+     const makeLabel=()=>{const label=document.createElement("span");label.textContent=s.title;if(label.style)label.style.cursor="pointer";label.addEventListener?.("click",()=>onSelect(s.n));return label};
      handles.push(marker.addListener("click",()=>{
-       const label=document.createElement("span");label.textContent=s.title;
-       info.setContent(label);info.open({map,anchor:marker});map.panTo(latLng(s.p));onSelect(s.n);
+       info.setContent(makeLabel());info.open({map,anchor:marker});map.panTo(latLng(s.p));onSelect(s.n);
      }));
      markers.push(marker);
-     if(s.n===next.focus){const label=document.createElement("span");label.textContent=s.title;info.setContent(label);info.open({map,anchor:marker})}
+     if(s.n===next.focus){info.setContent(makeLabel());info.open({map,anchor:marker})}
    });
    if(stops.length>1)lines.push(new g.Polyline({map,path:stops.map(s=>latLng(s.p)),geodesic:true,
      strokeColor:next.tint||"#49B838",strokeOpacity:0,strokeWeight:4,
