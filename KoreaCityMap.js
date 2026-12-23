@@ -104,6 +104,7 @@ export default function KoreaCityMap({
   const [selectedId, setSelectedId] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [mapScale, setMapScale] = useState(1);
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
 
@@ -183,46 +184,34 @@ export default function KoreaCityMap({
     return mapData.cities.filter((c) => focusProvinces.has(c.province));
   }, [focusProvinces]);
 
-  const baseLabelSize = Math.max(4.5, Math.min(8.4, vbWidth / 34));
+  const baseLabelSize = Math.max(3.6, Math.min(6.4, vbWidth / 44));
 
   const cityLabelFontSize = (c, label) => {
-    const charUnits = Math.max(1.2, label.length * 1.04);
-    const fitW = c.mw ? (c.mw * 0.84) / charUnits : baseLabelSize;
-    const fitH = c.mh ? c.mh * 0.52 : baseLabelSize;
-    return Math.max(2.2, Math.min(baseLabelSize, fitW, fitH));
+    const charUnits = Math.max(1.2, label.length * 1.05);
+    const fitW = c.mw ? (c.mw * 0.66) / charUnits : baseLabelSize;
+    const fitH = c.mh ? c.mh * 0.56 : baseLabelSize;
+    return Math.max(1.8, Math.min(baseLabelSize, fitW, fitH));
   };
 
-  const renderSvgMap = (isFull = false) => (
-    <View
-      style={{
-        backgroundColor: "#F5F8F4",
-        borderRadius: 16,
-        padding: isFull ? 16 : 10,
-        alignItems: "center",
-        justifyContent: "center",
-        overflow: "hidden",
-        flex: isFull && isWideModal ? 1 : undefined,
-      }}
-    >
-      <View
-        style={{
-          width: "100%",
-          maxWidth: isFull
-            ? zoomProv === "전국"
-              ? 460
-              : 560
-            : zoomProv === "전국"
-              ? compact
-                ? 250
-                : 320
-              : 320,
-          aspectRatio: Math.max(0.62, Math.min(1.5, aspectRatio)),
-        }}
-      >
-        <Svg width="100%" height="100%" viewBox={activeViewBox}>
-          {[...mapData.cities]
-            .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
-            .map((c) => {
+  const clampedAspect = Math.max(0.62, Math.min(1.5, aspectRatio));
+
+  const renderSvgMap = (isFull = false) => {
+    const useScrollCanvas = isFull || zoomProv !== "전국";
+    const scale = isFull ? mapScale : 1;
+    const canvasWidth = isFull
+      ? Math.round((zoomProv === "전국" ? 500 : 680) * scale)
+      : zoomProv === "전국"
+        ? compact
+          ? 310
+          : 390
+        : 480;
+    const canvasHeight = Math.round(canvasWidth / clampedAspect);
+
+    const svgNode = (
+      <Svg width="100%" height="100%" viewBox={activeViewBox}>
+        {[...mapData.cities]
+          .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
+          .map((c) => {
             const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
             const st = tripCityStats[c.id];
             const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
@@ -266,56 +255,164 @@ export default function KoreaCityMap({
             );
           })}
 
-          {zoomProv !== "전국" &&
-            zoomCities.map((c) => {
-              const st = tripCityStats[c.id];
-              const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
-              const label = shortCityLabel(c.city);
-              const fontSize = cityLabelFontSize(c, label);
-              return (
-                <SvgText
-                  key={c.id + "-lbl"}
-                  x={c.cx}
-                  y={c.cy}
-                  fill={isVisited ? "#FFFFFF" : "#2D362F"}
-                  fontSize={fontSize}
-                  fontWeight="700"
-                  textAnchor="middle"
-                  alignmentBaseline="central"
-                  pointerEvents="none"
-                  style={{ pointerEvents: "none", userSelect: "none" }}
-                >
-                  {label}
-                </SvgText>
-              );
-            })}
-        </Svg>
-      </View>
+        {zoomProv !== "전국" &&
+          zoomCities.map((c) => {
+            const st = tripCityStats[c.id];
+            const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+            const label = shortCityLabel(c.city);
+            const fontSize = cityLabelFontSize(c, label);
+            return (
+              <SvgText
+                key={c.id + "-lbl"}
+                x={c.cx}
+                y={c.cy}
+                fill={isVisited ? "#FFFFFF" : "#2D362F"}
+                fontSize={fontSize}
+                fontWeight="700"
+                textAnchor="middle"
+                dominantBaseline="central"
+                alignmentBaseline="central"
+                pointerEvents="none"
+                style={{ pointerEvents: "none", userSelect: "none" }}
+              >
+                {label}
+              </SvgText>
+            );
+          })}
+      </Svg>
+    );
 
+    return (
       <View
         style={{
-          flexDirection: "row",
+          backgroundColor: "#F5F8F4",
+          borderRadius: 16,
+          padding: isFull ? 16 : 10,
           alignItems: "center",
           justifyContent: "center",
-          gap: 14,
-          marginTop: isFull ? 12 : 8,
+          overflow: "hidden",
+          flex: isFull && isWideModal ? 1 : undefined,
         }}
       >
-        {[
-          { label: "다녀온 곳", color: "#44AD53" },
-          { label: "예정", color: "#F6AD55" },
-          { label: "미방문", color: "#DCE3DA" },
-        ].map((item) => (
-          <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
-            <Text style={{ fontSize: 11.5, color: theme.inkSub, fontWeight: "600" }}>
-              {item.label}
-            </Text>
+        {isFull && (
+          <View
+            style={{
+              width: "100%",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              gap: 6,
+              marginBottom: 8,
+            }}
+          >
+            <TossPressable
+              accessibilityLabel="지도 축소"
+              onPress={() => setMapScale((s) => Math.max(0.8, Math.round((s - 0.3) * 10) / 10))}
+              hoverBg="#E6ECE7"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                backgroundColor: theme.surface,
+                borderWidth: 1,
+                borderColor: theme.line,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>−</Text>
+            </TossPressable>
+            <TossPressable
+              accessibilityLabel="지도 배율 초기화"
+              onPress={() => setMapScale(1)}
+              hoverBg="#E6ECE7"
+              style={{
+                paddingHorizontal: 8,
+                height: 28,
+                borderRadius: 8,
+                backgroundColor: theme.surface,
+                borderWidth: 1,
+                borderColor: theme.line,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                {Math.round(mapScale * 100)}%
+              </Text>
+            </TossPressable>
+            <TossPressable
+              accessibilityLabel="지도 확대"
+              onPress={() => setMapScale((s) => Math.min(2.2, Math.round((s + 0.3) * 10) / 10))}
+              hoverBg="#E6ECE7"
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                backgroundColor: theme.surface,
+                borderWidth: 1,
+                borderColor: theme.line,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>+</Text>
+            </TossPressable>
           </View>
-        ))}
+        )}
+
+        {useScrollCanvas ? (
+          <ScrollView
+            horizontal
+            style={{ width: "100%" }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+            showsHorizontalScrollIndicator
+          >
+            <View style={{ width: canvasWidth, height: canvasHeight }}>
+              {svgNode}
+            </View>
+          </ScrollView>
+        ) : (
+          <View
+            style={{
+              width: "100%",
+              maxWidth: canvasWidth,
+              aspectRatio: clampedAspect,
+            }}
+          >
+            {svgNode}
+          </View>
+        )}
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 14,
+            marginTop: isFull ? 12 : 8,
+          }}
+        >
+          {[
+            { label: "다녀온 곳", color: "#44AD53" },
+            { label: "예정", color: "#F6AD55" },
+            { label: "미방문", color: "#DCE3DA" },
+          ].map((item) => (
+            <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
+              <Text style={{ fontSize: 11.5, color: theme.inkSub, fontWeight: "600" }}>
+                {item.label}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderSelectionCard = (closeOnAction = false) =>
     selectedCity ? (
