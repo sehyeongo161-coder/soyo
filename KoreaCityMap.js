@@ -183,7 +183,14 @@ export default function KoreaCityMap({
     return mapData.cities.filter((c) => focusProvinces.has(c.province));
   }, [focusProvinces]);
 
-  const labelFontSize = Math.max(5.5, Math.min(10, vbWidth / 34));
+  const baseLabelSize = Math.max(4.5, Math.min(8.4, vbWidth / 34));
+
+  const cityLabelFontSize = (c, label) => {
+    const charUnits = Math.max(1.2, label.length * 1.04);
+    const fitW = c.mw ? (c.mw * 0.84) / charUnits : baseLabelSize;
+    const fitH = c.mh ? c.mh * 0.52 : baseLabelSize;
+    return Math.max(2.2, Math.min(baseLabelSize, fitW, fitH));
+  };
 
   const renderSvgMap = (isFull = false) => (
     <View
@@ -262,19 +269,21 @@ export default function KoreaCityMap({
             zoomCities.map((c) => {
               const st = tripCityStats[c.id];
               const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+              const label = shortCityLabel(c.city);
+              const fontSize = cityLabelFontSize(c, label);
               return (
                 <SvgText
                   key={c.id + "-lbl"}
                   x={c.cx}
                   y={c.cy}
                   fill={isVisited ? "#FFFFFF" : "#2D362F"}
-                  fontSize={labelFontSize}
+                  fontSize={fontSize}
                   fontWeight="700"
                   textAnchor="middle"
                   alignmentBaseline="central"
                   onPress={() => handleCityPress(c)}
                 >
-                  {shortCityLabel(c.city)}
+                  {label}
                 </SvgText>
               );
             })}
