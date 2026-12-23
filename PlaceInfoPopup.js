@@ -77,14 +77,26 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
   const encoded = encodeURIComponent(query);
   const encodedReview = encodeURIComponent(reviewQuery);
 
-  const mapUrl =
-    place?.sourceLink && /^https?:\/\//.test(place.sourceLink)
-      ? place.sourceLink
-      : isGoogle
-        ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
-        : isDesktop
-          ? `https://map.naver.com/p/search/${encoded}`
-          : `https://m.map.naver.com/search2/search.naver?query=${encoded}`;
+  const isOfficialMapLink = (url) => {
+    if (!url || !/^https?:\/\//.test(url)) return false;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      if (isGoogle) {
+        return host.includes("google.") || host === "goo.gl" || host === "maps.app.goo.gl";
+      }
+      return host.endsWith("map.naver.com") || host.endsWith("place.naver.com") || host === "naver.me";
+    } catch {
+      return false;
+    }
+  };
+
+  const mapUrl = isOfficialMapLink(place?.sourceLink)
+    ? place.sourceLink
+    : isGoogle
+      ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
+      : isDesktop
+        ? `https://map.naver.com/p/search/${encoded}`
+        : `https://m.map.naver.com/search2/search.naver?query=${encoded}`;
 
   const directionUrl = buildDirectionUrl(trip, place, isDesktop, currentPos);
 
@@ -174,25 +186,9 @@ export default function PlaceInfoPopup({
     currentPos,
   );
 
-  const popupFeatures = () => {
-    if (typeof window === "undefined") return "";
-    const w = Math.min(980, Math.max(420, Math.round(window.screen.availWidth * 0.78)));
-    const h = Math.min(780, Math.max(540, Math.round(window.screen.availHeight * 0.82)));
-    const left = Math.max(0, Math.round((window.screen.availWidth - w) / 2));
-    const top = Math.max(0, Math.round((window.screen.availHeight - h) / 2));
-    return `popup=yes,width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`;
-  };
-
   const openUrl = (url) => {
     if (!url) return;
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      if (isDesktop) {
-        const pop = window.open(url, "soyoPlaceWindow", popupFeatures());
-        if (pop) {
-          pop.focus?.();
-          return;
-        }
-      }
       window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
@@ -207,10 +203,8 @@ export default function PlaceInfoPopup({
       typeof navigator !== "undefined" &&
       navigator.geolocation
     ) {
-      // 동기 클릭 시점에 팝업/탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
-      const pending = isDesktop
-        ? window.open("", "soyoPlaceWindow", popupFeatures()) || window.open("", "_blank")
-        : window.open("", "_blank");
+      // 동기 클릭 시점에 새 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
+      const pending = window.open("", "_blank");
       let settled = false;
       const finish = (pos) => {
         if (settled) return;
@@ -218,7 +212,6 @@ export default function PlaceInfoPopup({
         const url = buildDirectionUrl(trip, data, isDesktop, pos);
         if (pending && !pending.closed) {
           pending.location.href = url;
-          pending.focus?.();
         } else {
           openUrl(url);
         }
