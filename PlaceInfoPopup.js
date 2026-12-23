@@ -402,7 +402,6 @@ export default function PlaceInfoPopup({
               type={type}
               size={44}
               radius={14}
-              completed={isItem && !!data.completed}
             />
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
