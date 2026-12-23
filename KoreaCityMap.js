@@ -5,7 +5,7 @@ import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "
 
 const mapData = require("./koreaCitiesMap.json");
 
-const METRO_LIST = [
+const METRO_PROVINCES = new Set([
   "서울",
   "인천",
   "대전",
@@ -14,31 +14,43 @@ const METRO_LIST = [
   "대구",
   "울산",
   "부산",
+]);
+
+const REGION_GROUPS = [
+  { id: "전국", provinces: null },
+  { id: "수도권", provinces: ["서울", "인천", "경기"] },
+  { id: "강원권", provinces: ["강원"] },
+  { id: "충청권", provinces: ["대전", "세종", "충북", "충남"] },
+  { id: "전라권", provinces: ["광주", "전북", "전남"] },
+  { id: "경상권", provinces: ["대구", "부산", "울산", "경북", "경남"] },
+  { id: "제주", provinces: ["제주"] },
 ];
 
-const METRO_PROVINCES = new Set(METRO_LIST);
+function regionGroupOf(province) {
+  const found = REGION_GROUPS.find(
+    (g) => g.provinces && g.provinces.includes(province),
+  );
+  return found ? found.id : "전국";
+}
 
-// 도 확대 시 지리적으로 맞닿아 있거나 내부에 포함된 특·광역시를 함께 활성화
-const INCLUDED_METROS = {
-  경기: ["서울", "인천"],
-  충남: ["대전", "세종"],
-  전남: ["광주"],
-  경북: ["대구"],
-  경남: ["부산", "울산"],
-};
-
-const ZOOM_PROVINCES = [
-  "전국",
-  "경기",
-  "강원",
-  "충북",
-  "충남",
-  "전북",
-  "전남",
-  "경북",
-  "경남",
-  "제주",
-];
+function combinedViewBox(provinces) {
+  if (!provinces || !provinces.length) return mapData.viewBox;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const p of provinces) {
+    const vb = mapData.provinceViewBoxes[p];
+    if (!vb) continue;
+    const [x, y, w, h] = vb.split(" ").map(Number);
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x + w > maxX) maxX = x + w;
+    if (y + h > maxY) maxY = y + h;
+  }
+  if (!Number.isFinite(minX)) return mapData.viewBox;
+  return `${Math.round(minX)} ${Math.round(minY)} ${Math.round(maxX - minX)} ${Math.round(maxY - minY)}`;
+}
 
 function stripUnit(name) {
   return String(name || "")
@@ -122,10 +134,15 @@ export default function KoreaCityMap({
     return { visited, planned, total, pct };
   }, [manualVisitedSet, tripCityStats]);
 
-  const activeViewBox =
-    zoomProv !== "전국" && mapData.provinceViewBoxes[zoomProv]
-      ? mapData.provinceViewBoxes[zoomProv]
-      : mapData.viewBox;
+  const activeGroup = useMemo(
+    () => REGION_GROUPS.find((g) => g.id === zoomProv) || REGION_GROUPS[0],
+    [zoomProv],
+  );
+
+  const activeViewBox = useMemo(
+    () => combinedViewBox(activeGroup.provinces),
+    [activeGroup],
+  );
 
   const vbParts = activeViewBox.split(" ").map(Number);
   const vbWidth = vbParts[2] || mapData.width;
@@ -142,9 +159,9 @@ export default function KoreaCityMap({
   );
 
   const handleCityPress = (cityObj) => {
-    if (zoomProv === "전국" && !METRO_PROVINCES.has(cityObj.province)) {
-      // 전국 뷰에서 도 지역을 누르면 해당 도를 확대하면서 그 시·군을 바로 선택한다.
-      setZoomProv(cityObj.province);
+    if (zoomProv === "전국") {
+      // 전국 뷰에서 어느 시·군(광역시 포함)을 눌러도 해당 권역으로 확대하면서 바로 선택한다.
+      setZoomProv(regionGroupOf(cityObj.province));
       setSelectedId(cityObj.id);
       return;
     }
@@ -157,9 +174,9 @@ export default function KoreaCityMap({
   const isSelectedVisited = isSelectedManual || isSelectedTripDone;
 
   const focusProvinces = useMemo(() => {
-    if (zoomProv === "전국") return null;
-    return new Set([zoomProv, ...(INCLUDED_METROS[zoomProv] || [])]);
-  }, [zoomProv]);
+    if (!activeGroup.provinces) return null;
+    return new Set(activeGroup.provinces);
+  }, [activeGroup]);
 
   const zoomCities = useMemo(() => {
     if (!focusProvinces) return [];
@@ -383,102 +400,43 @@ export default function KoreaCityMap({
     );
 
   const renderProvinceChips = () => (
-    <View style={{ gap: 6 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 6,
-        }}
-      >
-        {ZOOM_PROVINCES.map((p) => {
-          const active = zoomProv === p;
-          return (
-            <Pressable
-              key={p}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                setZoomProv(p);
-                setSelectedId(null);
-              }}
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 6,
+      }}
+    >
+      {REGION_GROUPS.map((g) => {
+        const active = zoomProv === g.id;
+        return (
+          <Pressable
+            key={g.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              setZoomProv(g.id);
+              setSelectedId(null);
+            }}
+            style={{
+              paddingHorizontal: 11,
+              paddingVertical: 6,
+              borderRadius: 9,
+              backgroundColor: active ? theme.greenSoft : theme.inputBg,
+            }}
+          >
+            <Text
               style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-                backgroundColor: active ? theme.greenSoft : theme.inputBg,
+                fontSize: 12,
+                fontWeight: active ? "700" : "600",
+                color: active ? theme.greenDark : theme.inkSub,
               }}
             >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: active ? "700" : "600",
-                  color: active ? theme.greenDark : theme.inkSub,
-                }}
-              >
-                {p}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 5,
-        }}
-      >
-        {METRO_LIST.map((m) => {
-          const cid = `${m}:${m}`;
-          const st = tripCityStats[cid];
-          const isVisited = manualVisitedSet.has(cid) || (st && st.visited > 0);
-          const isPlanned = !isVisited && st && st.planned > 0;
-          const active = selectedId === cid;
-          return (
-            <Pressable
-              key={m}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                setSelectedId((cur) => (cur === cid ? null : cid));
-              }}
-              style={{
-                paddingHorizontal: 9,
-                paddingVertical: 5,
-                borderRadius: 99,
-                borderWidth: 1,
-                borderColor: active
-                  ? theme.ink
-                  : isVisited
-                    ? "#B7DFBC"
-                    : isPlanned
-                      ? "#F6CFA0"
-                      : theme.line,
-                backgroundColor: isVisited
-                  ? theme.greenSoft
-                  : isPlanned
-                    ? theme.warnSoft
-                    : theme.surface,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: active || isVisited ? "700" : "600",
-                  color: isVisited
-                    ? theme.greenDark
-                    : isPlanned
-                      ? theme.warn
-                      : theme.inkSub,
-                }}
-              >
-                {m}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+              {g.id}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 
