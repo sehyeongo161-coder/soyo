@@ -5,16 +5,27 @@ import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "
 
 const mapData = require("./koreaCitiesMap.json");
 
-const METRO_PROVINCES = new Set([
+const METRO_LIST = [
   "서울",
-  "부산",
-  "대구",
   "인천",
-  "광주",
   "대전",
-  "울산",
   "세종",
-]);
+  "광주",
+  "대구",
+  "울산",
+  "부산",
+];
+
+const METRO_PROVINCES = new Set(METRO_LIST);
+
+// 도 확대 시 지리적으로 맞닿아 있거나 내부에 포함된 특·광역시를 함께 활성화
+const INCLUDED_METROS = {
+  경기: ["서울", "인천"],
+  충남: ["대전", "세종"],
+  전남: ["광주"],
+  경북: ["대구"],
+  경남: ["부산", "울산"],
+};
 
 const ZOOM_PROVINCES = [
   "전국",
@@ -145,10 +156,15 @@ export default function KoreaCityMap({
   const isSelectedTripDone = !!(selectedTripInfo && selectedTripInfo.visited > 0);
   const isSelectedVisited = isSelectedManual || isSelectedTripDone;
 
-  const zoomCities = useMemo(() => {
-    if (zoomProv === "전국") return [];
-    return mapData.cities.filter((c) => c.province === zoomProv);
+  const focusProvinces = useMemo(() => {
+    if (zoomProv === "전국") return null;
+    return new Set([zoomProv, ...(INCLUDED_METROS[zoomProv] || [])]);
   }, [zoomProv]);
+
+  const zoomCities = useMemo(() => {
+    if (!focusProvinces) return [];
+    return mapData.cities.filter((c) => focusProvinces.has(c.province));
+  }, [focusProvinces]);
 
   const labelFontSize = Math.max(5.5, Math.min(10, vbWidth / 34));
 
@@ -181,7 +197,7 @@ export default function KoreaCityMap({
       >
         <Svg width="100%" height="100%" viewBox={activeViewBox}>
           {mapData.cities.map((c) => {
-            const inFocusProv = zoomProv === "전국" || c.province === zoomProv;
+            const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
             const st = tripCityStats[c.id];
             const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
             const isPlanned = !isVisited && st && st.planned > 0;
@@ -365,43 +381,102 @@ export default function KoreaCityMap({
     );
 
   const renderProvinceChips = () => (
-    <View
-      style={{
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 6,
-      }}
-    >
-      {ZOOM_PROVINCES.map((p) => {
-        const active = zoomProv === p;
-        return (
-          <Pressable
-            key={p}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => {
-              setZoomProv(p);
-              setSelectedId(null);
-            }}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 8,
-              backgroundColor: active ? theme.greenSoft : theme.inputBg,
-            }}
-          >
-            <Text
+    <View style={{ gap: 6 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 6,
+        }}
+      >
+        {ZOOM_PROVINCES.map((p) => {
+          const active = zoomProv === p;
+          return (
+            <Pressable
+              key={p}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                setZoomProv(p);
+                setSelectedId(null);
+              }}
               style={{
-                fontSize: 12,
-                fontWeight: active ? "700" : "600",
-                color: active ? theme.greenDark : theme.inkSub,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 8,
+                backgroundColor: active ? theme.greenSoft : theme.inputBg,
               }}
             >
-              {p}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: active ? "700" : "600",
+                  color: active ? theme.greenDark : theme.inkSub,
+                }}
+              >
+                {p}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 5,
+        }}
+      >
+        {METRO_LIST.map((m) => {
+          const cid = `${m}:${m}`;
+          const st = tripCityStats[cid];
+          const isVisited = manualVisitedSet.has(cid) || (st && st.visited > 0);
+          const isPlanned = !isVisited && st && st.planned > 0;
+          const active = selectedId === cid;
+          return (
+            <Pressable
+              key={m}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                setSelectedId((cur) => (cur === cid ? null : cid));
+              }}
+              style={{
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 99,
+                borderWidth: 1,
+                borderColor: active
+                  ? theme.ink
+                  : isVisited
+                    ? "#B7DFBC"
+                    : isPlanned
+                      ? "#F6CFA0"
+                      : theme.line,
+                backgroundColor: isVisited
+                  ? theme.greenSoft
+                  : isPlanned
+                    ? theme.warnSoft
+                    : theme.surface,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: active || isVisited ? "700" : "600",
+                  color: isVisited
+                    ? theme.greenDark
+                    : isPlanned
+                      ? theme.warn
+                      : theme.inkSub,
+                }}
+              >
+                {m}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 
