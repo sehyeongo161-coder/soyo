@@ -16,12 +16,15 @@ import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "
 
 const { placeSearchProvider } = require("./model");
 
-function buildExternalUrls(trip, place) {
+function buildExternalUrls(trip, place, isDesktop) {
   const isGoogle = placeSearchProvider(trip) === "google";
   const name = (place?.place || place?.name || "").trim();
   const address = (place?.address || "").trim();
+  const regionHint = address ? address.split(/\s+/).slice(0, 2).join(" ") : trip?.name || "";
   const query = [name, address].filter(Boolean).join(" ").trim() || trip?.name || "";
+  const reviewQuery = [regionHint, name].filter(Boolean).join(" ").trim() || query;
   const encoded = encodeURIComponent(query);
+  const encodedReview = encodeURIComponent(reviewQuery);
   const pos = Array.isArray(place?.position) ? place.position : null;
 
   const mapUrl =
@@ -29,19 +32,28 @@ function buildExternalUrls(trip, place) {
       ? place.sourceLink
       : isGoogle
         ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
-        : `https://map.naver.com/p/search/${encoded}`;
+        : isDesktop
+          ? `https://map.naver.com/p/search/${encoded}`
+          : `https://m.map.naver.com/search2/search.naver?query=${encoded}`;
 
   const directionUrl = isGoogle
     ? pos
       ? `https://www.google.com/maps/dir/?api=1&destination=${pos[0]},${pos[1]}`
       : `https://www.google.com/maps/dir/?api=1&destination=${encoded}`
-    : `https://map.naver.com/p/directions/-/-/-/transit?c=15.00,0,0,0,dh&search=${encoded}`;
+    : isDesktop
+      ? `https://map.naver.com/p/directions/-/-/-/transit?c=15.00,0,0,0,dh&search=${encoded}`
+      : `https://m.map.naver.com/route.nhn?menu=route&ename=${encodeURIComponent(name || query)}${pos ? `&ex=${pos[1]}&ey=${pos[0]}` : ""}`;
+
+  const reviewUrl = isGoogle
+    ? null
+    : `https://search.naver.com/search.naver?where=view&query=${encodedReview}`;
 
   return {
     isGoogle,
     mapLabel: isGoogle ? "구글 지도" : "네이버 지도",
     mapUrl,
     directionUrl,
+    reviewUrl,
   };
 }
 
@@ -92,7 +104,7 @@ export default function PlaceInfoPopup({
   const address = data.address || "";
   const assignedDays = target?.assignedDays || [];
   const hasPin = !!target?.hasPin;
-  const { mapLabel, mapUrl, directionUrl } = buildExternalUrls(trip, data);
+  const { mapLabel, mapUrl, directionUrl, reviewUrl } = buildExternalUrls(trip, data, isDesktop);
 
   const openUrl = (url) => {
     if (!url) return;
@@ -162,6 +174,16 @@ export default function PlaceInfoPopup({
       icon: "navigation",
       onPress: () => openUrl(directionUrl),
     },
+    ...(reviewUrl
+      ? [
+          {
+            key: "review",
+            label: "블로그 후기",
+            icon: "search",
+            onPress: () => openUrl(reviewUrl),
+          },
+        ]
+      : []),
     ...(hasPin && onFocusMap
       ? [
           {
