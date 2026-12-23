@@ -365,11 +365,12 @@ export default function KoreaCityMap({
     );
 
   const renderProvinceChips = () => (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
-      style={{ flexGrow: 0 }}
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 6,
+      }}
     >
       {ZOOM_PROVINCES.map((p) => {
         const active = zoomProv === p;
@@ -401,7 +402,7 @@ export default function KoreaCityMap({
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 
   return (
