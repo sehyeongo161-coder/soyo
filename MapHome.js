@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import RouteMap from "./RouteMap";
 import { CategoryBadge } from "./CategoryIcon";
@@ -20,32 +20,41 @@ export default function MapHome({
   onInspectFocus,
   onCloseMap,
   children,
-  scroll,
+  scroll: scrollRef,
   toolbar,
   footer,
   showMap = true,
   mode = "일정",
-  scrollInfo,
+  scrollInfo: scrollInfoRef,
   scrollEnabled = true,
 }) {
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
   const viewport = useRef(null);
   const [reload, setReload] = useState(0);
+  const listOffset = useRef(0);
+  const restorePending = useRef(true);
+  const attachScroll = useCallback((node) => {
+    scrollRef.current = node;
+    if (node) restorePending.current = true;
+  }, [scrollRef]);
+
+  const restoreListOffset = () => {
+    scrollRef.current?.scrollTo({ y: listOffset.current, animated: false });
+    if (scrollInfoRef) scrollInfoRef.current.offset = listOffset.current;
+  };
 
   const measureViewport = () =>
     viewport.current?.measureInWindow((x, y, w, h) => {
-      if (scrollInfo) Object.assign(scrollInfo.current, { top: y, height: h });
+      if (scrollInfoRef) Object.assign(scrollInfoRef.current, { top: y, height: h });
     });
 
-  useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [day, mode, scroll]);
-
-  // 목록 영역이 다시 마운트되면 새 ScrollView는 맨 위에서 시작하므로 측정값도 함께 초기화한다.
-  useEffect(() => {
-    if (scrollInfo) Object.assign(scrollInfo.current, { offset: 0 });
-  }, [showMap, desktop, scrollInfo]);
+  useLayoutEffect(() => {
+    listOffset.current = 0;
+    restorePending.current = true;
+    if (scrollInfoRef) scrollInfoRef.current.offset = 0;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [trip.id, day, mode, scrollRef, scrollInfoRef]);
 
   const item = trip.days[day].items.find((v) => v.id === focus?.id);
   const candidates = candidatePins(trip);
@@ -289,19 +298,26 @@ export default function MapHome({
   const content = (full = false) => (
     <View ref={viewport} onLayout={measureViewport} style={{ flex: 1, minHeight: 0 }}>
       <ScrollView
-        ref={scroll}
+        key={`${trip.id}-${day}-${mode}`}
+        ref={attachScroll}
         scrollEnabled={scrollEnabled}
         style={{ flex: 1, minHeight: 0 }}
         scrollEventThrottle={16}
         onScroll={(e) => {
-          if (scrollInfo)
-            Object.assign(scrollInfo.current, {
+          if (restorePending.current) return;
+          listOffset.current = e.nativeEvent.contentOffset.y;
+          if (scrollInfoRef)
+            Object.assign(scrollInfoRef.current, {
               offset: e.nativeEvent.contentOffset.y,
               height: e.nativeEvent.layoutMeasurement.height,
             });
         }}
         onContentSizeChange={(w, h) => {
-          if (scrollInfo) scrollInfo.current.contentHeight = h;
+          if (scrollInfoRef) scrollInfoRef.current.contentHeight = h;
+          if (restorePending.current) {
+            restoreListOffset();
+            restorePending.current = false;
+          }
         }}
         contentContainerStyle={
           full

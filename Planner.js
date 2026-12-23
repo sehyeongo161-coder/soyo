@@ -191,7 +191,8 @@ function Planner() {
   } = useWindowDimensions();
   const isDesktop = width >= 900;
   const [data, setData] = useState(null);
-  const latestData=useRef(data);latestData.current=data;
+  const latestData=useRef(data);
+  useEffect(() => { latestData.current = data; }, [data]);
   const set = update => setData(current => {const next=syncStatePlaces(typeof update === "function" ? update(current) : update);latestData.current=next;return next;});
   const path = usePathname();
   const page = path === "/trip" ? 0 : path === "/settings" ? 4 : 2;
@@ -805,11 +806,13 @@ function Planner() {
        });
      } else {
        const c = resolvedPlaceInfo.data;
-       const list = t.candidates?.places || [];
+       const group = c.candidateGroup;
+       if (!group || !Array.isArray(t.candidates?.[group])) return;
+       const list = t.candidates[group];
        patch({
          candidates: {
            ...t.candidates,
-           places: list.map(y => (y.savedPlaceKey === c.savedPlaceKey || y.id === c.id) ? { ...y, memo } : y)
+           [group]: list.map(y => y.id === c.id ? { ...y, memo } : y)
          }
        });
      }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, Pressable, Modal, Platform, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, ScrollView, Pressable, Modal, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 
@@ -101,6 +101,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
   const boxRef = useRef(null);
   const viewRef = useRef(view);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0, moved: false });
+  const pinchRef = useRef(null);
 
   useEffect(() => {
     viewRef.current = view;
@@ -187,6 +188,20 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
     };
 
     const onTouchStart = (e) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const [a, b] = e.touches;
+        const rect = el.getBoundingClientRect();
+        pinchRef.current = {
+          distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+          cx: (a.clientX + b.clientX) / 2 - rect.left - rect.width / 2,
+          cy: (a.clientY + b.clientY) / 2 - rect.top - rect.height / 2,
+          ...viewRef.current,
+        };
+        dragRef.current.active = false;
+        if (suppressClickRef) suppressClickRef.current = true;
+        return;
+      }
       if (e.touches.length !== 1) return;
       if (viewRef.current.zoom <= 1) return;
       const t = e.touches[0];
@@ -202,6 +217,21 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
     };
 
     const onTouchMove = (e) => {
+      if (e.touches.length === 2 && pinchRef.current) {
+        e.preventDefault();
+        const [a, b] = e.touches;
+        const start = pinchRef.current;
+        const zoom = clampVal(start.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / start.distance, 1, 4);
+        const rect = el.getBoundingClientRect();
+        const cx = (a.clientX + b.clientX) / 2 - rect.left - rect.width / 2;
+        const cy = (a.clientY + b.clientY) / 2 - rect.top - rect.height / 2;
+        const ratio = zoom / start.zoom;
+        const pan = clampPan(cx - (start.cx - start.x) * ratio, cy - (start.cy - start.y) * ratio, zoom);
+        const next = zoom <= 1.01 ? { zoom: 1, x: 0, y: 0 } : { zoom, ...pan };
+        viewRef.current = next;
+        setView(next);
+        return;
+      }
       const d = dragRef.current;
       if (!d.active || e.touches.length !== 1) return;
       const t = e.touches[0];
@@ -218,7 +248,16 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
       }
     };
 
-    const onTouchEnd = () => {
+    const onTouchEnd = (e) => {
+      if (pinchRef.current) {
+        // Keep remaining fingers from selecting a city or jumping into a drag.
+        if (e.touches.length) return;
+        pinchRef.current = null;
+        if (suppressClickRef) {
+          setTimeout(() => { suppressClickRef.current = false; }, 80);
+        }
+        return;
+      }
       const d = dragRef.current;
       if (!d.active) return;
       const wasMoved = d.moved;
@@ -252,9 +291,10 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
     el.addEventListener("mouseleave", onBoxMouseLeave);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
-    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
     el.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
 
     return () => {
       el.removeEventListener("wheel", onWheel);
@@ -266,6 +306,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
     };
   }, [suppressClickRef]);
 
@@ -289,17 +330,18 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           gap: 8,
         }}
       >
-        <Text style={{ fontSize: 11, color: theme.gray, fontWeight: "600" }}>
-          드래그 이동 · 휠 확대
+        <Text style={{ flex: 1, fontSize: 11, color: theme.gray, fontWeight: "600" }}>
+          드래그 이동 · 두 손가락/휠 확대
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <TossPressable
             accessibilityLabel="지도 축소"
+            hitSlop={6}
             onPress={() => stepZoom(-0.35)}
             hoverBg="#E6ECE7"
             style={{
-              width: 26,
-              height: 26,
+              width: 36,
+              height: 36,
               borderRadius: 8,
               backgroundColor: theme.surface,
               borderWidth: 1,
@@ -312,11 +354,13 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           </TossPressable>
           <TossPressable
             accessibilityLabel="지도 위치·배율 초기화"
+            hitSlop={6}
             onPress={() => setView({ zoom: 1, x: 0, y: 0 })}
             hoverBg="#E6ECE7"
             style={{
               paddingHorizontal: 7,
-              height: 26,
+              minWidth: 44,
+              height: 36,
               borderRadius: 8,
               backgroundColor: theme.surface,
               borderWidth: 1,
@@ -331,11 +375,12 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           </TossPressable>
           <TossPressable
             accessibilityLabel="지도 확대"
+            hitSlop={6}
             onPress={() => stepZoom(0.35)}
             hoverBg="#E6ECE7"
             style={{
-              width: 26,
-              height: 26,
+              width: 36,
+              height: 36,
               borderRadius: 8,
               backgroundColor: theme.surface,
               borderWidth: 1,
@@ -362,7 +407,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
-          touchAction: view.zoom > 1 ? "none" : "pan-y",
+          touchAction: "none",
         }}
       >
         <View
@@ -437,6 +482,7 @@ export default function KoreaCityMap({
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [showCityList, setShowCityList] = useState(false);
+  const [citySearch, setCitySearch] = useState({ region: "전국", text: "" });
   const suppressClickRef = useRef(false);
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
@@ -818,6 +864,10 @@ export default function KoreaCityMap({
 
   const renderRegionCityList = () => {
     if (zoomProv === "전국" || !sortedZoomCities.length) return null;
+    const searchText = citySearch.region === zoomProv ? citySearch.text : "";
+    const filteredCities = sortedZoomCities.filter((c) =>
+      `${c.province}${c.city}`.includes(searchText.trim().replace(/\s+/g, "")),
+    );
     return (
       <View
         style={{
@@ -851,8 +901,18 @@ export default function KoreaCityMap({
         </TossPressable>
 
         {showCityList && (
+          <View style={{ gap: 10 }}>
+          <TextInput
+            accessibilityLabel="권역 시·군 검색"
+            placeholder="시·군 이름 검색"
+            placeholderTextColor={theme.gray}
+            value={searchText}
+            onChangeText={(text) => setCitySearch({ region: zoomProv, text })}
+            style={{ minHeight: 40, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: theme.line, borderRadius: 10, color: theme.ink, backgroundColor: theme.surface }}
+          />
+          {!filteredCities.length && <Text style={{ color: theme.gray }}>검색 결과가 없어요</Text>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {sortedZoomCities.map((c) => {
+            {filteredCities.map((c) => {
               const st = tripCityStats[c.id];
               const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
               const isPlanned = !isVisited && st && st.planned > 0;
@@ -867,7 +927,8 @@ export default function KoreaCityMap({
                     alignItems: "center",
                     gap: 4,
                     paddingHorizontal: 9,
-                    paddingVertical: 5,
+                    paddingVertical: 10,
+                    minHeight: 36,
                     borderRadius: 8,
                     borderWidth: 1,
                     borderColor: isSelected
@@ -901,6 +962,7 @@ export default function KoreaCityMap({
                 </Pressable>
               );
             })}
+          </View>
           </View>
         )}
       </View>

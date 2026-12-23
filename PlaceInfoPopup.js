@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -90,8 +92,9 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
     }
   };
 
-  const mapUrl = isOfficialMapLink(place?.sourceLink)
-    ? place.sourceLink
+  const officialLink = [place?.sourceLink, place?.link].find(isOfficialMapLink);
+  const mapUrl = officialLink
+    ? officialLink
     : isGoogle
       ? `https://www.google.com/maps/search/?api=1&query=${encoded}`
       : isDesktop
@@ -133,6 +136,7 @@ export default function PlaceInfoPopup({
   const [copied, setCopied] = useState(false);
   const [editingMemo, setEditingMemo] = useState(false);
   const [currentPos, setCurrentPos] = useState(null);
+  const memoScroll = useRef(null);
 
   const data = target?.data || null;
   const isItem = target?.kind === "item";
@@ -143,6 +147,17 @@ export default function PlaceInfoPopup({
         ? ""
         : String(data.memo);
   const [memoDraft, setMemoDraft] = useState(memoText);
+
+  useEffect(() => {
+    if (!visible || !editingMemo || isDesktop) return;
+    const scrollToMemo = () => memoScroll.current?.scrollToEnd({ animated: true });
+    const timer = setTimeout(scrollToMemo, 100);
+    const subscription = Keyboard.addListener("keyboardDidShow", scrollToMemo);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [visible, editingMemo, isDesktop]);
 
   useEffect(() => {
     if (visible && data) {
@@ -336,7 +351,9 @@ export default function PlaceInfoPopup({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View
+      <KeyboardAvoidingView
+        enabled={!isDesktop && Platform.OS !== "web"}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{
           flex: 1,
           backgroundColor: "rgba(17, 25, 23, 0.42)",
@@ -447,6 +464,14 @@ export default function PlaceInfoPopup({
           </View>
 
           <ScrollView
+            ref={memoScroll}
+            keyboardShouldPersistTaps="handled"
+            onLayout={() => {
+              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: true });
+            }}
+            onContentSizeChange={() => {
+              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: true });
+            }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
               paddingHorizontal: 22,
@@ -456,7 +481,7 @@ export default function PlaceInfoPopup({
             }}
           >
             {/* 네이버지도 스타일 퀵 액션 버튼 바 */}
-            <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: isDesktop ? "nowrap" : "wrap", gap: 8 }}>
               {quickActions.map((act) => (
                 <TossPressable
                   key={act.key}
@@ -465,7 +490,9 @@ export default function PlaceInfoPopup({
                   hoverBg={act.accent ? theme.greenSoftHover : "#EAECE9"}
                   scaleTo={0.96}
                   style={{
-                    flex: 1,
+                    flexGrow: 1,
+                    flexBasis: isDesktop ? 0 : "30%",
+                    minWidth: isDesktop ? 0 : 90,
                     paddingVertical: 11,
                     paddingHorizontal: 6,
                     borderRadius: 14,
@@ -733,7 +760,7 @@ export default function PlaceInfoPopup({
             )}
           </ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
