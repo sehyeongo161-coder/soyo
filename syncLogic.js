@@ -75,7 +75,7 @@ function syncPayload(state) {
   const body = {
     version: 7,
     destinations: state.destinations,
-    ...(visitedCities.length ? { visitedCities } : {}),
+    ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
   };
   const payload = JSON.stringify(body);

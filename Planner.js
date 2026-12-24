@@ -217,6 +217,9 @@ function Planner() {
   const [dragging, setDragging] = useState(false);
   const [placePicker, showPlaces] = useState(null);
   const [form, F] = useState(null);
+  const formRef = useRef(null);
+  useEffect(() => { formRef.current = form; }, [form]);
+  const externalRef = useRef(null);
   const [notice, N] = useState("");
   const [err, E] = useState("");
   const [busy, B] = useState(false);
@@ -233,6 +236,7 @@ function Planner() {
   }, []);
   useEffect(() => {
     if (!data) return;
+    if (externalRef.current === data) return;
     queue.current = queue.current.then(async () => {
       await AsyncStorage.setItem(key, JSON.stringify(data));
       if ((data.visitedCities && data.visitedCities.length > 0) || (data.visitedCityMeta && Object.keys(data.visitedCityMeta).length > 0)) {
@@ -258,6 +262,7 @@ function Planner() {
       if (e.key !== key || !e.newValue) return;
       try {
         const parsed = syncStatePlaces(validateState(JSON.parse(e.newValue)));
+        externalRef.current = parsed;
         latestData.current = parsed;
         setData(parsed);
       } catch {}
@@ -274,8 +279,8 @@ function Planner() {
   async function restoreCloud(value,expected) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
-    // 구버전 캐시 기기가 visitedCities 없이 올린 스냅샷이 와도 로컬 발자취가 통째로 날아가지 않도록 보호
-    if ((!next.visitedCities || next.visitedCities.length === 0) && cur?.visitedCities?.length > 0) {
+    // 구버전 캐시 기기가 visitedCities 필드 자체 없이 올린 스냅샷이 와도 로컬 발자취가 날아가지 않도록 보호
+    if (next.visitedCities === undefined && cur?.visitedCities?.length > 0) {
       next = {
         ...next,
         visitedCities: cur.visitedCities,
@@ -283,9 +288,9 @@ function Planner() {
       };
     }
     const work=queue.current.then(async()=>{
-      if(syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
-      if(syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(key,JSON.stringify(next));
       if(syncPayload(latestData.current)!==expected){
         await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
@@ -294,6 +299,7 @@ function Planner() {
     });
     queue.current=work.catch(()=>{});
     await work;
+    return next;
   }
   async function restoreBackup(value) {
     const next=syncStatePlaces(validateState(value));
@@ -399,7 +405,7 @@ function Planner() {
           visitedCityMeta: liveMeta,
         };
       });
-      setTimeout(() => cloud.sync("push-force"), 150);
+      setTimeout(() => cloud.sync(), 150);
     }
     return { addedCities, addedVisits, totalCities: citySet.size };
   }
