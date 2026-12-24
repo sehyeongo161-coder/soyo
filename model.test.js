@@ -220,3 +220,17 @@ test("candidate pins are unassigned only and never include places without coordi
  assert.equal(routeFor(trip,0).length,0);
  assert.equal(routeFor(trip,1).length,1);
 });
+test("overseas trips resolve local currency, convert both directions, and support custom exchange rates",()=>{
+ const { tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel } = require("./model");
+ assert.equal(tripCurrency({scope:"domestic",province:"전남",name:"구례"}),null);
+ const tw=tripCurrency({scope:"overseas",province:"대만",name:"타이베이",basic:{}});
+ assert.equal(tw.code,"TWD");
+ assert.equal(tw.symbol,"NT$");
+ assert.equal(foreignToKrw(100,tw),4400);
+ assert.equal(Math.round(krwToForeign(4400,tw)),100);
+ assert.equal(formatForeignMoney(1250,tw),"NT$1,250");
+ const customJp=tripCurrency({scope:"overseas",province:"일본",name:"도쿄",basic:{exchangeRate:9.5}});
+ assert.equal(customJp.code,"JPY");
+ assert.equal(foreignToKrw(1000,customJp),9500);
+ assert.equal(formatRateLabel(customJp),"100 JPY = 950원");
+});

@@ -12,6 +12,49 @@ const OVERSEAS_REGION_CODES = {
   홍콩: "HK",
   미국: "US",
 };
+const OVERSEAS_CURRENCIES = {
+  일본: { code: "JPY", symbol: "¥", unit: "엔", defaultRate: 9.3, decimals: 0, rateUnit: 100 },
+  대만: { code: "TWD", symbol: "NT$", unit: "대만달러", defaultRate: 44, decimals: 0, rateUnit: 1 },
+  태국: { code: "THB", symbol: "฿", unit: "바트", defaultRate: 41, decimals: 0, rateUnit: 1 },
+  베트남: { code: "VND", symbol: "₫", unit: "동", defaultRate: 0.056, decimals: 0, rateUnit: 1000 },
+  싱가포르: { code: "SGD", symbol: "S$", unit: "싱가포르달러", defaultRate: 1060, decimals: 2, rateUnit: 1 },
+  홍콩: { code: "HKD", symbol: "HK$", unit: "홍콩달러", defaultRate: 183, decimals: 1, rateUnit: 1 },
+  미국: { code: "USD", symbol: "$", unit: "달러", defaultRate: 1420, decimals: 2, rateUnit: 1 },
+  유럽: { code: "EUR", symbol: "€", unit: "유로", defaultRate: 1520, decimals: 2, rateUnit: 1 },
+  "기타 해외": { code: "USD", symbol: "$", unit: "달러", defaultRate: 1420, decimals: 2, rateUnit: 1 },
+};
+function tripCurrency(trip) {
+  if (!isOverseasTrip(trip)) return null;
+  const base = OVERSEAS_CURRENCIES[trip?.province] || OVERSEAS_CURRENCIES["기타 해외"];
+  const custom = Number(trip?.basic?.exchangeRate);
+  const rate = Number.isFinite(custom) && custom > 0 ? custom : base.defaultRate;
+  return { ...base, rate };
+}
+function krwToForeign(krw, currency) {
+  if (!currency || !currency.rate) return 0;
+  return Number(krw || 0) / currency.rate;
+}
+function foreignToKrw(amount, currency) {
+  if (!currency || !currency.rate) return Math.round(Number(amount || 0));
+  return Math.round(Number(amount || 0) * currency.rate);
+}
+function formatForeignMoney(amount, currency) {
+  if (!currency) return "";
+  const val = Number(amount || 0);
+  const d = currency.decimals || 0;
+  const formatted = val.toLocaleString("ko-KR", {
+    minimumFractionDigits: d > 0 && !Number.isInteger(val) ? d : 0,
+    maximumFractionDigits: d,
+  });
+  return `${currency.symbol}${formatted}`;
+}
+function formatRateLabel(currency) {
+  if (!currency) return "";
+  const unit = currency.rateUnit || 1;
+  const krwPerUnit = currency.rate * unit;
+  const rounded = krwPerUnit >= 100 ? Math.round(krwPerUnit) : Number(krwPerUnit.toFixed(1));
+  return `${unit.toLocaleString("ko-KR")} ${currency.code} = ${rounded.toLocaleString("ko-KR")}원`;
+}
 const OVERSEAS_CITY_CENTERS = {
   타이베이: [25.033, 121.5654],
   가오슝: [22.6273, 120.3014],
@@ -526,4 +569,4 @@ function mergeKitakyushu(local, raw) {
   };
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

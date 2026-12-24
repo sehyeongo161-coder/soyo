@@ -9,7 +9,7 @@ import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
 const maps = require("./maps.json");
-const { offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
+const { offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",
@@ -1487,12 +1487,61 @@ export function ExpensePanel({
   add,
   editBudget,
   editExpense,
+  onUpdateExchangeRate,
 }) {
+  const currency = tripCurrency(trip);
+  const [displayMode, setDisplayMode] = useState("KRW");
+  const [editingRate, setEditingRate] = useState(false);
+  const [rateDraft, setRateDraft] = useState("");
+  const [rateLoading, setRateLoading] = useState(false);
+  const [rateNotice, setRateNotice] = useState("");
+
+  const showLocalFirst = !!currency && displayMode === "LOCAL";
   const budget = Number(trip.basic.budget || 0);
   const amount = expenses.reduce((n, x) => n + Number(x.amount), 0);
   const prepAmount = (trip.ledger?.prep || []).reduce((n, x) => n + Number(x.amount), 0);
   const ratio = budget > 0 ? Math.min(1, spent / budget) : 0;
   const overBudget = budget > 0 && spent > budget;
+
+  const fmtPrimary = (krw) => (showLocalFirst ? formatForeignMoney(krwToForeign(krw, currency), currency) : money(krw));
+  const fmtSecondary = (krw) => (currency ? (showLocalFirst ? money(krw) : formatForeignMoney(krwToForeign(krw, currency), currency)) : "");
+
+  const fetchLiveRate = async () => {
+    if (!currency || !onUpdateExchangeRate || rateLoading) return;
+    setRateLoading(true);
+    setRateNotice("");
+    try {
+      const res = await fetch("https://open.er-api.com/v6/latest/KRW");
+      const json = await res.json();
+      const perKrw = Number(json?.rates?.[currency.code]);
+      if (!Number.isFinite(perKrw) || perKrw <= 0) throw Error("환율 정보를 읽지 못했어요.");
+      const krwPerForeign = 1 / perKrw;
+      const cleanRate = krwPerForeign >= 100
+        ? Number(krwPerForeign.toFixed(1))
+        : krwPerForeign >= 1
+          ? Number(krwPerForeign.toFixed(2))
+          : Number(krwPerForeign.toFixed(4));
+      onUpdateExchangeRate(cleanRate);
+      setRateNotice("최신 환율을 반영했어요");
+    } catch {
+      setRateNotice("환율을 불러오지 못했어요. 직접 입력해 주세요.");
+    } finally {
+      setRateLoading(false);
+    }
+  };
+
+  const saveCustomRate = () => {
+    if (!currency || !onUpdateExchangeRate) return;
+    const unit = currency.rateUnit || 1;
+    const val = Number(String(rateDraft || "").replace(/,/g, "").trim());
+    if (!Number.isFinite(val) || val <= 0) {
+      setRateNotice("올바른 숫자를 입력해 주세요.");
+      return;
+    }
+    onUpdateExchangeRate(val / unit);
+    setEditingRate(false);
+    setRateNotice("환율을 저장했어요");
+  };
 
   return (
     <View style={{ gap: 16 }}>
@@ -1501,33 +1550,82 @@ export function ExpensePanel({
           <Text style={{ color: theme.inkSub, fontSize: 13, fontWeight: "700" }}>
             여행 전체 지출
           </Text>
-          <TossPressable
-            onPress={editBudget}
-            hoverBg="#E4F1E9"
-            style={{
-              backgroundColor: "#EDF6F0",
-              paddingHorizontal: 11,
-              paddingVertical: 6,
-              borderRadius: 99,
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#247A50" }}>
-              예산 수정
-            </Text>
-          </TossPressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {currency && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  backgroundColor: "#E8ECEF",
+                  padding: 2,
+                  borderRadius: 99,
+                }}
+              >
+                {[
+                  { id: "KRW", label: "원화" },
+                  { id: "LOCAL", label: currency.code },
+                ].map((opt) => {
+                  const active = displayMode === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      accessibilityRole="button"
+                      onPress={() => setDisplayMode(opt.id)}
+                      style={{
+                        paddingHorizontal: 9,
+                        paddingVertical: 4,
+                        borderRadius: 99,
+                        backgroundColor: active ? theme.surface : "transparent",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: active ? theme.ink : theme.inkSub,
+                        }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <TossPressable
+              onPress={editBudget}
+              hoverBg="#E4F1E9"
+              style={{
+                backgroundColor: "#EDF6F0",
+                paddingHorizontal: 11,
+                paddingVertical: 6,
+                borderRadius: 99,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#247A50" }}>
+                예산 수정
+              </Text>
+            </TossPressable>
+          </View>
         </View>
 
-        <Text
-          style={{
-            fontSize: 32,
-            fontWeight: "800",
-            color: theme.ink,
-            letterSpacing: -0.8,
-            fontVariant: ["tabular-nums"],
-          }}
-        >
-          {money(spent)}
-        </Text>
+        <View style={{ gap: 4 }}>
+          <Text
+            style={{
+              fontSize: 32,
+              fontWeight: "800",
+              color: theme.ink,
+              letterSpacing: -0.8,
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {fmtPrimary(spent)}
+          </Text>
+          {currency && (
+            <Text style={{ fontSize: 14, fontWeight: "700", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>
+              ≈ {fmtSecondary(spent)}
+            </Text>
+          )}
+        </View>
 
         {budget > 0 && (
           <View style={{ gap: 8 }}>
@@ -1557,10 +1655,10 @@ export function ExpensePanel({
                   fontVariant: ["tabular-nums"],
                 }}
               >
-                {money(Math.abs(budget - spent))} {overBudget ? "초과했어요" : "남았어요"}
+                {fmtPrimary(Math.abs(budget - spent))} {overBudget ? "초과했어요" : "남았어요"}
               </Text>
               <Text style={{ color: theme.inkSub, fontSize: 12, fontVariant: ["tabular-nums"] }}>
-                예산 {money(budget)}
+                예산 {fmtPrimary(budget)}
               </Text>
             </View>
           </View>
@@ -1568,17 +1666,110 @@ export function ExpensePanel({
 
         <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
           {trip.basic.people}명 기준 · 1인당{" "}
-          {money(Math.round(spent / Math.max(1, trip.basic.people)))}
-          {prepAmount > 0 ? ` · 사전 준비 ${money(prepAmount)}` : ""}
+          {fmtPrimary(Math.round(spent / Math.max(1, trip.basic.people)))}
+          {prepAmount > 0 ? ` · 사전 준비 ${fmtPrimary(prepAmount)}` : ""}
         </Text>
+
+        {currency && (
+          <View
+            style={{
+              backgroundColor: theme.surfaceTint,
+              borderRadius: 14,
+              paddingHorizontal: 13,
+              paddingVertical: 10,
+              gap: 8,
+            }}
+          >
+            <View style={row}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"], flex: 1 }}>
+                환율 · {formatRateLabel(currency)}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={rateLoading}
+                  onPress={fetchLiveRate}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    backgroundColor: theme.surface,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
+                    {rateLoading ? "불러오는 중" : "최신 환율"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const unit = currency.rateUnit || 1;
+                    const currentVal = currency.rate * unit;
+                    setRateDraft(String(currentVal >= 100 ? Math.round(currentVal) : Number(currentVal.toFixed(1))));
+                    setEditingRate((v) => !v);
+                    setRateNotice("");
+                  }}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    backgroundColor: theme.surface,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub }}>
+                    {editingRate ? "닫기" : "직접 입력"}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+            {editingRate && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
+                  {(currency.rateUnit || 1).toLocaleString("ko-KR")} {currency.code} =
+                </Text>
+                <TextInput
+                  value={rateDraft}
+                  onChangeText={setRateDraft}
+                  keyboardType="decimal-pad"
+                  placeholder="원"
+                  placeholderTextColor={theme.gray}
+                  style={{
+                    flex: 1,
+                    minHeight: 36,
+                    backgroundColor: theme.surface,
+                    borderRadius: 9,
+                    paddingHorizontal: 10,
+                    fontSize: 13,
+                    color: theme.ink,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>원</Text>
+                <TossButton small solid title="저장" onPress={saveCustomRate} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 9 }} />
+              </View>
+            )}
+            {!!rateNotice && (
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.greenDark }}>
+                {rateNotice}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
 
       <View style={{ ...box, gap: 12 }}>
         <View style={row}>
           <Text style={title}>{isPrep ? "여행 준비 경비" : `${day + 1}일차 지출`}</Text>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
-            {money(amount)}
-          </Text>
+          <View style={{ alignItems: "flex-end", gap: 2 }}>
+            <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
+              {fmtPrimary(amount)}
+            </Text>
+            {currency && amount > 0 && (
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                ≈ {fmtSecondary(amount)}
+              </Text>
+            )}
+          </View>
         </View>
 
         {expenses.length === 0 ? (
@@ -1598,43 +1789,65 @@ export function ExpensePanel({
           </View>
         ) : (
           <View>
-            {expenses.map((x, idx) => (
-              <TossPressable
-                key={x.id}
-                accessibilityLabel={x.title + " 지출 수정"}
-                onPress={() => editExpense(x)}
-                hoverBg="#F5FBF1"
-                scaleTo={0.99}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 12,
-                  paddingVertical: 14,
-                  paddingHorizontal: 8,
-                  marginHorizontal: -8,
-                  borderRadius: 14,
-                  borderBottomWidth: idx === expenses.length - 1 ? 0 : 1,
-                  borderColor: theme.line,
-                }}
-              >
-                <CategoryBadge type={x.category} size={40} radius={14} />
-                <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                  <Text
-                    numberOfLines={1}
-                    style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}
-                  >
-                    {x.title}
-                  </Text>
-                  <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
-                    {[x.category, x.memo].filter(Boolean).join(" · ")}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink }}>
-                  {money(x.amount)}
-                </Text>
-                <Icon name="chevron-right" size={16} color={theme.gray} />
-              </TossPressable>
-            ))}
+            {expenses.map((x, idx) => {
+              const hasOriginalLocal =
+                currency && x.originalCurrency === currency.code && Number(x.originalAmount) > 0;
+              const localText = hasOriginalLocal
+                ? formatForeignMoney(x.originalAmount, currency)
+                : currency
+                  ? `≈ ${formatForeignMoney(krwToForeign(x.amount, currency), currency)}`
+                  : "";
+              const primaryRowText = showLocalFirst ? localText.replace(/^≈\s*/, "") : money(x.amount);
+              const secondaryRowText = currency
+                ? showLocalFirst
+                  ? money(x.amount)
+                  : localText
+                : "";
+              return (
+                <TossPressable
+                  key={x.id}
+                  accessibilityLabel={x.title + " 지출 수정"}
+                  onPress={() => editExpense(x)}
+                  hoverBg="#F5FBF1"
+                  scaleTo={0.99}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingVertical: 14,
+                    paddingHorizontal: 8,
+                    marginHorizontal: -8,
+                    borderRadius: 14,
+                    borderBottomWidth: idx === expenses.length - 1 ? 0 : 1,
+                    borderColor: theme.line,
+                  }}
+                >
+                  <CategoryBadge type={x.category} size={40} radius={14} />
+                  <View style={{ gap: 3, flex: 1, minWidth: 0 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}
+                    >
+                      {x.title}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
+                      {[x.category, x.memo].filter(Boolean).join(" · ")}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end", gap: 2 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
+                      {primaryRowText}
+                    </Text>
+                    {!!secondaryRowText && (
+                      <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
+                        {secondaryRowText}
+                      </Text>
+                    )}
+                  </View>
+                  <Icon name="chevron-right" size={16} color={theme.gray} />
+                </TossPressable>
+              );
+            })}
           </View>
         )}
       </View>

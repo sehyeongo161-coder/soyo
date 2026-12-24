@@ -35,6 +35,11 @@ const {
   reorderDay,
   resolveTripMunicipality,
   isOverseasTrip,
+  tripCurrency,
+  krwToForeign,
+  foreignToKrw,
+  formatForeignMoney,
+  formatRateLabel,
   placeSearchProvider,
   savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, syncStatePlaces, samePlace
 } = require("./model");
@@ -448,27 +453,48 @@ function Planner() {
       }
     });
     const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : undefined]];
+    const currency = cost ? tripCurrency(t) : null;
+    const localOpt = currency ? `${currency.code} (${currency.symbol})` : "";
+    const krwOpt = "KRW (원)";
     if (plan && chooseDay) fields.push(["targetDay", "방문할 날짜", days.map((_, i) => (i + 1) + "일차")]);
     if (plan) fields.push(["time", "시간", "clock"], ["type", "분류", kinds]);
-    if (cost) fields.push(["amount", "금액 (원)", "number"], ["category", "분류", ["숙박", "항공", "교통", "식비", "카페", "관광", "쇼핑", "기타"]]);
+    if (cost && currency) fields.push(["inputCurrency", "결제 통화", [localOpt, krwOpt]]);
+    if (cost) fields.push(["amount", currency ? "금액" : "금액 (원)", "number"], ["category", "분류", ["숙박", "항공", "교통", "식비", "카페", "관광", "쇼핑", "기타"]]);
     if (!pack) fields.push(["memo", "메모", "multi"]);
-    open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
+    const initialCostValues = cost && currency
+      ? (x
+        ? {
+            inputCurrency: x.originalCurrency === currency.code && Number(x.originalAmount) > 0 ? localOpt : krwOpt,
+            amount: String(x.originalCurrency === currency.code && Number(x.originalAmount) > 0 ? x.originalAmount : x.amount ?? ""),
+          }
+        : { inputCurrency: localOpt })
+      : {};
+    open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
       [field]: "",
       ...(plan ? {
         type: "관광", manualPlace: useManualPlace, ...(chooseDay ? { targetDay: (safeDay + 1) + "일차" } : {})
       } : cost ? {
-        category: isPrepExpense ? "숙박" : "식비"
+        category: isPrepExpense ? "숙박" : "식비",
+        ...initialCostValues,
       } : {}),
       ...initial
     }, v => {
       if (!v[field]?.trim()) return "이름을 입력해 주세요.";
       if (plan && v.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time)) return "시간은 09:30처럼 입력해 주세요.";
-      if (cost && !/^[1-9]\d{0,11}$/.test(v.amount)) return "금액을 숫자로 입력해 주세요.";
+      const rawAmountStr = String(v.amount ?? "").replace(/,/g, "").trim();
+      const rawAmount = Number(rawAmountStr);
+      if (cost && (!/^\d{1,12}(\.\d{1,2})?$/.test(rawAmountStr) || !Number.isFinite(rawAmount) || rawAmount <= 0)) return "금액을 숫자로 입력해 주세요.";
+      const isLocalInput = cost && currency && v.inputCurrency === localOpt;
+      const cleanValues = { ...v };
+      delete cleanValues.inputCurrency;
       const next = {
-        ...v,
+        ...cleanValues,
         id: x?.id || makeId(),
         ...(cost ? {
-          amount: +v.amount
+          amount: isLocalInput ? foreignToKrw(rawAmount, currency) : Math.round(rawAmount),
+          ...(isLocalInput
+            ? { originalAmount: rawAmount, originalCurrency: currency.code }
+            : { originalAmount: undefined, originalCurrency: undefined }),
         } : {})
       };
       if (plan && chooseDay) {
@@ -706,7 +732,7 @@ function Planner() {
         </View>
       ))}
     </>}
-  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
+  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch({ basic: { ...t.basic, exchangeRate: rate } })} /> : mode === "준비물" ? <View style={{
     backgroundColor: "white",
     borderRadius: 24,
     padding: 20,
@@ -1049,7 +1075,7 @@ function Planner() {
                   <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "장소를 고르면 주소가 함께 저장돼요"}</Text>
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "number-pad" : "default"} style={{
+              Array.isArray(type) ? <CategoryPicker options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
                 ...txt(15, "500", theme.ink),
                 borderRadius: 14,
                 backgroundColor: theme.inputBg,
@@ -1057,6 +1083,20 @@ function Planner() {
                 paddingVertical: 13,
                 minHeight: type === "multi" ? 105 : 48
               }} />}
+                    {k === "amount" && (() => {
+                      const cur = tripCurrency(t);
+                      const raw = Number(String(form.values.amount ?? "").replace(/,/g, "").trim());
+                      if (!cur || !Number.isFinite(raw) || raw <= 0) return null;
+                      const isLocal = form.values.inputCurrency === `${cur.code} (${cur.symbol})`;
+                      const converted = isLocal
+                        ? `${foreignToKrw(raw, cur).toLocaleString("ko-KR")}원`
+                        : formatForeignMoney(krwToForeign(raw, cur), cur);
+                      return (
+                        <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>
+                          자동 환산 ≈ {converted} ({formatRateLabel(cur)})
+                        </Text>
+                      );
+                    })()}
                     {type === "place" && form.manualPlace && <Text style={{ ...muted, lineHeight: 19 }}>검색에 없는 장소나 자유 일정도 적을 수 있어요.</Text>}
                   </View>;
           })}
