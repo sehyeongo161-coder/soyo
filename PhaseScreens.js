@@ -548,32 +548,73 @@ const STAMP_OVERSEAS_DEFAULTS = ["일본", "대만", "베트남", "유럽"];
 
 function PassportStampPanel({
   trips,
+  visitedCities = [],
+  visitedCityMeta = {},
   selectedProvince,
   onSelectProvince,
   onOpenTrip,
   onCreateInProvince,
   compact = false,
 }) {
+  const mapVisitsByProv = useMemo(() => {
+    const out = {};
+    const dated = extractDatedMapVisits(visitedCityMeta);
+    const seenCities = new Set();
+    for (const v of dated) {
+      if (!v.province) continue;
+      if (!out[v.province]) out[v.province] = [];
+      out[v.province].push(v);
+      seenCities.add(v.cityId);
+    }
+    for (const cid of visitedCities) {
+      if (seenCities.has(cid)) continue;
+      const [province = "", rawCity = ""] = String(cid).split(":");
+      if (!province) continue;
+      const name = rawCity.replace(/(시|군)$/, "") || province;
+      if (!out[province]) out[province] = [];
+      out[province].push({
+        isMapVisit: true,
+        id: `visit-undated-${cid}`,
+        cityId: cid,
+        name,
+        province,
+        date: "",
+        endDate: "",
+        duration: "날짜 미기록",
+        note: "발자취 체크",
+      });
+    }
+    return out;
+  }, [visitedCities, visitedCityMeta]);
+
   const counts = useMemo(() => {
     const map = {};
     for (const t of trips) {
       const key = t.province;
       if (!key) continue;
-      if (!map[key]) map[key] = { visited: 0, planned: 0, trips: [] };
+      if (!map[key]) map[key] = { visited: 0, planned: 0, trips: [], visits: [] };
       if (t.basic?.status === "여행 완료") map[key].visited += 1;
       else map[key].planned += 1;
       map[key].trips.push(t);
     }
+    for (const [prov, visits] of Object.entries(mapVisitsByProv)) {
+      if (!map[prov]) map[prov] = { visited: 0, planned: 0, trips: [], visits: [] };
+      map[prov].visited += visits.length;
+      map[prov].visits.push(...visits);
+    }
     return map;
-  }, [trips]);
+  }, [trips, mapVisitsByProv]);
 
   const domesticKeys = useMemo(() => {
     const set = new Set(STAMP_DOMESTIC_DEFAULTS);
     for (const t of trips) {
       if (!isOverseasTrip(t) && t.province) set.add(t.province);
     }
+    for (const prov of Object.keys(mapVisitsByProv)) {
+      if (!OVERSEAS_AREAS.includes(prov)) set.add(prov);
+    }
     return Array.from(set).slice(0, 8);
-  }, [trips]);
+  }, [trips, mapVisitsByProv]);
 
   const overseasKeys = useMemo(() => {
     const set = new Set(STAMP_OVERSEAS_DEFAULTS);
@@ -590,9 +631,17 @@ function PassportStampPanel({
     ([k, v]) => OVERSEAS_AREAS.includes(k) && v.visited > 0,
   ).length;
 
-  const selectedTrips = selectedProvince
-    ? sortTripsForHome(counts[selectedProvince]?.trips || [])
-    : [];
+  const selectedRecords = useMemo(() => {
+    if (!selectedProvince) return [];
+    const info = counts[selectedProvince];
+    if (!info) return [];
+    const merged = [...sortTripsForHome(info.trips || []), ...(info.visits || [])];
+    return merged.sort((a, b) => {
+      const da = a.isMapVisit ? a.date : (a.basic?.travelDate || "");
+      const db = b.isMapVisit ? b.date : (b.basic?.travelDate || "");
+      return db.localeCompare(da);
+    });
+  }, [selectedProvince, counts]);
 
   const renderGrid = (keys) => (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -689,22 +738,31 @@ function PassportStampPanel({
         >
           <View style={row}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>
-              {selectedProvince} 여정 ({selectedTrips.length})
+              {selectedProvince} 여정 ({selectedRecords.length})
             </Text>
             <Pressable onPress={() => onSelectProvince(null)} accessibilityLabel="지역 필터 해제">
               <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>해제</Text>
             </Pressable>
           </View>
-          {selectedTrips.length > 0 ? (
+          {selectedRecords.length > 0 ? (
             <View>
-              {selectedTrips.map((t, idx) => (
-                <MinimalTripRow
-                  key={t.id}
-                  trip={t}
-                  onPress={() => onOpenTrip(t)}
-                  last={idx === selectedTrips.length - 1}
-                />
-              ))}
+              {selectedRecords.map((t, idx) =>
+                t.isMapVisit ? (
+                  <MapVisitRow
+                    key={t.id}
+                    visit={t}
+                    onPress={() => {}}
+                    last={idx === selectedRecords.length - 1}
+                  />
+                ) : (
+                  <MinimalTripRow
+                    key={t.id}
+                    trip={t}
+                    onPress={() => onOpenTrip(t)}
+                    last={idx === selectedRecords.length - 1}
+                  />
+                ),
+              )}
             </View>
           ) : (
             <View style={{ gap: 10 }}>
@@ -1279,6 +1337,8 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
     <View style={{ gap: 18 }}>
       <PassportStampPanel
         trips={trips}
+        visitedCities={visitedCities}
+        visitedCityMeta={visitedCityMeta}
         selectedProvince={selectedProvince}
         onSelectProvince={setSelectedProvince}
         onOpenTrip={select}

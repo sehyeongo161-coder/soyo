@@ -1061,15 +1061,18 @@ export default function KoreaCityMap({
                 : `${selectedCity.province} · ${selectedCity.city}`}
             </Text>
             <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-              {isSelectedVisited
-                ? selectedVisits.length > 0
-                  ? `총 ${selectedVisits.length + (selectedTripInfo?.visited || 0)}번 다녀왔어요`
-                  : isSelectedTripDone
-                    ? `완료한 여행 ${selectedTripInfo.visited}개`
-                    : "다녀온 곳 · 날짜 미기록"
-                : selectedTripInfo?.planned
-                  ? `예정된 여행 ${selectedTripInfo.planned}개`
-                  : "미방문"}
+              {(() => {
+                const tripCount = selectedTripInfo?.trips?.length || 0;
+                const totalCount = tripCount + selectedVisits.length;
+                if (totalCount > 0) {
+                  const doneCount = (selectedTripInfo?.visited || 0) + selectedVisits.length;
+                  const planCount = selectedTripInfo?.planned || 0;
+                  if (doneCount > 0 && planCount > 0) return `다녀온 기록 ${doneCount}건 · 예정 ${planCount}건`;
+                  if (doneCount > 0) return `총 ${doneCount}번 다녀왔어요`;
+                  return `예정된 여행 ${planCount}건`;
+                }
+                return isSelectedManual ? "다녀온 곳 · 날짜 미기록" : "미방문";
+              })()}
             </Text>
           </View>
           <TossPressable
@@ -1084,8 +1087,77 @@ export default function KoreaCityMap({
           </TossPressable>
         </View>
 
-        {!isEditingSelected && selectedVisits.length > 0 && (
+        {!isEditingSelected && ((selectedTripInfo?.trips?.length || 0) > 0 || selectedVisits.length > 0) && (
           <View style={{ gap: 6 }}>
+            {[...(selectedTripInfo?.trips || [])]
+              .sort((a, b) => String(b.basic?.travelDate || "").localeCompare(String(a.basic?.travelDate || "")))
+              .map((tr) => {
+                const isDone = tr.basic?.status === "여행 완료";
+                const dayCount = Math.max(1, tr.days?.length || 1);
+                const itemCount = (tr.days || []).reduce((n, d) => n + (d.items?.length || 0), 0);
+                const dur = dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
+                return (
+                  <TossPressable
+                    key={`trip-${tr.id}`}
+                    accessibilityLabel={`${tr.name} 여행 열기`}
+                    onPress={() => {
+                      if (closeOnAction) setFullscreen(false);
+                      onOpenTrip?.(tr);
+                    }}
+                    hoverBg="#F5F7F9"
+                    pressBg="#ECEFF2"
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      backgroundColor: theme.surface,
+                      borderRadius: 10,
+                      paddingHorizontal: 11,
+                      paddingVertical: 9,
+                    }}
+                  >
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Text
+                          numberOfLines={1}
+                          style={{ fontSize: 13, fontWeight: "700", color: theme.ink, flexShrink: 1 }}
+                        >
+                          {tr.name}
+                        </Text>
+                        <View
+                          style={{
+                            paddingHorizontal: 6,
+                            paddingVertical: 1.5,
+                            borderRadius: 5,
+                            backgroundColor: isDone ? theme.greenSoft : "#FFF7ED",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: "700",
+                              color: isDone ? theme.greenDark : "#C05621",
+                            }}
+                          >
+                            {isDone ? "여행 완료" : "예정"}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={{ fontSize: 11.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}
+                      >
+                        {[tr.basic?.travelDate ? tr.basic.travelDate.replaceAll("-", ".") : "날짜 미정", dur, `일정 ${itemCount}곳`]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </View>
+                    <Icon name="chevron-right" size={15} color="#B0B8C1" />
+                  </TossPressable>
+                );
+              })}
+
             {selectedVisits.map((v) => (
               <View
                 key={v.id}
@@ -1101,12 +1173,24 @@ export default function KoreaCityMap({
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text
-                    numberOfLines={1}
-                    style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}
-                  >
-                    {formatVisitRange(v) || "날짜 미기록"}
-                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}
+                    >
+                      {formatVisitRange(v) || "날짜 미기록"}
+                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 6,
+                        paddingVertical: 1.5,
+                        borderRadius: 5,
+                        backgroundColor: theme.greenSoft,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: theme.greenDark }}>발자취</Text>
+                    </View>
+                  </View>
                   {!!v.note && (
                     <Text numberOfLines={1} style={{ fontSize: 11.5, color: theme.inkSub }}>
                       {v.note}
@@ -1183,59 +1267,35 @@ export default function KoreaCityMap({
         ) : (
           <View style={{ flexDirection: "row", gap: 8 }}>
             {onToggleVisited && (
-              isSelectedManual ? (
-                <>
-                  <TossButton
-                    small
-                    solid
-                    title="방문 추가"
-                    icon="plus"
-                    onPress={() => openVisitEditor(selectedCity)}
-                    style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-                  />
-                  <TossButton
-                    small
-                    title="전체 해제"
-                    onPress={() => onToggleVisited(selectedCity.id, null)}
-                    style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
-                  />
-                </>
-              ) : (
-                <TossButton
-                  small
-                  solid
-                  title="다녀왔어요"
-                  icon="check"
-                  onPress={() => openVisitEditor(selectedCity)}
-                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-                />
-              )
-            )}
-            {!isSelectedManual && (selectedTripInfo?.trips?.length === 1 && onOpenTrip ? (
               <TossButton
                 small
-                title="여행 열기"
-                icon="arrow-right"
+                solid
+                title={isSelectedVisited ? "방문 추가" : "다녀왔어요"}
+                icon={isSelectedVisited ? "plus" : "check"}
+                onPress={() => openVisitEditor(selectedCity)}
+                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+              />
+            )}
+            {onCreateInCity && (
+              <TossButton
+                small
+                title="새 여행"
+                icon="calendar"
                 onPress={() => {
                   if (closeOnAction) setFullscreen(false);
-                  onOpenTrip(selectedTripInfo.trips[0]);
+                  onCreateInCity(selectedCity.province, selectedCity.city);
                 }}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
               />
-            ) : (
-              onCreateInCity && (
-                <TossButton
-                  small
-                  title="여행 만들기"
-                  icon="plus"
-                  onPress={() => {
-                    if (closeOnAction) setFullscreen(false);
-                    onCreateInCity(selectedCity.province, selectedCity.city);
-                  }}
-                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-                />
-              )
-            ))}
+            )}
+            {isSelectedManual && selectedVisits.length === 0 && onToggleVisited && (
+              <TossButton
+                small
+                title="해제"
+                onPress={() => onToggleVisited(selectedCity.id, null)}
+                style={{ minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
+              />
+            )}
           </View>
         )}
       </View>
