@@ -14,7 +14,7 @@ function chooseFile(onFile) {
   input.addEventListener("change",()=>{const file=input.files?.[0];cleanup();if(file)onFile(file)},{once:true});
   input.click();
 }
-export default function BackupPanel({data,restore,readPrevious,readSharedOriginal}) {
+export default function BackupPanel({data,restore,readPrevious,readSharedOriginal,recoverFootprints}) {
   const [pending,setPending]=useState(null),[busy,B]=useState(false),[message,M]=useState("");
   const web=Platform.OS==="web"&&typeof document!=="undefined";
   const summary=backupSummary(data);
@@ -45,6 +45,19 @@ export default function BackupPanel({data,restore,readPrevious,readSharedOrigina
     try {const state=await readPrevious();if(!state){M("복원할 이전 저장본이 아직 없어요.");return;}setPending({state,label:"이 기기의 이전 저장본"});}
     catch{M("이전 저장본을 열지 못했어요.");}
   }
+  async function recoverMyFootprints() {
+    if(!recoverFootprints||busy)return;
+    M("");B(true);
+    try {
+      const res=await recoverFootprints();
+      if(res.addedCities>0||res.addedVisits>0){
+        M(`발자취 ${res.addedCities}개 지역 · 방문 기록 ${res.addedVisits}건을 복구해서 합쳤어요! (현재 총 ${res.totalCities}개 지역 · 자동 동기화됨)`);
+      }else{
+        M("이 기기의 이전 백업에는 추가로 복구할 발자취가 없어요. 발자취를 기록했던 다른 기기(휴대폰 또는 PC)에서 눌러보세요.");
+      }
+    }catch{M("발자취 복구 중 오류가 발생했어요.");}
+    finally{B(false);}
+  }
   async function apply() {
     if(!pending||busy)return;
     B(true);
@@ -61,6 +74,7 @@ export default function BackupPanel({data,restore,readPrevious,readSharedOrigina
       {readSharedOriginal&&<TossButton title="공동 동기화 전 최초 여행 백업 내보내기" onPress={original}/>}
       <TossButton title="백업 파일 가져오기" icon="upload" onPress={()=>chooseFile(read)}/>
     </> : <Text style={muted}>백업 파일 이전은 웹 브라우저 또는 웹앱에서 이용할 수 있어요.</Text>}
+    {recoverFootprints&&<TossButton title={busy?"복구 중…":"이전 저장본에서 발자취만 복구해서 합치기"} icon="map" onPress={recoverMyFootprints}/>}
     <TossButton title="가져오기 전 저장본 복원" onPress={previous}/>
     {pending && <View style={{backgroundColor:theme.inputBg,padding:14,borderRadius:14,gap:12}}>
       <Text style={{fontSize:15,fontWeight:"700",color:theme.ink}}>{pending.label}</Text>

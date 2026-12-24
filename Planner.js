@@ -269,6 +269,71 @@ function Planner() {
     const raw=await AsyncStorage.getItem(previousKey);
     return raw?validateState(JSON.parse(raw)):null;
   }
+  async function recoverFootprints() {
+    const sources = [];
+    try { const prev = await readPrevious(); if (prev) sources.push(prev); } catch {}
+    try { const orig = await readSharedOriginal(); if (orig) sources.push(orig); } catch {}
+    const curCities = Array.isArray(latestData.current?.visitedCities) ? latestData.current.visitedCities : [];
+    const curMeta = latestData.current?.visitedCityMeta && typeof latestData.current.visitedCityMeta === "object"
+      ? latestData.current.visitedCityMeta
+      : {};
+    const citySet = new Set(curCities);
+    const mergedMeta = {};
+    const toVisits = (entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      if (Array.isArray(entry.visits)) return entry.visits.filter((v) => v && typeof v === "object");
+      if (entry.date || entry.endDate || entry.note) {
+        return [{ id: "legacy-v1", date: entry.date || "", endDate: entry.endDate || "", note: entry.note || "" }];
+      }
+      return [];
+    };
+    const visitKey = (v) => `${v.date || ""}|${v.endDate || ""}|${v.note || ""}|${(v.spots || []).join(",")}`;
+    for (const [cid, entry] of Object.entries(curMeta)) {
+      const list = toVisits(entry);
+      if (list.length) mergedMeta[cid] = { visits: [...list] };
+    }
+    let addedCities = 0;
+    let addedVisits = 0;
+    for (const src of sources) {
+      const srcCities = Array.isArray(src.visitedCities) ? src.visitedCities : [];
+      const srcMeta = src.visitedCityMeta && typeof src.visitedCityMeta === "object" ? src.visitedCityMeta : {};
+      for (const cid of srcCities) {
+        if (typeof cid === "string" && cid && !citySet.has(cid)) {
+          citySet.add(cid);
+          addedCities += 1;
+        }
+      }
+      for (const [cid, entry] of Object.entries(srcMeta)) {
+        if (typeof cid !== "string" || !cid) continue;
+        if (!citySet.has(cid)) {
+          citySet.add(cid);
+          addedCities += 1;
+        }
+        const incoming = toVisits(entry);
+        if (!incoming.length) continue;
+        const existing = mergedMeta[cid]?.visits || [];
+        const seen = new Set(existing.map(visitKey));
+        const nextList = [...existing];
+        for (const v of incoming) {
+          const k = visitKey(v);
+          if (!seen.has(k)) {
+            seen.add(k);
+            nextList.push(v);
+            addedVisits += 1;
+          }
+        }
+        if (nextList.length) mergedMeta[cid] = { visits: nextList };
+      }
+    }
+    if (addedCities > 0 || addedVisits > 0) {
+      set((current) => ({
+        ...current,
+        visitedCities: [...citySet],
+        visitedCityMeta: mergedMeta,
+      }));
+    }
+    return { addedCities, addedVisits, totalCities: citySet.size };
+  }
   if (!data) return <View style={{
     flex: 1,
     alignItems: "center",
@@ -1004,7 +1069,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal} recoverFootprints={recoverFootprints}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

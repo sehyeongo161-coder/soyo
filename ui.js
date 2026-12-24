@@ -37,6 +37,7 @@ const ICON_MAP = {
   "edit-2": "pencil",
   "file-text": "document-text",
   download: "cloud-download",
+  upload: "cloud-upload",
   "external-link": "open-outline",
   "arrow-up-right": "arrow-up",
   "arrow-right": "arrow-forward",
