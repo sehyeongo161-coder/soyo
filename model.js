@@ -228,4 +228,142 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+function decodeFirestoreValue(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("nullValue" in v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("booleanValue" in v) return Boolean(v.booleanValue);
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeFirestoreValue);
+  if ("mapValue" in v) {
+    const out = {};
+    for (const [k, val] of Object.entries(v.mapValue.fields || {})) out[k] = decodeFirestoreValue(val);
+    return out;
+  }
+  return null;
+}
+
+function decodeFirestoreDoc(docJson) {
+  const out = {};
+  for (const [k, val] of Object.entries(docJson?.fields || {})) out[k] = decodeFirestoreValue(val);
+  return out;
+}
+
+function mapKitakyushuActivityType(type, title = "") {
+  if (["plane", "bus", "train", "train-front", "ship"].includes(type)) return "이동";
+  if (type === "utensils") return "식사";
+  if (["coffee", "ice-cream"].includes(type)) return "카페";
+  if (type === "shopping-bag") return "쇼핑";
+  if (type === "heart" && /호텔|숙소|체크인|체크아웃/i.test(title)) return "숙소";
+  return "관광";
+}
+
+function mapKitakyushuExpenseCat(type) {
+  if (type === "plane") return "항공";
+  if (["bus", "train", "train-front", "ship"].includes(type)) return "교통";
+  if (type === "utensils") return "식비";
+  if (["coffee", "ice-cream"].includes(type)) return "카페";
+  if (type === "shopping-bag") return "쇼핑";
+  if (type === "heart") return "숙소";
+  return "기타";
+}
+
+function convertKitakyushuTrip(raw) {
+  const parseArr = (v) => {
+    if (Array.isArray(v)) return v;
+    if (typeof v === "string") {
+      try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch { return []; }
+    }
+    return [];
+  };
+  const tripDays = parseArr(raw?.tripData);
+  const muckkit = parseArr(raw?.muckkitData);
+  const checklistRaw = parseArr(raw?.checklistData);
+  const ledgerRaw = parseArr(raw?.ledgerData);
+  if (!tripDays.length) throw Error("기타큐슈 일정 데이터를 읽지 못했어요.");
+
+  const days = tripDays.map((d, di) => ({
+    items: (d.activities || []).map((a, ai) => {
+      const title = String(a.title || "").trim() || `일정 ${ai + 1}`;
+      const memo = [a.desc, a.memo].map((s) => String(s || "").trim()).filter(Boolean).join("\n");
+      return {
+        id: `kk-d${di + 1}-${a.id || ai + 1}`,
+        time: /^\d{2}:\d{2}$/.test(String(a.time || "").trim()) ? String(a.time).trim() : "",
+        place: title,
+        type: mapKitakyushuActivityType(a.type, title),
+        memo,
+        sourceLink: typeof a.mapUrl === "string" && /^https?:\/\//.test(a.mapUrl) ? a.mapUrl : "",
+        completed: true,
+      };
+    }),
+    transfers: [],
+  }));
+
+  const places = muckkit
+    .filter((m) => m && String(m.name || "").trim())
+    .map((m, i) => ({
+      id: `kk-m-${m.id || i + 1}`,
+      name: String(m.name).trim(),
+      type: m.category === "식당" ? "식사" : "카페",
+      memo: Array.isArray(m.tags) ? m.tags.join(" · ") : String(m.tags || ""),
+      link: typeof m.mapUrl === "string" && /^https?:\/\//.test(m.mapUrl) ? m.mapUrl : "",
+    }));
+
+  const checklist = checklistRaw
+    .filter((c) => c && String(c.text || "").trim())
+    .map((c, i) => ({
+      id: `kk-c-${c.id || i + 1}`,
+      text: String(c.text).trim(),
+      checked: Boolean(c.checked),
+    }));
+
+  const ledger = { prep: [] };
+  days.forEach((_, i) => { ledger[`day${i + 1}`] = []; });
+  ledgerRaw.forEach((l, i) => {
+    const rawAmt = Number(l.amount || 0);
+    if (!Number.isFinite(rawAmt) || rawAmt <= 0) return;
+    const isJpy = String(l.currency || "").toUpperCase() === "JPY";
+    const krwAmount = isJpy ? Math.round(rawAmt * 9.5) : Math.round(rawAmt);
+    const key = l.dayId === "all" || !ledger[`day${l.dayId}`] ? "prep" : `day${l.dayId}`;
+    ledger[key].push({
+      id: `kk-l-${l.id || i + 1}`,
+      title: String(l.title || "지출").trim(),
+      amount: krwAmount,
+      category: mapKitakyushuExpenseCat(l.type),
+      memo: isJpy ? `¥${rawAmt.toLocaleString("ko-KR")}` : "",
+    });
+  });
+
+  const trip = createDestination("기타큐슈", "legacy-kitakyushu", "일본", "");
+  return {
+    ...trip,
+    scope: "overseas",
+    basic: {
+      ...trip.basic,
+      travelDate: "",
+      departure: "인천",
+      budget: 0,
+      people: 2,
+      status: "여행 완료",
+    },
+    days,
+    checklist,
+    ledger,
+    candidates: { places },
+    notes: "기타큐슈 앱에서 가져온 여행 기록",
+  };
+}
+
+function mergeKitakyushu(local, raw) {
+  const trip = convertKitakyushuTrip(raw);
+  const exists = local.destinations.some((x) => x.id === trip.id);
+  if (exists) return { ...local, selectedId: trip.id };
+  return {
+    ...local,
+    selectedId: trip.id,
+    destinations: [trip, ...local.destinations],
+  };
+}
+
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
