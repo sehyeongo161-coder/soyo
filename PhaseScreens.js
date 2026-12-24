@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { theme, fonts, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
@@ -45,7 +45,7 @@ const row = {
   justifyContent: "space-between",
   gap: 12,
 };
-const title = { fontSize: 18, fontWeight: "700", color: theme.ink, letterSpacing: -0.3 };
+const title = { fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 };
 
 function tripMetrics(t) {
   const days = t.days || [];
@@ -718,17 +718,16 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
       {/* 시점 중심 설레는 인사 */}
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <Text style={{ fontSize: 12, fontWeight: "600", color: theme.greenDark, letterSpacing: -0.1 }}>
+          <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark, letterSpacing: -0.1 }}>
             준비 중인 여정 {activeCount}곳
           </Text>
           <Text
             style={{
-              fontFamily: fonts.serif,
               fontSize: isTablet ? 27 : 23,
-              fontWeight: "700",
+              fontWeight: "800",
               color: theme.ink,
-              letterSpacing: -0.6,
-              lineHeight: isTablet ? 36 : 32,
+              letterSpacing: -0.7,
+              lineHeight: isTablet ? 35 : 31,
             }}
           >
             {greetingTitle}
@@ -770,7 +769,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                 <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                   <Text
                     numberOfLines={1}
-                    style={{ fontFamily: fonts.serif, fontSize: 20, fontWeight: "700", letterSpacing: -0.4, color: theme.ink }}
+                    style={{ fontSize: 19, fontWeight: "800", letterSpacing: -0.5, color: theme.ink }}
                   >
                     {resumeTrip.name}
                   </Text>
@@ -792,7 +791,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                 <Text
                   style={{
                     fontSize: 12.5,
-                    fontWeight: "700",
+                    fontWeight: "800",
                     color: theme.greenDark,
                     fontVariant: ["tabular-nums"],
                   }}

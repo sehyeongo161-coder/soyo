@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable, Modal, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, fonts, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 
 const mapData = require("./koreaCitiesMap.json");
 
@@ -430,7 +430,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           overflow: "hidden",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#F4F3EE",
+          backgroundColor: "#F5F7F5",
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
@@ -633,7 +633,7 @@ export default function KoreaCityMap({
     return (
       <View
         style={{
-          backgroundColor: "#F4F3EE",
+          backgroundColor: "#F5F7F5",
           borderRadius: 16,
           padding: isFull ? 14 : 10,
           alignItems: "center",
@@ -1010,7 +1010,7 @@ export default function KoreaCityMap({
       {/* 헤더 + 진행률 + 전체보기 버튼 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ fontFamily: fonts.serif, fontSize: 16, fontWeight: "700", color: theme.ink, letterSpacing: -0.3 }}>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
             대한민국 여행 지도
           </Text>
           <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
@@ -1130,7 +1130,7 @@ export default function KoreaCityMap({
               }}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={{ fontFamily: fonts.serif, fontSize: 18, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>
+                <Text style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
                   대한민국 여행 지도
                 </Text>
                 <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>

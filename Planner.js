@@ -17,7 +17,7 @@ import { StatusBar } from "expo-status-bar";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, fonts, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 const {
   createInitialState,
   makeId,
@@ -727,7 +727,7 @@ function Planner() {
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontFamily: fonts.serif, fontSize: 20, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>소요<Text style={{ fontFamily: fonts.serif, fontSize: 13, fontWeight: "400", color: theme.gray }}> 逍遙</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요<Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}> 逍遙</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
           ...row,
           gap: 6,
           paddingVertical: 10
@@ -736,7 +736,7 @@ function Planner() {
           flex: 1,
           minWidth: 0,
           gap: 3
-        }}><Text numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: isDesktop ? 18 : 16, fontWeight: "700", color: theme.ink, letterSpacing: -0.3 }}>{t.name} 여행</Text>{isDesktop && <Text style={txt(11, "500", theme.gray)}>{subtitle}</Text>}</View>}
+        }}><Text numberOfLines={1} style={{ fontSize: isDesktop ? 18 : 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>{t.name} 여행</Text>{isDesktop && <Text style={txt(11, "500", theme.gray)}>{subtitle}</Text>}</View>}
  </View>
  {page === 0 && <TossPressable accessibilityLabel="여행 정보 수정" onPress={() => trip(true)} style={{
         padding: 9,
