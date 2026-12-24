@@ -419,10 +419,24 @@ function Planner() {
   }
   function editTransfer(from, to) {
     const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
-    open("이동 설정", [["mode", "교통수단", Object.keys(transportIcons)], ["minutes", "이동시간 (분)", "number"]],
+    open("이동 설정", [["mode", "교통수단", Object.keys(transportIcons)], ["minutes", "이동시간 (분 · 예: 15 또는 55~70)", "text"]],
       existing ? { ...existing, minutes: String(existing.minutes) } : { mode: "도보", minutes: "10" }, (v) => {
-        if (!Object.hasOwn(transportIcons, v.mode) || !/^\d{1,4}$/.test(v.minutes) || +v.minutes < 1 || +v.minutes > 1440) return "이동시간은 1~1440분으로 입력해 주세요.";
-        patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: +v.minutes }] } : d) });
+        const rawMin = String(v.minutes ?? "").trim();
+        const single = rawMin.match(/^(\d{1,4})$/);
+        const range = rawMin.match(/^(\d{1,4})\s*[~-]\s*(\d{1,4})$/);
+        let savedMinutes = null;
+        if (single) {
+          const n = Number(single[1]);
+          if (n >= 1 && n <= 1440) savedMinutes = n;
+        } else if (range) {
+          const a = Number(range[1]);
+          const b = Number(range[2]);
+          if (a >= 1 && b >= a && b <= 1440) savedMinutes = `${a}~${b}`;
+        }
+        if (!Object.hasOwn(transportIcons, v.mode) || savedMinutes === null) {
+          return "이동시간은 1~1440분 숫자나 범위(예: 55~70)로 입력해 주세요.";
+        }
+        patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: savedMinutes }] } : d) });
       }, existing ? () => patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }) : null,
       { submitLabel: "이동 설정 저장" });
   }
