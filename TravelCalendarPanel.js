@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { theme, cardShadow, TossPressable, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
+import { artworkFor } from "./regionArtwork";
 
 const { isOverseasTrip } = require("./model");
 
@@ -71,6 +72,7 @@ export default function TravelCalendarPanel({
       const end = addDaysYmd(start, dayCount - 1) || start;
       const isCompleted = t.basic?.status === "여행 완료";
       const itemCount = (t.days || []).reduce((n, d) => n + (d.items?.length || 0), 0);
+      const regionColor = artworkFor(t)?.color || "#3FA34D";
       list.push({
         id: `trip-${t.id}`,
         kind: "trip",
@@ -85,9 +87,9 @@ export default function TravelCalendarPanel({
           .filter(Boolean)
           .join(" · "),
         statusLabel: isCompleted ? "다녀왔어요" : "예정",
-        color: isCompleted ? "#3FA34D" : "#F59E0B",
-        bg: isCompleted ? "#EDF7EE" : "#FFF7ED",
-        textColor: isCompleted ? "#2A7B37" : "#C05621",
+        color: regionColor,
+        bg: `${regionColor}1A`,
+        textColor: regionColor,
       });
     }
 
@@ -109,6 +111,7 @@ export default function TravelCalendarPanel({
           const diff = diffDaysYmd(start, end);
           const duration = diff > 0 ? `${diff}박 ${diff + 1}일` : "당일치기";
           const note = String(v?.note || "").trim();
+          const regionColor = artworkFor({ name, province, scope: "domestic" })?.color || "#2A7B37";
           list.push({
             id: `visit-${cityId}-${v.id || start}`,
             kind: "visit",
@@ -121,9 +124,9 @@ export default function TravelCalendarPanel({
             duration,
             subtitle: [province, duration, note || "발자취 기록"].filter(Boolean).join(" · "),
             statusLabel: "발자취",
-            color: "#2A7B37",
-            bg: "#EDF7EE",
-            textColor: "#2A7B37",
+            color: regionColor,
+            bg: `${regionColor}1A`,
+            textColor: regionColor,
           });
         }
       }
@@ -487,19 +490,6 @@ export default function TravelCalendarPanel({
           ))}
         </View>
 
-        {/* 범례 */}
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 14, paddingTop: 2 }}>
-          {[
-            { label: "다녀온 여행", color: "#3FA34D" },
-            { label: "예정된 여행", color: "#F59E0B" },
-            { label: "지도 발자취", color: "#2A7B37" },
-          ].map((item) => (
-            <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: item.color }} />
-              <Text style={{ fontSize: 11.5, color: theme.inkSub, fontWeight: "600" }}>{item.label}</Text>
-            </View>
-          ))}
-        </View>
       </View>
 
       {/* 선택한 월/날짜의 여행 목록 */}
