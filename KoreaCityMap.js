@@ -821,7 +821,7 @@ export default function KoreaCityMap({
   }, [focusProvinces]);
 
   const baseLabelSize = Math.max(3.6, Math.min(6.4, vbWidth / 44));
-  const minReadableSvgFont = Math.max(2.5, vbWidth / 64);
+  const minReadableSvgFont = Math.max(2.5, Math.min(3.2, baseLabelSize * 0.54));
 
   const cityLabelFontSize = (c, label) => {
     const charUnits = Math.max(1.2, label.length * 1.05);
