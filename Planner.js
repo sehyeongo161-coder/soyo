@@ -17,7 +17,7 @@ import { StatusBar } from "expo-status-bar";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, fonts, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 const {
   createInitialState,
   makeId,
@@ -603,10 +603,10 @@ function Planner() {
     padding: 20,
     gap: 6
   }}>
- <Text style={{
+ {editingChecklist && <Text style={{
       ...muted,
       marginBottom: 4
-    }}>{editingChecklist ? "화살표로 순서를 바꾸거나 X를 눌러 삭제하세요." : "여행 전 챙길 것들을 체크해 보세요."}</Text>
+    }}>화살표로 순서를 바꾸거나 X로 삭제합니다.</Text>}
  {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} editing={editingChecklist} canMoveUp={i > 0} canMoveDown={i < t.checklist.length - 1} onMoveUp={() => moveChecklist(i, i - 1)} onMoveDown={() => moveChecklist(i, i + 1)} onRemove={() => patch({ checklist: t.checklist.filter(y => y !== x) })} last={i === t.checklist.length - 1} toggle={() => patch({
       checklist: t.checklist.map(y => y === x ? {
         ...y,
@@ -617,7 +617,7 @@ function Planner() {
       alignItems: "center",
       gap: 8,
       paddingVertical: 28
-    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>아래 버튼으로 첫 준비물을 적어 보세요.</Text></View>}
+    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>챙길 준비물이 아직 없습니다.</Text></View>}
  </View> : <View style={{
     paddingTop: 6
   }}>
@@ -625,10 +625,10 @@ function Planner() {
       alignItems: "center",
       gap: 12,
       paddingVertical: 40
-    }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차를 계획해 볼까요?</Text><Text style={{
+    }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차 일정이 비어 있어요</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 추가하면 지도에서 방문 순서를 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+      }}>장소를 담으면 동선이 지도에 그려집니다.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
       renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
@@ -727,7 +727,7 @@ function Planner() {
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={txt(20, "900", theme.ink)}>소요<Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}>(逍遙)</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontFamily: fonts.serif, fontSize: 20, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>소요<Text style={{ fontFamily: fonts.serif, fontSize: 13, fontWeight: "400", color: theme.gray }}> 逍遙</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
           ...row,
           gap: 6,
           paddingVertical: 10
@@ -736,7 +736,7 @@ function Planner() {
           flex: 1,
           minWidth: 0,
           gap: 3
-        }}><Text numberOfLines={1} style={txt(isDesktop ? 18 : 16, "800", theme.ink)}>{t.name} 여행</Text>{isDesktop && <Text style={txt(11, "500", theme.gray)}>{subtitle}</Text>}</View>}
+        }}><Text numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: isDesktop ? 18 : 16, fontWeight: "700", color: theme.ink, letterSpacing: -0.3 }}>{t.name} 여행</Text>{isDesktop && <Text style={txt(11, "500", theme.gray)}>{subtitle}</Text>}</View>}
  </View>
  {page === 0 && <TossPressable accessibilityLabel="여행 정보 수정" onPress={() => trip(true)} style={{
         padding: 9,

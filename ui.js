@@ -55,43 +55,54 @@ export function AppIcon({ name, size = 18, color = "#191F28", style }) {
   return <Ionicons name={mapped} size={size} color={color} style={style} />;
 }
 
+export const fonts = {
+  sans:
+    Platform.OS === "web"
+      ? '"Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
+      : undefined,
+  serif:
+    Platform.OS === "web"
+      ? '"Gowun Batang", "Nanum Myeongjo", Georgia, serif'
+      : undefined,
+};
+
 export const theme = {
-  bg: "#FAFBF9",
+  bg: "#F8F7F3",
   surface: "#FFFFFF",
-  surfaceTint: "#F5F7F4",
-  green: "#3FA34D",
-  greenDark: "#2A7B37",
-  greenSoft: "#EDF7EE",
-  greenSoftHover: "#DFF0E1",
-  ink: "#181C19",
-  inkSub: "#555E58",
-  gray: "#647167", // muted text: readability on white and pale inputs
-  line: "#ECEEEB",
-  inputBg: "#F1F3F0",
-  danger: "#D13426",
-  dangerSoft: "#FEECEC",
-  warn: "#A44316",
-  warnSoft: "#FFF4EC",
+  surfaceTint: "#F3F2EC",
+  green: "#3C9B4B",
+  greenDark: "#287335",
+  greenSoft: "#ECF5EC",
+  greenSoftHover: "#DFEDDF",
+  ink: "#1C1E1B",
+  inkSub: "#575B54",
+  gray: "#747870", // warm muted text: readable on white and paper surfaces
+  line: "#E8E6DF",
+  inputBg: "#F1F0EA",
+  danger: "#C93628",
+  dangerSoft: "#FDECEC",
+  warn: "#9E4619",
+  warnSoft: "#FDF3EB",
 };
 
 export const cardShadow =
   Platform.OS === "web"
-    ? { boxShadow: "0 2px 14px rgba(25, 31, 40, 0.045)" }
+    ? { boxShadow: "0 2px 14px rgba(28, 30, 27, 0.04)" }
     : {
-        shadowColor: "#191F28",
+        shadowColor: "#1C1E1B",
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
+        shadowOpacity: 0.045,
         shadowRadius: 10,
         elevation: 2,
       };
 
 export const floatShadow =
   Platform.OS === "web"
-    ? { boxShadow: "0 8px 28px rgba(25, 31, 40, 0.10)" }
+    ? { boxShadow: "0 8px 26px rgba(28, 30, 27, 0.09)" }
     : {
-        shadowColor: "#191F28",
+        shadowColor: "#1C1E1B",
         shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.12,
+        shadowOpacity: 0.1,
         shadowRadius: 16,
         elevation: 6,
       };
@@ -101,20 +112,38 @@ export function injectWebStyles() {
   if (Platform.OS !== "web" || styleInjected || typeof document === "undefined")
     return;
   styleInjected = true;
+
+  const fontLinks = [
+    "https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css",
+    "https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap",
+  ];
+  for (const href of fontLinks) {
+    if (!document.querySelector(`link[href="${href}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      document.head.appendChild(link);
+    }
+  }
+
   const style = document.createElement("style");
   style.textContent = `
     * { box-sizing: border-box; }
-    html, body, #root {
-      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    html, body, #root, button, input, textarea, select {
+      font-family: "Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       background-color: ${theme.bg};
       -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
       word-break: keep-all;
+    }
+    #root [dir="auto"] {
+      font-family: "Wanted Sans Variable", "Wanted Sans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     }
     [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(139, 149, 161, 0.35); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(139, 149, 161, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(116, 120, 112, 0.32); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(116, 120, 112, 0.55); }
   `;
   document.head.appendChild(style);
   if (

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable, Modal, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, fonts, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 
 const mapData = require("./koreaCitiesMap.json");
 
@@ -430,7 +430,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           overflow: "hidden",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#F5F8F4",
+          backgroundColor: "#F4F3EE",
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
@@ -633,7 +633,7 @@ export default function KoreaCityMap({
     return (
       <View
         style={{
-          backgroundColor: "#F5F8F4",
+          backgroundColor: "#F4F3EE",
           borderRadius: 16,
           padding: isFull ? 14 : 10,
           alignItems: "center",
@@ -769,7 +769,7 @@ export default function KoreaCityMap({
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>
               {selectedCity.province === selectedCity.city
                 ? selectedCity.city
                 : `${selectedCity.province} · ${selectedCity.city}`}
@@ -778,10 +778,10 @@ export default function KoreaCityMap({
               {isSelectedVisited
                 ? isSelectedTripDone
                   ? `완료한 여행 ${selectedTripInfo.visited}개`
-                  : "다녀온 곳으로 체크됨"
+                  : "다녀온 곳"
                 : selectedTripInfo?.planned
                   ? `예정된 여행 ${selectedTripInfo.planned}개`
-                  : "아직 안 가본 시·군이에요"}
+                  : "미방문"}
             </Text>
           </View>
           <TossPressable
@@ -1010,7 +1010,7 @@ export default function KoreaCityMap({
       {/* 헤더 + 진행률 + 전체보기 버튼 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
+          <Text style={{ fontFamily: fonts.serif, fontSize: 16, fontWeight: "700", color: theme.ink, letterSpacing: -0.3 }}>
             대한민국 여행 지도
           </Text>
           <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
@@ -1130,7 +1130,7 @@ export default function KoreaCityMap({
               }}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
+                <Text style={{ fontFamily: fonts.serif, fontSize: 18, fontWeight: "700", color: theme.ink, letterSpacing: -0.4 }}>
                   대한민국 여행 지도
                 </Text>
                 <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
@@ -1197,25 +1197,6 @@ export default function KoreaCityMap({
                 <View style={{ width: isWideModal ? 300 : "100%", gap: 14 }}>
                   {renderSelectionCard(true)}
                   {renderRegionCityList()}
-                  <View
-                    style={{
-                      backgroundColor: theme.surfaceTint,
-                      borderRadius: 14,
-                      borderWidth: 1,
-                      borderColor: theme.line,
-                      padding: 14,
-                      gap: 8,
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>
-                      사용 팁
-                    </Text>
-                    <Text style={{ fontSize: 12, lineHeight: 19, color: theme.inkSub }}>
-                      • 전국 지도에서 도를 누르면 시·군 단위로 크게 확대돼요.{"\n"}
-                      • 이미 다녀온 시·군을 눌러 체크하면 초록색으로 칠해져요.{"\n"}
-                      • 체크한 기록은 PC와 휴대폰 간 동기화·백업에 함께 저장돼요.
-                    </Text>
-                  </View>
                 </View>
               </View>
             </ScrollView>
