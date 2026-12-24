@@ -1,4 +1,4 @@
-const CACHE_NAME = "soyo-pwa-v2";
+const CACHE_NAME = "soyo-pwa-v3";
 // 하위 경로(/soyo/)에 배포돼도 동작하도록 서비스 워커 스코프를 기준 경로로 사용한다.
 const BASE = self.registration.scope;
 const BASE_PATH = new URL(BASE).pathname;

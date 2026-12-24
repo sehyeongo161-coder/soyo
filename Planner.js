@@ -48,6 +48,7 @@ const {
 } = require("./route");
 const key = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
+const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
 const kinds = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
 const row = {
@@ -231,7 +232,16 @@ function Planner() {
     AsyncStorage.getItem(key).then(v => set(v ? JSON.parse(v) : createInitialState())).catch(() => N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요."));
   }, []);
   useEffect(() => {
-    if (data) queue.current = queue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(data))).catch(() => N("기기에 저장하지 못했어요. 저장 공간을 확인해 주세요."));
+    if (!data) return;
+    queue.current = queue.current.then(async () => {
+      await AsyncStorage.setItem(key, JSON.stringify(data));
+      if ((data.visitedCities && data.visitedCities.length > 0) || (data.visitedCityMeta && Object.keys(data.visitedCityMeta).length > 0)) {
+        await AsyncStorage.setItem(
+          footprintsBackupKey,
+          JSON.stringify({ visitedCities: data.visitedCities || [], visitedCityMeta: data.visitedCityMeta || {} }),
+        );
+      }
+    }).catch(() => N("기기에 저장하지 못했어요. 저장 공간을 확인해 주세요."));
   }, [data]);
   useEffect(() => {
     scroll.current?.scrollTo({
@@ -240,7 +250,16 @@ function Planner() {
     });
   }, [page, data?.selectedId]);
   async function restoreCloud(value,expected) {
-    const next=syncStatePlaces(validateState(value));
+    let next=syncStatePlaces(validateState(value));
+    const cur=latestData.current;
+    // 구버전 캐시 기기가 visitedCities 없이 올린 스냅샷이 와도 로컬 발자취가 통째로 날아가지 않도록 보호
+    if ((!next.visitedCities || next.visitedCities.length === 0) && cur?.visitedCities?.length > 0) {
+      next = {
+        ...next,
+        visitedCities: cur.visitedCities,
+        visitedCityMeta: cur.visitedCityMeta || {},
+      };
+    }
     const work=queue.current.then(async()=>{
       if(syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
@@ -271,6 +290,13 @@ function Planner() {
   }
   async function recoverFootprints() {
     const sources = [];
+    try {
+      const fpRaw = await AsyncStorage.getItem(footprintsBackupKey);
+      if (fpRaw) {
+        const parsed = JSON.parse(fpRaw);
+        if (parsed && typeof parsed === "object") sources.push(parsed);
+      }
+    } catch {}
     try { const prev = await readPrevious(); if (prev) sources.push(prev); } catch {}
     try { const orig = await readSharedOriginal(); if (orig) sources.push(orig); } catch {}
     const curCities = Array.isArray(latestData.current?.visitedCities) ? latestData.current.visitedCities : [];
@@ -331,6 +357,7 @@ function Planner() {
         visitedCities: [...citySet],
         visitedCityMeta: mergedMeta,
       }));
+      setTimeout(() => cloud.sync("push-force"), 400);
     }
     return { addedCities, addedVisits, totalCities: citySet.size };
   }
