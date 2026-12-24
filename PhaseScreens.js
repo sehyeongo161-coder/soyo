@@ -9,7 +9,7 @@ import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
 const maps = require("./maps.json");
-const { offset, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
+const { offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",
@@ -60,7 +60,7 @@ function tripMetrics(t) {
   const spent = total(t);
   const budget = Number(t.basic?.budget || 0);
   const delta = offset(t.basic?.travelDate || "");
-  const isCompleted = t.basic?.status === "여행 완료";
+  const isCompleted = isTripCompleted(t);
   const isOngoing = !isCompleted && delta !== null && delta <= 0 && -delta < days.length;
   const dayIndex = isOngoing ? Math.min(days.length - 1, Math.max(0, -delta)) : 0;
   const targetItems = days[dayIndex]?.items || [];
@@ -123,7 +123,7 @@ function KoreaTripMap({
       const prov = t.province;
       if (!prov) continue;
       if (!stats[prov]) stats[prov] = { visited: 0, planned: 0, trips: [] };
-      if (t.basic?.status === "여행 완료") stats[prov].visited += 1;
+      if (isTripCompleted(t)) stats[prov].visited += 1;
       else stats[prov].planned += 1;
       stats[prov].trips.push(t);
     }
@@ -151,7 +151,7 @@ function KoreaTripMap({
           </Text>
           <Text style={{ fontSize: 12, color: theme.inkSub, fontWeight: "600" }}>
             {visitedCount > 0
-              ? `지금까지 ${visitedCount}개 지역 · ${trips.filter((t) => t.basic?.status === "여행 완료").length}번의 여행`
+              ? `지금까지 ${visitedCount}개 지역 · ${trips.filter((t) => isTripCompleted(t)).length}번의 여행`
               : trips.length > 0
                 ? `예정된 ${plannedCount}개 지역 · 총 ${trips.length}개의 여행`
                 : "지도를 눌러 첫 여행을 시작해 보세요"}
@@ -593,7 +593,7 @@ function PassportStampPanel({
       const key = t.province;
       if (!key) continue;
       if (!map[key]) map[key] = { visited: 0, planned: 0, trips: [], visits: [] };
-      if (t.basic?.status === "여행 완료") map[key].visited += 1;
+      if (isTripCompleted(t)) map[key].visited += 1;
       else map[key].planned += 1;
       map[key].trips.push(t);
     }
@@ -810,15 +810,15 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
     return sortTripsForHome(
       scopedTrips.filter((t) => {
         if (q && ![t.name, t.province, t.municipality].filter(Boolean).join(" ").toLowerCase().includes(q)) return false;
-        if (filter === "다녀온 여행") return t.basic?.status === "여행 완료";
-        if (filter === "준비 중") return t.basic?.status !== "여행 완료";
+        if (filter === "다녀온 여행") return isTripCompleted(t);
+        if (filter === "준비 중") return !isTripCompleted(t);
         return true;
       }),
     );
   }, [scopedTrips, query, filter]);
 
   const resumeTrip = useMemo(() => {
-    const active = sortTripsForHome(trips.filter((t) => t.basic?.status !== "여행 완료"));
+    const active = sortTripsForHome(trips.filter((t) => !isTripCompleted(t)));
     return (
       active.find((t) => tripMetrics(t).isOngoing) ||
       active.find((t) => {
@@ -833,7 +833,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
 
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
   const activeCount = useMemo(
-    () => trips.filter((t) => t.basic?.status !== "여행 완료").length,
+    () => trips.filter((t) => !isTripCompleted(t)).length,
     [trips],
   );
 

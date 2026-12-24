@@ -4,7 +4,7 @@ import { theme, cardShadow, TossPressable, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
-const { isOverseasTrip } = require("./model");
+const { isTripCompleted } = require("./model");
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -297,7 +297,7 @@ export default function TravelCalendarPanel({
       if (!parseYmd(start)) continue;
       const dayCount = Math.max(1, t.days?.length || 1);
       const end = addDaysYmd(start, dayCount - 1) || start;
-      const isCompleted = t.basic?.status === "여행 완료";
+      const isCompleted = isTripCompleted(t);
       const itemCount = (t.days || []).reduce((n, d) => n + (d.items?.length || 0), 0);
       const regionColor = artworkFor(t)?.color || "#3FA34D";
       list.push({

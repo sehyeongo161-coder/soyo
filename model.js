@@ -61,6 +61,14 @@ function offset(date, now = new Date()) {
         86400000
     : null;
 }
+function isTripCompleted(trip, now = new Date()) {
+  if (!trip) return false;
+  if (trip.basic?.status === "여행 완료") return true;
+  const d = offset(trip.basic?.travelDate || "", now);
+  if (d === null) return false;
+  const dayCount = Math.max(1, trip.days?.length || 1);
+  return d + dayCount <= 0;
+}
 function total(t) {
   return Object.values(t.ledger)
     .flat()
@@ -433,4 +441,4 @@ function mergeKitakyushu(local, raw) {
   };
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

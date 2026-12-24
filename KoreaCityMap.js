@@ -4,6 +4,7 @@ import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 
 const mapData = require("./koreaCitiesMap.json");
+const { isTripCompleted } = require("./model");
 
 const METRO_PROVINCES = new Set([
   "서울",
@@ -751,7 +752,7 @@ export default function KoreaCityMap({
       const cid = matchTripCityId(t);
       if (!cid) continue;
       if (!map[cid]) map[cid] = { visited: 0, planned: 0, trips: [] };
-      if (t.basic?.status === "여행 완료") map[cid].visited += 1;
+      if (isTripCompleted(t)) map[cid].visited += 1;
       else map[cid].planned += 1;
       map[cid].trips.push(t);
     }
@@ -1092,7 +1093,7 @@ export default function KoreaCityMap({
             {[...(selectedTripInfo?.trips || [])]
               .sort((a, b) => String(b.basic?.travelDate || "").localeCompare(String(a.basic?.travelDate || "")))
               .map((tr) => {
-                const isDone = tr.basic?.status === "여행 완료";
+                const isDone = isTripCompleted(tr);
                 const dayCount = Math.max(1, tr.days?.length || 1);
                 const itemCount = (tr.days || []).reduce((n, d) => n + (d.items?.length || 0), 0);
                 const dur = dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`;
