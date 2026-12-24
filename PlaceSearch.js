@@ -12,7 +12,10 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { theme, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
+
+const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "산책", "숙소", "쇼핑", "이동", "기타"];
 
 const row = {
   flexDirection: "row",
@@ -42,6 +45,7 @@ export default function PlaceSearch({
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
   const [tab, T] = useState("검색");
+  const [savedCategory, setSavedCategory] = useState("전체");
   const request = useRef(null);
   const generation = useRef(0);
 
@@ -117,9 +121,38 @@ export default function PlaceSearch({
     }
   }
 
-  const savedMatches = saved.filter((x) =>
-    (x.name || "").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
+  const savedMatches = saved.filter((x) => {
+    const q = query.trim().toLocaleLowerCase();
+    if (!q) return true;
+    return [x.name, x.type, x.address, x.memo].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
+  });
+  const savedCategoryGroups = (() => {
+    const map = new Map();
+    for (const x of savedMatches) {
+      const cat = x.type || "기타";
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat).push(x);
+    }
+    const ordered = [];
+    for (const cat of SAVED_CATEGORY_ORDER) {
+      if (map.has(cat)) {
+        ordered.push({ category: cat, items: map.get(cat) });
+        map.delete(cat);
+      }
+    }
+    for (const [cat, list] of map.entries()) {
+      ordered.push({ category: cat, items: list });
+    }
+    return ordered;
+  })();
+  const activeSavedCategory =
+    savedCategory === "전체" || savedCategoryGroups.some((g) => g.category === savedCategory)
+      ? savedCategory
+      : "전체";
+  const visibleSavedGroups =
+    activeSavedCategory === "전체"
+      ? savedCategoryGroups
+      : savedCategoryGroups.filter((g) => g.category === activeSavedCategory);
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
   const isSave = mode === "save";
@@ -290,6 +323,72 @@ export default function PlaceSearch({
             </View>
           )}
 
+          {tab === "저장한 장소" && savedCategoryGroups.length > 1 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0 }}
+              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeSavedCategory === "전체" }}
+                onPress={() => setSavedCategory("전체")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                  paddingHorizontal: 11,
+                  paddingVertical: 6,
+                  borderRadius: 99,
+                  backgroundColor: activeSavedCategory === "전체" ? theme.greenSoft : theme.inputBg,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color: activeSavedCategory === "전체" ? theme.greenDark : theme.inkSub,
+                  }}
+                >
+                  전체 {savedMatches.length}
+                </Text>
+              </Pressable>
+              {savedCategoryGroups.map((g) => {
+                const active = activeSavedCategory === g.category;
+                return (
+                  <Pressable
+                    key={g.category}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setSavedCategory(active ? "전체" : g.category)}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingLeft: 6,
+                      paddingRight: 10,
+                      paddingVertical: 4,
+                      borderRadius: 99,
+                      backgroundColor: active ? theme.greenSoft : theme.inputBg,
+                    }}
+                  >
+                    <CategoryBadge type={g.category} size={20} radius={7} />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "700",
+                        color: active ? theme.greenDark : theme.inkSub,
+                      }}
+                    >
+                      {g.category} {g.items.length}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
           <ScrollView
             style={{ flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
@@ -315,7 +414,102 @@ export default function PlaceSearch({
               </View>
             )}
 
-            {items.map((x, i) => (
+            {tab === "저장한 장소"
+              ? visibleSavedGroups.map((group) => (
+                  <View key={group.category} style={{ marginTop: 6, marginBottom: 8 }}>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        paddingVertical: 6,
+                        paddingHorizontal: 2,
+                      }}
+                    >
+                      <CategoryBadge type={group.category} size={24} radius={8} />
+                      <Text style={{ fontSize: 13.5, fontWeight: "800", color: theme.ink }}>
+                        {group.category}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "700",
+                          color: theme.gray,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        {group.items.length}
+                      </Text>
+                    </View>
+                    {group.items.map((x, i) => (
+                      <View
+                        key={(x.savedPlaceKey || x.id) + "-" + i}
+                        style={{
+                          borderBottomWidth: i === group.items.length - 1 ? 0 : 1,
+                          borderColor: theme.line,
+                          paddingVertical: 12,
+                          gap: 6,
+                        }}
+                      >
+                        <TossPressable
+                          accessibilityLabel={x.name + " 선택"}
+                          onPress={() => onUsePlace(x)}
+                          hoverBg="#F5FBF1"
+                          scaleTo={0.99}
+                          style={{
+                            ...row,
+                            alignItems: "center",
+                            paddingHorizontal: 6,
+                            marginHorizontal: -6,
+                            borderRadius: 12,
+                          }}
+                        >
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={{ fontSize: 15.5, fontWeight: "700", color: theme.ink }}>
+                              {x.name || "이름 없는 장소"}
+                            </Text>
+                            <Text numberOfLines={1} style={caption}>
+                              {x.address || "주소 정보 없음"}
+                            </Text>
+                            {!x.position && (
+                              <Text style={{ ...caption, color: theme.warn }}>
+                                이 장소는 지도 표시용 위치 정보가 없어요.
+                              </Text>
+                            )}
+                          </View>
+                          <View
+                            style={{
+                              width: 38,
+                              height: 38,
+                              backgroundColor: theme.greenSoft,
+                              borderRadius: 12,
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            <Icon
+                              name={isEdit ? "check" : "plus"}
+                              size={18}
+                              color={theme.greenDark}
+                            />
+                          </View>
+                        </TossPressable>
+                        {!!x.link && (
+                          <Pressable
+                            accessibilityRole="link"
+                            onPress={() => Linking.openURL(x.link)}
+                            style={{ alignSelf: "flex-start", paddingVertical: 2 }}
+                          >
+                            <Text style={{ ...caption, color: theme.gray }}>
+                              {x.source === "google" ? "구글 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ))
+              : items.map((x, i) => (
               <View
                 key={x.id + "-" + i}
                 style={{
