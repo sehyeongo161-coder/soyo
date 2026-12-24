@@ -801,14 +801,18 @@ function Planner() {
               const date = typeof v.date === "string" ? v.date.trim() : "";
               const endDate = typeof v.endDate === "string" ? v.endDate.trim() : "";
               const note = typeof v.note === "string" ? v.note.trim() : "";
+              const spots = Array.isArray(v.spots)
+                ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
+                : [];
               return {
                 id,
                 ...(date ? { date } : {}),
                 ...(endDate && endDate !== date ? { endDate } : {}),
+                ...(spots.length ? { spots } : {}),
                 ...(note ? { note } : {}),
               };
             })
-            .filter((v) => v.date || v.endDate || v.note);
+            .filter((v) => v.date || v.endDate || v.note || v.spots?.length);
           if (visits.length) nextMeta[cityId] = { visits };
           else delete nextMeta[cityId];
         } else {

@@ -996,25 +996,30 @@ export default function KoreaCityMap({
       visitId: targetVisit?.id || null,
       date: targetVisit?.date || "",
       endDate: targetVisit?.endDate || "",
+      spotsText: Array.isArray(targetVisit?.spots) ? targetVisit.spots.join(", ") : "",
       note: targetVisit?.note || "",
     });
   };
 
   const saveEditingVisit = () => {
     if (!editingVisit || !onToggleVisited) return;
-    const { cityId, visitId, date, endDate, note } = editingVisit;
+    const { cityId, visitId, date, endDate, spotsText, note } = editingVisit;
     const existing = getCityVisits(visitedCityMeta[cityId]);
     const cleanDate = date.trim();
     const cleanEnd = endDate.trim();
+    const cleanSpots = String(spotsText || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const cleanNote = note.trim();
-    const hasContent = !!(cleanDate || cleanEnd || cleanNote);
+    const hasContent = !!(cleanDate || cleanEnd || cleanSpots.length || cleanNote);
 
     let nextVisits = existing;
     if (visitId) {
       nextVisits = hasContent
         ? existing.map((v) =>
             v.id === visitId
-              ? { id: visitId, date: cleanDate, endDate: cleanEnd, note: cleanNote }
+              ? { id: visitId, date: cleanDate, endDate: cleanEnd, spots: cleanSpots, note: cleanNote }
               : v,
           )
         : existing.filter((v) => v.id !== visitId);
@@ -1024,6 +1029,7 @@ export default function KoreaCityMap({
           id: "v-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
           date: cleanDate,
           endDate: cleanEnd,
+          spots: cleanSpots,
           note: cleanNote,
         },
         ...existing,
@@ -1192,6 +1198,27 @@ export default function KoreaCityMap({
                       <Text style={{ fontSize: 10, fontWeight: "700", color: theme.greenDark }}>발자취</Text>
                     </View>
                   </View>
+                  {Array.isArray(v.spots) && v.spots.length > 0 && (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
+                      {v.spots.map((sp, si) => (
+                        <View
+                          key={`${v.id}-sp-${si}`}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 3,
+                            backgroundColor: theme.surfaceTint,
+                            paddingHorizontal: 7,
+                            paddingVertical: 2.5,
+                            borderRadius: 6,
+                          }}
+                        >
+                          <Icon name="map-pin" size={10} color={theme.greenDark} />
+                          <Text style={{ fontSize: 11, fontWeight: "600", color: theme.ink }}>{sp}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                   {!!v.note && (
                     <Text numberOfLines={1} style={{ fontSize: 11.5, color: theme.inkSub }}>
                       {v.note}
@@ -1234,6 +1261,45 @@ export default function KoreaCityMap({
                 setEditingVisit((cur) => (cur ? { ...cur, date, endDate } : cur))
               }
             />
+            <TextInput
+              value={editingVisit.spotsText}
+              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, spotsText: v } : cur))}
+              placeholder="다녀온 곳 (예: 롯데월드, 석촌호수 — 쉼표로 구분)"
+              placeholderTextColor={theme.gray}
+              style={{
+                backgroundColor: theme.surface,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                minHeight: 40,
+                fontSize: 13,
+                color: theme.ink,
+              }}
+            />
+            {!!String(editingVisit.spotsText || "").trim() && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+                {String(editingVisit.spotsText)
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((sp, idx) => (
+                    <View
+                      key={`${sp}-${idx}`}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 3,
+                        backgroundColor: theme.greenSoft,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Icon name="map-pin" size={11} color={theme.greenDark} />
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>{sp}</Text>
+                    </View>
+                  ))}
+              </View>
+            )}
             <TextInput
               value={editingVisit.note}
               onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v } : cur))}

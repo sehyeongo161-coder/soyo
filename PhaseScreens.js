@@ -447,6 +447,7 @@ function extractDatedMapVisits(visitedCityMeta) {
         const diff = diffDaysYmd(date, endDate);
         if (diff > 0) duration = `${diff}박 ${diff + 1}일`;
       }
+      const spots = Array.isArray(v?.spots) ? v.spots.map((s) => String(s || "").trim()).filter(Boolean) : [];
       out.push({
         isMapVisit: true,
         id: `visit-${cityId}-${v.id || date}`,
@@ -456,6 +457,7 @@ function extractDatedMapVisits(visitedCityMeta) {
         date,
         endDate: endDate && endDate > date ? endDate : "",
         duration,
+        spots,
         note: String(v?.note || "").trim(),
       });
     }
@@ -464,7 +466,8 @@ function extractDatedMapVisits(visitedCityMeta) {
 }
 
 function MapVisitRow({ visit, onPress, last }) {
-  const detail = [visit.province, visit.duration, visit.note || "발자취 기록"]
+  const spotPreview = Array.isArray(visit.spots) && visit.spots.length ? visit.spots.join(", ") : "";
+  const detail = [visit.province, visit.duration, spotPreview || visit.note || "발자취 기록"]
     .filter(Boolean)
     .join(" · ");
   const dateHint = visit.endDate

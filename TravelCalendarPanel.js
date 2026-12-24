@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
-import { theme, cardShadow, TossPressable, AppIcon as Icon } from "./ui";
+import { View, Text, Pressable, ScrollView, Modal } from "react-native";
+import { theme, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
@@ -47,7 +47,7 @@ function formatRange(start, end) {
   return s;
 }
 
-function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onOpenFootprints }) {
+function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspectVisit }) {
   const cells = useMemo(() => {
     const firstDow = new Date(Date.UTC(year, month, 1)).getUTCDay();
     const totalDays = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -131,7 +131,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onOpenF
                     const first = hits[0];
                     if (!first) return;
                     if (first.kind === "trip" && first.trip) onOpenTrip?.(first.trip);
-                    else onOpenFootprints?.();
+                    else onInspectVisit?.(first);
                   }}
                   style={{
                     flex: 1,
@@ -221,7 +221,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onOpenF
             accessibilityLabel={`${ev.name} 기록 보기`}
             onPress={() => {
               if (ev.kind === "trip" && ev.trip) onOpenTrip?.(ev.trip);
-              else onOpenFootprints?.();
+              else onInspectVisit?.(ev);
             }}
             hoverBg="#FAFBFC"
             pressBg="#F2F4F6"
@@ -335,6 +335,9 @@ export default function TravelCalendarPanel({
           const diff = diffDaysYmd(start, end);
           const duration = diff > 0 ? `${diff}박 ${diff + 1}일` : "당일치기";
           const note = String(v?.note || "").trim();
+          const spots = Array.isArray(v?.spots)
+            ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
+            : [];
           const regionColor = artworkFor({ name, province, scope: "domestic" })?.color || "#2A7B37";
           list.push({
             id: `visit-${cityId}-${v.id || start}`,
@@ -344,7 +347,12 @@ export default function TravelCalendarPanel({
             province,
             start,
             end,
-            subtitle: [province, duration, note || "발자취 기록"].filter(Boolean).join(" · "),
+            duration,
+            spots,
+            note,
+            subtitle: [province, duration, spots.length ? spots.join(", ") : note || "발자취 기록"]
+              .filter(Boolean)
+              .join(" · "),
             statusLabel: "발자취",
             bg: `${regionColor}1A`,
             textColor: regionColor,
@@ -387,6 +395,7 @@ export default function TravelCalendarPanel({
   }, [monthSheets]);
 
   const [selectedYear, setSelectedYear] = useState("전체");
+  const [activeVisit, setActiveVisit] = useState(null);
   const activeYear = selectedYear === "전체" || yearOptions.includes(selectedYear) ? selectedYear : "전체";
   const visibleSheets = useMemo(
     () => (activeYear === "전체" ? monthSheets : monthSheets.filter((s) => s.year === activeYear)),
@@ -469,7 +478,7 @@ export default function TravelCalendarPanel({
               events={sheet.events}
               todayYmd={todayYmd}
               onOpenTrip={onOpenTrip}
-              onOpenFootprints={onOpenFootprints}
+              onInspectVisit={setActiveVisit}
             />
           ))}
         </View>
@@ -495,6 +504,158 @@ export default function TravelCalendarPanel({
           </Text>
         </View>
       )}
+
+      {/* 발자취 상세 팝업 (다녀온 곳 · 메모 확인) */}
+      <Modal
+        visible={!!activeVisit}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActiveVisit(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(17, 25, 23, 0.45)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+          }}
+        >
+          <Pressable
+            accessibilityLabel="방문 기록 닫기"
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            onPress={() => setActiveVisit(null)}
+          />
+          {activeVisit && (
+            <View
+              style={{
+                width: "100%",
+                maxWidth: 420,
+                backgroundColor: theme.surface,
+                borderRadius: 24,
+                padding: 22,
+                gap: 16,
+                ...floatShadow,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
+                  <RegionIcon
+                    trip={{ name: activeVisit.name, province: activeVisit.province, scope: "domestic" }}
+                    size={46}
+                  />
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "800", color: theme.ink }}>
+                        {activeVisit.name}
+                      </Text>
+                      <View
+                        style={{
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: activeVisit.bg,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: activeVisit.textColor }}>
+                          발자취
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                      {[activeVisit.province, formatRange(activeVisit.start, activeVisit.end), activeVisit.duration]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                </View>
+                <TossPressable
+                  accessibilityLabel="닫기"
+                  onPress={() => setActiveVisit(null)}
+                  hoverBg={theme.inputBg}
+                  style={{ width: 32, height: 32, borderRadius: 99, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Icon name="x" size={18} color={theme.inkSub} />
+                </TossPressable>
+              </View>
+
+              <View
+                style={{
+                  backgroundColor: theme.surfaceTint,
+                  borderRadius: 16,
+                  padding: 14,
+                  gap: 10,
+                }}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
+                  다녀온 곳
+                </Text>
+                {activeVisit.spots?.length > 0 ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {activeVisit.spots.map((sp, i) => (
+                      <View
+                        key={`${sp}-${i}`}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                          backgroundColor: theme.surface,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Icon name="map-pin" size={13} color={activeVisit.textColor} />
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>{sp}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={{ fontSize: 13, color: theme.gray }}>
+                    아직 세부 장소를 적지 않았어요. 발자취 지도에서 추가할 수 있어요.
+                  </Text>
+                )}
+              </View>
+
+              {!!activeVisit.note && (
+                <View
+                  style={{
+                    backgroundColor: theme.surfaceTint,
+                    borderRadius: 14,
+                    padding: 13,
+                    gap: 4,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>메모</Text>
+                  <Text style={{ fontSize: 13.5, color: theme.ink, lineHeight: 20 }}>{activeVisit.note}</Text>
+                </View>
+              )}
+
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TossButton
+                  small
+                  title="닫기"
+                  onPress={() => setActiveVisit(null)}
+                  style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: theme.inputBg }}
+                />
+                {onOpenFootprints && (
+                  <TossButton
+                    small
+                    solid
+                    title="발자취 지도에서 수정"
+                    icon="map"
+                    onPress={() => {
+                      setActiveVisit(null);
+                      onOpenFootprints();
+                    }}
+                    style={{ flex: 1.5, minHeight: 44, borderRadius: 12 }}
+                  />
+                )}
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
