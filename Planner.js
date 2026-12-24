@@ -986,6 +986,46 @@ function Planner() {
         padding: 9,
         borderRadius: 9
       }}><Icon name="sliders" size={18} color={theme.inkSub} /></TossPressable>}
+ {page !== 4 && cloud.supported && (() => {
+   const isLinked = cloud.status.kind === "linked";
+   const needsAction = ["start", "choose", "conflict", "error"].includes(cloud.status.kind);
+   return (
+     <TossPressable
+       accessibilityLabel={isLinked ? "동기화 완료 · 눌러서 다시 확인" : "동기화 설정 열기"}
+       onPress={() => (needsAction ? P(4) : cloud.sync())}
+       hoverBg={isLinked ? theme.greenSoftHover : needsAction ? "#FDECC8" : "#ECEFF2"}
+       style={{
+         flexDirection: "row",
+         alignItems: "center",
+         gap: 5,
+         paddingHorizontal: isDesktop || needsAction ? 10 : 8,
+         minHeight: 34,
+         borderRadius: 99,
+         backgroundColor: isLinked ? theme.greenSoft : needsAction ? theme.warnSoft : theme.bg,
+       }}
+     >
+       <View
+         style={{
+           width: 7,
+           height: 7,
+           borderRadius: 99,
+           backgroundColor: isLinked ? theme.green : needsAction ? theme.warn : theme.gray,
+         }}
+       />
+       {(isDesktop || needsAction) && (
+         <Text
+           style={{
+             fontSize: 11.5,
+             fontWeight: "700",
+             color: isLinked ? theme.greenDark : needsAction ? theme.warn : theme.inkSub,
+           }}
+         >
+           {isLinked ? "동기화됨" : needsAction ? "동기화 필요" : "확인 중"}
+         </Text>
+       )}
+     </TossPressable>
+   );
+ })()}
  {page !== 4 && <TossPressable accessibilityLabel="앱 설정" onPress={() => P(4)} style={{
         padding: 9,
         borderRadius: 9,

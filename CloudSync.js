@@ -17,13 +17,13 @@ const msgFor=error=>{
 export function useCloudSync(data,applyCloud) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
  const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),working=useRef(false),mounted=useRef(true),pending=useRef(null);
- latest.current=data;apply.current=applyCloud;
+ useEffect(()=>{latest.current=data;apply.current=applyCloud;},[data,applyCloud]);
  useEffect(()=>{
   mounted.current=true;
   if(!supported)return;
-  try { const app=getApps()[0]||initializeApp(FIREBASE_CONFIG);db.current=getFirestore(app); }
-  catch{S({kind:"error",text:"클라우드 설정을 확인해야 해요. 기기 여행은 그대로 보존돼요."});return;}
   (async()=>{
+   try { const app=getApps()[0]||initializeApp(FIREBASE_CONFIG);db.current=getFirestore(app); }
+   catch{if(mounted.current)S({kind:"error",text:"클라우드 설정을 확인해야 해요. 기기 여행은 그대로 보존돼요."});return;}
    try {
     const meta=JSON.parse(await AsyncStorage.getItem(META_KEY)||"null");
     if(meta)baseline.current=recordValue({schema:1,...meta});
@@ -63,6 +63,17 @@ export function useCloudSync(data,applyCloud) {
    if(!current())return;
    const remote=snap.exists()?recordValue(snap.data()):null;
    const choice=decideSharedSync(local,remote,baseline.current,!baseline.current&&isPristine(state));
+   if(action==="push-force"){
+    if(!baseline.current)await preserveOriginal(state);
+    if(syncPayload(latest.current)!==local)throw Error("local-changed");
+    const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기 기준으로 클라우드에 저장했어요.");return;
+   }
+   if(action==="pull-force"){
+    if(!remote){view("start","클라우드에 저장된 여행이 아직 없어요. 먼저 PC에서 클라우드에 저장해 주세요.");return;}
+    if(!baseline.current)await preserveOriginal(state);
+    await apply.current(readPayload(remote.payload,state.selectedId),local);
+    await remember(remote);pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");return;
+   }
    if(action==="upload-first"){
     if(remote){pending.current=remote;view("choose","이미 클라우드 저장본이 있어요. 여행을 가져올지 선택해 주세요.");return;}
     await preserveOriginal(state);
@@ -95,10 +106,20 @@ export function useCloudSync(data,applyCloud) {
  useEffect(()=>{if(!ready||!data)return;const timer=setTimeout(()=>sync(),1500);return()=>clearTimeout(timer);},[ready,data,sync]);
  useEffect(()=>{
   if(!ready)return;
-  const tick=()=>sync(),timer=setInterval(tick,60000);
-  if(typeof window!=="undefined")window.addEventListener("focus",tick);
+  const tick=()=>sync(),timer=setInterval(tick,15000);
+  if(typeof window!=="undefined"){
+   window.addEventListener("focus",tick);
+   window.addEventListener("online",tick);
+  }
   if(typeof document!=="undefined")document.addEventListener("visibilitychange",tick);
-  return()=>{clearInterval(timer);if(typeof window!=="undefined")window.removeEventListener("focus",tick);if(typeof document!=="undefined")document.removeEventListener("visibilitychange",tick);};
+  return()=>{
+   clearInterval(timer);
+   if(typeof window!=="undefined"){
+    window.removeEventListener("focus",tick);
+    window.removeEventListener("online",tick);
+   }
+   if(typeof document!=="undefined")document.removeEventListener("visibilitychange",tick);
+  };
  },[ready,sync]);
  return {supported,ready,status,sync};
 }
@@ -107,22 +128,35 @@ const box={backgroundColor:theme.surface,borderRadius:24,padding:22,gap:12,...ca
 export default function CloudSyncPanel({cloud}){
  const [confirm,C]=useState(null);
  const {supported,status,sync}=cloud;
- useEffect(()=>{C(null);},[status.kind]);
+ const [prevKind,setPrevKind]=useState(status.kind);
+ if(status.kind!==prevKind){setPrevKind(status.kind);C(null);}
+ const isLinked=status.kind==="linked";
+ const needsAction=["start","choose","conflict","error"].includes(status.kind);
  return <View style={box}>
-  <Text style={{fontSize:18,fontWeight:"800",color:theme.ink}}>PC · 휴대폰 동기화</Text>
-  <Text style={muted}>로그인 없이 같은 Soyo 주소에서 공동 여행을 이용해요. 누구나 일정, 장소, 메모를 보고 수정하거나 삭제할 수 있어요.</Text>
+  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
+   <Text style={{fontSize:18,fontWeight:"800",color:theme.ink}}>PC · 휴대폰 동기화</Text>
+   {supported&&<View style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:9,paddingVertical:4,borderRadius:99,backgroundColor:isLinked?theme.greenSoft:needsAction?theme.warnSoft:theme.inputBg}}>
+    <View style={{width:7,height:7,borderRadius:99,backgroundColor:isLinked?theme.green:needsAction?theme.warn:theme.gray}}/>
+    <Text style={{fontSize:11.5,fontWeight:"700",color:isLinked?theme.greenDark:needsAction?theme.warn:theme.inkSub}}>
+     {isLinked?"연동됨":needsAction?"확인 필요":"확인 중"}
+    </Text>
+   </View>}
+  </View>
+  <Text style={muted}>PC에서 먼저 &apos;이 기기 기준으로 클라우드에 저장&apos;을 누르고, 휴대폰에서 &apos;클라우드 최신본 가져오기&apos;를 누르면 이후부터 모든 수정이 자동 연동돼요.</Text>
   {!supported?<Text style={muted}>공동 저장 서버가 설정되지 않았어요. 기존 기기의 여행은 그대로 유지돼요.</Text>:<>
-   {status.kind==="start"&&(confirm==="upload"?<>
-    <Text style={muted}>이 기기의 모든 여행을 공개 공동 일정으로 올립니다. 민감한 정보가 없는지 먼저 확인하세요. 이 기기의 최초 저장본도 따로 보관돼요.</Text>
-    <TossButton solid title="공개 공동 여행 시작" onPress={()=>{C(null);sync("upload-first");}}/>
+   {confirm==="push-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
+    <Text style={muted}>현재 이 기기(PC)의 여행·발자취·경비 전체를 클라우드 기준으로 덮어쓸까요? 이후 다른 기기도 이 내용으로 동기화돼요.</Text>
+    <TossButton solid title="네, 이 기기 기준으로 덮어쓰기" onPress={()=>{C(null);sync("push-force");}}/>
     <TossButton title="취소" onPress={()=>C(null)}/>
-   </>:<TossButton solid title="이 기기의 여행으로 공동 동기화 시작" onPress={()=>C("upload")}/>)}
-   {["choose","conflict"].includes(status.kind)&&(confirm==="pull"?<>
-    <Text style={muted}>공동 여행으로 교체할까요? 이 기기의 기존 여행은 가져오기 전 저장본으로 보관됩니다.</Text>
-    <TossButton solid title="공동 여행 가져오기" onPress={()=>{C(null);sync("pull-confirm");}}/>
+   </View>:confirm==="pull-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
+    <Text style={muted}>클라우드에 저장된 최신 여행으로 이 기기를 맞출까요? 기존 이 기기 데이터는 백업으로 보존돼요.</Text>
+    <TossButton solid title="네, 클라우드 최신본 가져오기" onPress={()=>{C(null);sync("pull-force");}}/>
     <TossButton title="취소" onPress={()=>C(null)}/>
-   </>:<TossButton solid title="공동 여행 가져오기…" onPress={()=>C("pull")}/>)}
-   <TossButton title="지금 동기화 확인" onPress={()=>sync()}/>
+   </View>:<View style={{gap:8}}>
+    <TossButton solid title="이 기기(PC) 기준으로 클라우드에 저장" icon="upload" onPress={()=>C("push-force")}/>
+    <TossButton title="클라우드(PC) 최신본 가져오기" icon="download" onPress={()=>C("pull-force")}/>
+    <TossButton title="지금 동기화 확인" onPress={()=>sync()}/>
+   </View>}
   </>}
   {supported&&<Text accessibilityRole="alert" style={muted}>{status.text}</Text>}
  </View>;
