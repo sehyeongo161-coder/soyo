@@ -794,9 +794,17 @@ function Planner() {
       const nextMeta = { ...prevMeta };
       if (meta && typeof meta === "object") {
         const date = typeof meta.date === "string" ? meta.date.trim() : "";
+        const endDate = typeof meta.endDate === "string" ? meta.endDate.trim() : "";
         const note = typeof meta.note === "string" ? meta.note.trim() : "";
-        if (date || note) nextMeta[cityId] = { ...(date ? { date } : {}), ...(note ? { note } : {}) };
-        else delete nextMeta[cityId];
+        if (date || endDate || note) {
+          nextMeta[cityId] = {
+            ...(date ? { date } : {}),
+            ...(endDate && endDate !== date ? { endDate } : {}),
+            ...(note ? { note } : {}),
+          };
+        } else {
+          delete nextMeta[cityId];
+        }
       }
       return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };
     });

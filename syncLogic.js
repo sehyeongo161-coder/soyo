@@ -26,8 +26,15 @@ function syncPayload(state) {
     const entry = rawMeta[cid];
     if (entry && typeof entry === "object") {
       const date = typeof entry.date === "string" ? entry.date.trim() : "";
+      const endDate = typeof entry.endDate === "string" ? entry.endDate.trim() : "";
       const note = typeof entry.note === "string" ? entry.note.trim() : "";
-      if (date || note) visitedCityMeta[cid] = { ...(date ? { date } : {}), ...(note ? { note } : {}) };
+      if (date || endDate || note) {
+        visitedCityMeta[cid] = {
+          ...(date ? { date } : {}),
+          ...(endDate && endDate !== date ? { endDate } : {}),
+          ...(note ? { note } : {}),
+        };
+      }
     }
   }
   const body = {

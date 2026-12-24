@@ -94,6 +94,224 @@ function clampVal(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+const CAL_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function toYmd(y, m, d) {
+  return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function parseYmd(str) {
+  const match = String(str || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]) - 1;
+  const d = Number(match[3]);
+  const dt = new Date(Date.UTC(y, m, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m || dt.getUTCDate() !== d) return null;
+  return { y, m, d };
+}
+
+function formatVisitRange(meta) {
+  if (!meta?.date) return "";
+  const start = meta.date.replaceAll("-", ".");
+  if (meta.endDate && meta.endDate > meta.date) {
+    return `${start} ~ ${meta.endDate.replaceAll("-", ".")}`;
+  }
+  return start;
+}
+
+function VisitCalendarPicker({ startDate, endDate, onChange }) {
+  const today = useMemo(() => {
+    const now = new Date();
+    return {
+      y: now.getFullYear(),
+      m: now.getMonth(),
+      ymd: toYmd(now.getFullYear(), now.getMonth(), now.getDate()),
+    };
+  }, []);
+
+  const [cursor, setCursor] = useState(() => {
+    const p = parseYmd(startDate);
+    return p ? { y: p.y, m: p.m } : { y: today.y, m: today.m };
+  });
+
+  const cells = useMemo(() => {
+    const firstDow = new Date(Date.UTC(cursor.y, cursor.m, 1)).getUTCDay();
+    const totalDays = new Date(Date.UTC(cursor.y, cursor.m + 1, 0)).getUTCDate();
+    const arr = [];
+    for (let i = 0; i < firstDow; i++) arr.push(null);
+    for (let d = 1; d <= totalDays; d++) arr.push(toYmd(cursor.y, cursor.m, d));
+    while (arr.length % 7 !== 0) arr.push(null);
+    return arr;
+  }, [cursor.y, cursor.m]);
+
+  const shiftMonth = (delta) => {
+    setCursor((prev) => {
+      const dt = new Date(Date.UTC(prev.y, prev.m + delta, 1));
+      return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() };
+    });
+  };
+
+  const handleDayPress = (ymd) => {
+    if (!startDate || (startDate && endDate)) {
+      onChange(ymd, "");
+      return;
+    }
+    if (ymd < startDate) {
+      onChange(ymd, startDate);
+    } else if (ymd === startDate) {
+      onChange(ymd, "");
+    } else {
+      onChange(startDate, ymd);
+    }
+  };
+
+  const yearChoices = [today.y, today.y - 1, today.y - 2, today.y - 3, today.y - 4, today.y - 5];
+
+  return (
+    <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 12, gap: 10 }}>
+      {/* 연도 빠른 이동 칩 */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+        {yearChoices.map((yr) => {
+          const active = cursor.y === yr;
+          return (
+            <Pressable
+              key={yr}
+              accessibilityRole="button"
+              onPress={() => setCursor((prev) => ({ y: yr, m: prev.m }))}
+              style={{
+                paddingHorizontal: 9,
+                paddingVertical: 5,
+                borderRadius: 8,
+                backgroundColor: active ? theme.greenSoft : theme.inputBg,
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: active ? theme.greenDark : theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                {yr}년
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {/* 월 네비게이션 */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <TossPressable
+          accessibilityLabel="이전 달"
+          onPress={() => shiftMonth(-1)}
+          hoverBg={theme.inputBg}
+          style={{ width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}
+        >
+          <Icon name="chevron-left" size={15} color={theme.ink} />
+        </TossPressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
+            {cursor.y}년 {cursor.m + 1}월
+          </Text>
+          <Pressable
+            onPress={() => setCursor({ y: today.y, m: today.m })}
+            style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, backgroundColor: theme.greenSoft }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "700", color: theme.greenDark }}>오늘</Text>
+          </Pressable>
+        </View>
+        <TossPressable
+          accessibilityLabel="다음 달"
+          onPress={() => shiftMonth(1)}
+          hoverBg={theme.inputBg}
+          style={{ width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}
+        >
+          <Icon name="chevron-right" size={15} color={theme.ink} />
+        </TossPressable>
+      </View>
+
+      {/* 요일 헤더 */}
+      <View style={{ flexDirection: "row" }}>
+        {CAL_WEEKDAYS.map((w, idx) => (
+          <View key={w} style={{ flex: 1, alignItems: "center", paddingVertical: 2 }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: idx === 0 ? "#E05252" : idx === 6 ? "#3B82F6" : theme.gray }}>
+              {w}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* 날짜 그리드 */}
+      <View style={{ gap: 2 }}>
+        {Array.from({ length: cells.length / 7 }, (_, wi) => (
+          <View key={wi} style={{ flexDirection: "row" }}>
+            {cells.slice(wi * 7, wi * 7 + 7).map((ymd, di) => {
+              if (!ymd) return <View key={di} style={{ flex: 1, height: 34 }} />;
+              const dayNum = Number(ymd.slice(8, 10));
+              const isStart = ymd === startDate;
+              const isEnd = ymd === endDate;
+              const isInRange = !!(startDate && endDate && ymd > startDate && ymd < endDate);
+              const isToday = ymd === today.ymd;
+              const active = isStart || isEnd;
+              return (
+                <Pressable
+                  key={ymd}
+                  accessibilityRole="button"
+                  accessibilityLabel={ymd}
+                  onPress={() => handleDayPress(ymd)}
+                  style={{
+                    flex: 1,
+                    height: 34,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: isInRange ? theme.greenSoft : "transparent",
+                    borderRadius: isInRange ? 0 : 99,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 99,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: active ? theme.greenDark : "transparent",
+                      borderWidth: isToday && !active ? 1.5 : 0,
+                      borderColor: theme.green,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: active || isToday ? "700" : "500",
+                        color: active ? "#FFFFFF" : di === 0 ? "#E05252" : di === 6 ? "#3B82F6" : theme.ink,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                    >
+                      {dayNum}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+
+      {/* 선택된 날짜 요약 & 지우기 */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 2 }}>
+        <Text style={{ fontSize: 12, fontWeight: "700", color: startDate ? theme.greenDark : theme.gray, fontVariant: ["tabular-nums"] }}>
+          {startDate
+            ? endDate
+              ? `${startDate.replaceAll("-", ".")} ~ ${endDate.replaceAll("-", ".")}`
+              : `${startDate.replaceAll("-", ".")} (종료일 선택 가능)`
+            : "날짜를 눌러 선택해요 (선택 사항)"}
+        </Text>
+        {!!startDate && (
+          <Pressable onPress={() => onChange("", "")} hitSlop={8}>
+            <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.gray }}>지우기</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
 function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip, children }) {
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -765,6 +983,7 @@ export default function KoreaCityMap({
     setEditingVisit({
       cityId: cityObj.id,
       date: existing.date || "",
+      endDate: existing.endDate || "",
       note: existing.note || "",
     });
   };
@@ -786,10 +1005,10 @@ export default function KoreaCityMap({
                 ? selectedCity.city
                 : `${selectedCity.province} · ${selectedCity.city}`}
             </Text>
-            <Text style={{ fontSize: 12, color: theme.inkSub }}>
+            <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
               {isSelectedVisited
                 ? selectedMeta?.date
-                  ? `${selectedMeta.date} 다녀왔어요${selectedMeta.note ? ` · ${selectedMeta.note}` : ""}`
+                  ? `${formatVisitRange(selectedMeta)} 다녀왔어요${selectedMeta.note ? ` · ${selectedMeta.note}` : ""}`
                   : isSelectedTripDone
                     ? `완료한 여행 ${selectedTripInfo.visited}개`
                     : selectedMeta?.note
@@ -813,49 +1032,17 @@ export default function KoreaCityMap({
         </View>
 
         {isEditingSelected ? (
-          <View style={{ gap: 8, paddingTop: 2 }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
-              언제 다녀왔나요? (선택)
+          <View style={{ gap: 10, paddingTop: 2 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
+              언제 다녀왔나요?
             </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
-              {["2026", "2025", "2024", "2023", "2022"].map((yr) => {
-                const active = editingVisit.date.startsWith(yr);
-                return (
-                  <Pressable
-                    key={yr}
-                    accessibilityRole="button"
-                    onPress={() =>
-                      setEditingVisit((cur) =>
-                        cur ? { ...cur, date: cur.date.startsWith(yr) ? "" : `${yr}-` } : cur,
-                      )
-                    }
-                    style={{
-                      paddingHorizontal: 9,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: active ? theme.greenSoft : theme.surface,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: active ? theme.greenDark : theme.inkSub }}>
-                      {yr}년
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <TextInput
-              value={editingVisit.date}
-              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, date: v } : cur))}
-              placeholder="예: 2024-08-15 또는 2023년 여름"
-              placeholderTextColor={theme.gray}
-              style={{
-                backgroundColor: theme.surface,
-                borderRadius: 10,
-                paddingHorizontal: 11,
-                minHeight: 38,
-                fontSize: 13,
-                color: theme.ink,
-              }}
+            <VisitCalendarPicker
+              key={editingVisit.cityId}
+              startDate={editingVisit.date}
+              endDate={editingVisit.endDate}
+              onChange={(date, endDate) =>
+                setEditingVisit((cur) => (cur ? { ...cur, date, endDate } : cur))
+              }
             />
             <TextInput
               value={editingVisit.note}
@@ -865,8 +1052,8 @@ export default function KoreaCityMap({
               style={{
                 backgroundColor: theme.surface,
                 borderRadius: 10,
-                paddingHorizontal: 11,
-                minHeight: 38,
+                paddingHorizontal: 12,
+                minHeight: 40,
                 fontSize: 13,
                 color: theme.ink,
               }}
@@ -876,7 +1063,7 @@ export default function KoreaCityMap({
                 small
                 title="닫기"
                 onPress={() => setEditingVisit(null)}
-                style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
+                style={{ flex: 1, minHeight: 40, borderRadius: 10, backgroundColor: theme.inputBg }}
               />
               <TossButton
                 small
@@ -886,11 +1073,12 @@ export default function KoreaCityMap({
                 onPress={() => {
                   onToggleVisited?.(selectedCity.id, {
                     date: editingVisit.date,
+                    endDate: editingVisit.endDate,
                     note: editingVisit.note,
                   });
                   setEditingVisit(null);
                 }}
-                style={{ flex: 1.4, minHeight: 38, borderRadius: 10 }}
+                style={{ flex: 1.4, minHeight: 40, borderRadius: 10 }}
               />
             </View>
           </View>
