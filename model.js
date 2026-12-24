@@ -341,7 +341,7 @@ function convertKitakyushuTrip(raw) {
     scope: "overseas",
     basic: {
       ...trip.basic,
-      travelDate: "",
+      travelDate: "2026-06-28",
       departure: "인천",
       budget: 0,
       people: 2,
@@ -355,15 +355,80 @@ function convertKitakyushuTrip(raw) {
   };
 }
 
-function mergeKitakyushu(local, raw) {
-  const trip = convertKitakyushuTrip(raw);
-  const exists = local.destinations.some((x) => x.id === trip.id);
-  if (exists) return { ...local, selectedId: trip.id };
+function normalizeLegacyCandidate(c) {
+  if (!c || typeof c !== "object") return c;
+  const parts = [
+    c.description,
+    c.feature,
+    c.menu ? `메뉴: ${c.menu}` : "",
+    c.hours ? `영업시간: ${c.hours}` : "",
+    c.priceRange ? `가격대: ${c.priceRange}` : "",
+    c.duration ? `소요: ${c.duration}` : "",
+    c.memo,
+  ]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean);
+  const memo = [...new Set(parts)].join("\n");
+  const link = c.link || (typeof c.mapUrl === "string" && /^https?:\/\//.test(c.mapUrl) ? c.mapUrl : "");
   return {
-    ...local,
-    selectedId: trip.id,
-    destinations: [trip, ...local.destinations],
+    ...c,
+    memo,
+    ...(link ? { link } : {}),
   };
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };
+function normalizeLegacyCandidates(candidates) {
+  const out = {};
+  for (const [group, list] of Object.entries(candidates || {})) {
+    out[group] = Array.isArray(list) ? list.map(normalizeLegacyCandidate) : [];
+  }
+  return out;
+}
+
+function mergeLegacyGurye(local, remote) {
+  if (!remote?.destinations?.length || remote.version !== 7)
+    throw Error("기존 앱의 버전 7 데이터가 필요해요.");
+  const rawGurye = remote.destinations.find((d) => d.name === "구례");
+  if (!rawGurye) throw Error("기존 앱에서 구례 여행을 찾지 못했어요.");
+  const legacyId = "legacy-" + rawGurye.id;
+  const cleaned = {
+    ...rawGurye,
+    id: legacyId,
+    province: rawGurye.province || "전남",
+    municipality: rawGurye.municipality || "구례군",
+    basic: {
+      ...rawGurye.basic,
+      status: rawGurye.basic?.status === "후보" ? "여행 완료" : (rawGurye.basic?.status || "여행 완료"),
+    },
+    // 예전 앱의 AI 기본 샘플 일정(8+8개)을 비우고 실제 기록(저장 장소 22곳·경비·준비물)만 깔끔하게 유지
+    days: Array.from({ length: Math.max(2, rawGurye.days?.length || 2) }, () => createEmptyDay()),
+    candidates: normalizeLegacyCandidates(rawGurye.candidates),
+  };
+  // 이전에 같이 들어온 빈 legacy 샘플 지역(하동·곡성·무주·진안·순창·남원·정읍)은 정리하고 구례만 갱신
+  const rest = local.destinations.filter((x) => {
+    if (x.id === legacyId) return false;
+    if (String(x.id).startsWith("legacy-destination-")) {
+      const hasLedger = Object.values(x.ledger || {}).flat().length > 0;
+      const hasSaved = savedPlaces(x).length > 0;
+      return hasLedger || hasSaved;
+    }
+    return true;
+  });
+  return {
+    ...local,
+    selectedId: cleaned.id,
+    destinations: [cleaned, ...rest],
+  };
+}
+
+function mergeKitakyushu(local, raw) {
+  const trip = convertKitakyushuTrip(raw);
+  const rest = local.destinations.filter((x) => x.id !== trip.id);
+  return {
+    ...local,
+    selectedId: trip.id,
+    destinations: [trip, ...rest],
+  };
+}
+
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, placeSearchProvider, placeSearchPath };

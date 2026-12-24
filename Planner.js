@@ -29,8 +29,8 @@ const {
   offset,
   total,
   create,
-  merge,
   decodeFirestoreDoc,
+  mergeLegacyGurye,
   mergeKitakyushu,
   reorderDay,
   resolveTripMunicipality,
@@ -515,11 +515,11 @@ function Planner() {
         }
       }
       if (!raw) raw = await fetchPublicFirestore("domestic-travel/planner-state");
-      merge(data, raw);
-      set(current => merge(current, raw));
+      mergeLegacyGurye(data, raw);
+      set(current => mergeLegacyGurye(current, raw));
       D(0);
       P(2);
-      N("기존 국내 여행 앱(구례 등)의 여행을 가져왔어요.");
+      N("구례 여행 기록(장소 22곳·경비·준비물)을 깔끔하게 가져왔어요.");
     } catch {
       N("가져오지 못했어요. 인터넷 연결을 확인해 주세요.");
     } finally {
