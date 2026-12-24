@@ -1,14 +1,16 @@
 import React,{useEffect,useRef,useState,useCallback} from "react";
-import {View,Text,TextInput,Platform} from "react-native";
+import {View,Text,Platform} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore/lite";
 import {TossButton,theme,cardShadow} from "./ui";
 import {startAuth,signIn,signOutDevice} from "./syncAuth";
 const {FIREBASE_CONFIG}=require("./seed");
-const {isAccessError,signInMessage,syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
+const {syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
 const {mergeStates}=require("./mergeState");
 export const META_KEY="soyo.shared.baseline.v1";
+// 비밀번호로 들어온 기기 표시. 여행지에서 인터넷이 느려도 확인을 기다리지 않고 바로 연다.
+const ACCESS_KEY="soyo.access.v1";
 const supported=Platform.OS==="web"&&process.env.EXPO_PUBLIC_SOYO_SYNC_ENABLED==="true"&&!!FIREBASE_CONFIG.apiKey&&!!FIREBASE_CONFIG.projectId;
 const msgFor=error=>{
  if(error?.message==="local-changed")return "동기화 도중 이 기기 여행이 수정되어 저장을 멈췄어요. 다시 확인해 주세요.";
@@ -18,7 +20,7 @@ const msgFor=error=>{
 };
 export function useCloudSync(data,applyCloud,isEditing) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
- const [signedIn,setSignedIn]=useState(false),signedInRef=useRef(false);
+ const [access,setAccess]=useState(supported?"checking":"open"),signedInRef=useRef(false);
  const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),editing=useRef(isEditing),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
  useEffect(()=>{latest.current=data;apply.current=applyCloud;editing.current=isEditing;},[data,applyCloud,isEditing]);
  useEffect(()=>{
@@ -26,13 +28,18 @@ export function useCloudSync(data,applyCloud,isEditing) {
   if(!supported)return;
   let stopAuth=()=>{};
   (async()=>{
+   try{if(await AsyncStorage.getItem(ACCESS_KEY)&&mounted.current)setAccess("open");}catch{}
    try {
     const app=getApps()[0]||initializeApp(FIREBASE_CONFIG);
-    const stop=await startAuth(app,value=>{signedInRef.current=value;if(mounted.current)setSignedIn(value);});
+    const stop=await startAuth(app,value=>{
+     signedInRef.current=value;
+     if(mounted.current)setAccess(value?"open":"locked");
+     (value?AsyncStorage.setItem(ACCESS_KEY,"1"):AsyncStorage.removeItem(ACCESS_KEY)).catch(()=>{});
+    });
     if(!mounted.current){stop();return;}
     stopAuth=stop;db.current=getFirestore(app);
    }
-   catch{if(mounted.current)S({kind:"error",text:"클라우드 설정을 확인해야 해요. 기기 여행은 그대로 보존돼요."});return;}
+   catch{if(mounted.current){setAccess(value=>value==="checking"?"locked":value);S({kind:"error",text:"클라우드 설정을 확인해야 해요. 기기 여행은 그대로 보존돼요."});}return;}
    try {
     const meta=JSON.parse(await AsyncStorage.getItem(META_KEY)||"null");
     if(meta)baseline.current=recordValue({schema:1,...meta});
@@ -42,7 +49,7 @@ export function useCloudSync(data,applyCloud,isEditing) {
   return()=>{mounted.current=false;stopAuth();};
  },[]);
  const sync=useCallback(async(action="auto")=>{
-  if(!supported||!latest.current||!ready)return;
+  if(!supported||!latest.current||!ready||!signedInRef.current)return;
   if(working.current){
    // 진행 중인 동기화가 끝나면 강제 푸시/풀 요청을 누락하지 않고 이어서 실행
    if(action!=="auto"||!queuedAction.current)queuedAction.current=action;
@@ -168,8 +175,7 @@ export function useCloudSync(data,applyCloud,isEditing) {
       else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 먼저 이 기기 여행을 백업하고 가져오기 여부를 선택하세요.");}
      }
     }catch(error){
-     if(isAccessError(error)&&!signedInRef.current)view("login","비밀번호를 입력하면 여행이 동기화돼요. 이 기기의 여행은 그대로 저장되어 있어요.",true);
-     else view(["concurrent-sync","local-changed"].includes(error?.message)?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error),error?.code==="permission-denied"||/너무 커|클라우드 (여행|저장본)|여행 데이터 형식|버전 7/.test(error?.message||""));}
+     view(["concurrent-sync","local-changed"].includes(error?.message)?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error),error?.code==="permission-denied"||/너무 커|클라우드 (여행|저장본)|여행 데이터 형식|버전 7/.test(error?.message||""));}
     if(queuedAction.current&&mounted.current){
      curAction=queuedAction.current;
      queuedAction.current=null;
@@ -207,32 +213,9 @@ export function useCloudSync(data,applyCloud,isEditing) {
   return()=>window.removeEventListener("storage",onStorage);
  },[ready]);
  const login=useCallback(async password=>{
-  await signIn(password);signedInRef.current=true;sync();
+  await signIn(password);signedInRef.current=true;if(mounted.current)setAccess("open");sync();
  },[sync]);
- return {supported,ready,status,sync,signedIn,login,logout:signOutDevice};
-}
-function AccessBox({cloud}){
- const [password,P]=useState(""),[busy,B]=useState(false),[message,M]=useState("");
- const submit=async()=>{
-  if(busy)return;
-  if(!password){M("비밀번호를 입력해 주세요.");return;}
-  B(true);M("");
-  try{await cloud.login(password);P("");}
-  catch(error){M(signInMessage(error));}
-  finally{B(false);}
- };
- if(cloud.signedIn)return <View style={{gap:8}}>
-  <Text style={muted}>이 기기는 공용 비밀번호로 연결되어 있어요.</Text>
-  <TossButton title="이 기기 연결 끊기" onPress={()=>cloud.logout().catch(()=>{})}/>
- </View>;
- return <View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
-  <Text style={{fontSize:14,fontWeight:"700",color:theme.ink}}>우리 여행 비밀번호</Text>
-  <TextInput accessibilityLabel="우리 여행 비밀번호" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password"
-   value={password} onChangeText={P} onSubmitEditing={submit} placeholder="기기마다 한 번만 입력해요" placeholderTextColor={theme.gray}
-   style={{fontSize:16,color:theme.ink,backgroundColor:theme.surface,borderRadius:12,paddingHorizontal:14,minHeight:48}}/>
-  <TossButton solid title={busy?"확인 중…":"비밀번호로 연결"} onPress={submit}/>
-  {!!message&&<Text accessibilityRole="alert" style={{...muted,color:theme.danger}}>{message}</Text>}
- </View>;
+ return {supported,ready,status,sync,access,login,logout:signOutDevice};
 }
 const muted={fontSize:13,color:theme.inkSub,lineHeight:20};
 const box={backgroundColor:theme.surface,borderRadius:24,padding:22,gap:12,...cardShadow};
@@ -242,7 +225,7 @@ export default function CloudSyncPanel({cloud}){
  const [prevKind,setPrevKind]=useState(status.kind);
  if(status.kind!==prevKind){setPrevKind(status.kind);C(null);}
  const isLinked=status.kind==="linked";
- const needsAction=["start","choose","conflict","error","login"].includes(status.kind);
+ const needsAction=["start","choose","conflict","error"].includes(status.kind);
  return <View style={box}>
   <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
    <Text style={{fontSize:18,fontWeight:"800",color:theme.ink}}>PC · 휴대폰 동기화</Text>
@@ -255,8 +238,7 @@ export default function CloudSyncPanel({cloud}){
   </View>
   <Text style={muted}>PC에서 먼저 &apos;이 기기 기준으로 클라우드에 저장&apos;을 누르고, 휴대폰에서 &apos;클라우드 최신본 가져오기&apos;를 누르면 이후부터 모든 수정이 자동 연동돼요.</Text>
   {!supported?<Text style={muted}>공동 저장 서버가 설정되지 않았어요. 기존 기기의 여행은 그대로 유지돼요.</Text>:<>
-   <AccessBox cloud={cloud}/>
-   {status.kind==="login"?null:confirm==="push-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
+   {confirm==="push-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
     <Text style={muted}>현재 이 기기(PC)의 여행·발자취·경비 전체를 클라우드 기준으로 덮어쓸까요? 이후 다른 기기도 이 내용으로 동기화돼요.</Text>
     <TossButton solid title="네, 이 기기 기준으로 덮어쓰기" onPress={()=>{C(null);sync("push-force");}}/>
     <TossButton title="취소" onPress={()=>C(null)}/>
@@ -268,6 +250,7 @@ export default function CloudSyncPanel({cloud}){
     <TossButton solid title="이 기기(PC) 기준으로 클라우드에 저장" icon="upload" onPress={()=>C("push-force")}/>
     <TossButton title="클라우드(PC) 최신본 가져오기" icon="download" onPress={()=>C("pull-force")}/>
     <TossButton title="지금 동기화 확인" onPress={()=>sync()}/>
+    <TossButton title="이 기기 잠그기" onPress={()=>cloud.logout().catch(()=>{})}/>
    </View>}
   </>}
   {supported&&<Text accessibilityRole="alert" style={muted}>{status.text}</Text>}

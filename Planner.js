@@ -4,6 +4,7 @@ import ItineraryRow from "./ItineraryRow";
 import PlaceInfoPopup from "./PlaceInfoPopup";
 import BackupPanel from "./BackupPanel";
 import RecoveryScreen from "./RecoveryScreen";
+import PasswordScreen from "./PasswordScreen";
 import CloudSyncPanel, {useCloudSync, META_KEY} from "./CloudSync";
 const {syncPayload,SHARED_ORIGINAL_KEY}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
@@ -448,7 +449,8 @@ function Planner() {
     return { addedCities, addedVisits, totalCities: citySet.size };
   }
   if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY]} />;
-  if (!data) return <View style={{
+  if (cloud.access === "locked") return <PasswordScreen login={cloud.login} />;
+  if (!data || cloud.access === "checking") return <View style={{
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1184,7 +1186,7 @@ function Planner() {
     }}><Text style={{
         ...muted,
         flex: 1
-      }}>{cloud.status.kind === "login" ? "여행 비밀번호를 입력하면 동기화돼요. 눌러서 입력해 주세요." : "동기화가 멈춰 있어요. 눌러서 확인해 주세요."}</Text><Icon name="chevron-right" size={16} /></TossPressable>}
+      }}>동기화가 멈춰 있어요. 눌러서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
  {!!notice && <TossPressable onPress={() => N("")} style={{
       ...space,
       padding: 14,

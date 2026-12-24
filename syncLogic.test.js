@@ -46,10 +46,8 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(readPayload(syncPayload(metaOnly),metaOnly.selectedId).version,7);
 });
 
-test("access errors ask for the shared password and sign-in errors never leak details",()=>{
- const {isAccessError,signInMessage}=require("./syncLogic");
- assert.ok(isAccessError({code:"permission-denied"}));assert.ok(isAccessError({code:"unauthenticated"}));assert.ok(isAccessError({code:"auth/user-token-expired"}));
- assert.equal(isAccessError({code:"unavailable"}),false);assert.equal(isAccessError(Error("concurrent-sync")),false);
+test("sign-in errors explain what to do and never leak details",()=>{
+ const {signInMessage}=require("./syncLogic");
  assert.match(signInMessage({code:"auth/invalid-credential"}),/맞지 않아요/);
  assert.match(signInMessage({code:"auth/too-many-requests"}),/잠시 막혔어요/);
  assert.equal(signInMessage({code:"x",message:"secret"}).includes("secret"),false);

@@ -30,7 +30,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build": "expo export --platform web --output-dir web-dist",
-    "lint": "eslint Planner.js RecoveryScreen.js CloudSync.js syncAuth.js syncAuth.web.js BackupPanel.js syncLogic.js mergeState.js backup.js model.js route.js MapHome.js PhaseScreens.js src/app PlaceSearch.js placeResult.js seed.js server/placeSearch.cjs api",
+    "lint": "eslint Planner.js RecoveryScreen.js CloudSync.js PasswordScreen.js syncAuth.js syncAuth.web.js BackupPanel.js syncLogic.js mergeState.js backup.js model.js route.js MapHome.js PhaseScreens.js src/app PlaceSearch.js placeResult.js seed.js server/placeSearch.cjs api",
     "typecheck": "tsc --noEmit",
     "test": "node --test model.test.js route.test.js naverLayer.test.js googleLayer.test.js placeSearch.test.js backup.test.js syncLogic.test.js mergeState.test.js"
   },

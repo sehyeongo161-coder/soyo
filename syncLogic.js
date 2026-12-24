@@ -103,11 +103,6 @@ function recordValue(value) {
   readPayload(value.payload);
   return {revision:value.revision,payload:value.payload};
 }
-// 서버가 비밀번호 확인을 요구하는 오류인지
-function isAccessError(error) {
-  const code=String(error?.code||"");
-  return code==="permission-denied"||code==="unauthenticated"||/^auth\/(user-|invalid-user-token)/.test(code);
-}
 function signInMessage(error) {
   const code=String(error?.code||"");
   if(["auth/invalid-credential","auth/wrong-password","auth/user-not-found","auth/invalid-login-credentials"].includes(code))return "비밀번호가 맞지 않아요. 다시 확인해 주세요.";
@@ -124,4 +119,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={isAccessError,signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
