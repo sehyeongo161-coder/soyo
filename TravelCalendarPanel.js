@@ -47,19 +47,246 @@ function formatRange(start, end) {
   return s;
 }
 
+function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onOpenFootprints }) {
+  const cells = useMemo(() => {
+    const firstDow = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    const totalDays = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const arr = [];
+    for (let i = 0; i < firstDow; i++) arr.push(null);
+    for (let d = 1; d <= totalDays; d++) arr.push(toYmd(year, month, d));
+    while (arr.length % 7 !== 0) arr.push(null);
+    return arr;
+  }, [year, month]);
+
+  const dayEventMap = useMemo(() => {
+    const map = {};
+    for (const ymd of cells) {
+      if (!ymd) continue;
+      const hits = events.filter((ev) => ev.start <= ymd && ev.end >= ymd);
+      if (hits.length) map[ymd] = hits;
+    }
+    return map;
+  }, [cells, events]);
+
+  return (
+    <View
+      style={{
+        backgroundColor: theme.surface,
+        borderRadius: 24,
+        padding: 18,
+        gap: 14,
+        ...cardShadow,
+      }}
+    >
+      {/* 달력 장 헤더 */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4, fontVariant: ["tabular-nums"] }}>
+          {year}년 {month + 1}월
+        </Text>
+        <View
+          style={{
+            paddingHorizontal: 9,
+            paddingVertical: 4,
+            borderRadius: 99,
+            backgroundColor: theme.inputBg,
+          }}
+        >
+          <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+            여행 {events.length}건
+          </Text>
+        </View>
+      </View>
+
+      {/* 요일 헤더 */}
+      <View style={{ flexDirection: "row" }}>
+        {WEEKDAYS.map((w, idx) => (
+          <View key={w} style={{ flex: 1, alignItems: "center", paddingVertical: 2 }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: "700",
+                color: idx === 0 ? "#E05252" : idx === 6 ? "#3B82F6" : theme.gray,
+              }}
+            >
+              {w}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {/* 월간 날짜 그리드 */}
+      <View style={{ gap: 3 }}>
+        {Array.from({ length: cells.length / 7 }, (_, wi) => (
+          <View key={wi} style={{ flexDirection: "row", gap: 2 }}>
+            {cells.slice(wi * 7, wi * 7 + 7).map((ymd, di) => {
+              if (!ymd) return <View key={di} style={{ flex: 1, minHeight: 46 }} />;
+              const dayNum = Number(ymd.slice(8, 10));
+              const hits = dayEventMap[ymd] || [];
+              const isToday = ymd === todayYmd;
+              return (
+                <Pressable
+                  key={ymd}
+                  disabled={!hits.length}
+                  onPress={() => {
+                    const first = hits[0];
+                    if (!first) return;
+                    if (first.kind === "trip" && first.trip) onOpenTrip?.(first.trip);
+                    else onOpenFootprints?.();
+                  }}
+                  style={{
+                    flex: 1,
+                    minHeight: 46,
+                    borderRadius: 10,
+                    paddingVertical: 3,
+                    paddingHorizontal: 2,
+                    alignItems: "center",
+                    gap: 2,
+                    backgroundColor: hits.length ? "#F9FAFB" : "transparent",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 21,
+                      height: 21,
+                      borderRadius: 99,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: isToday ? theme.ink : "transparent",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: isToday || hits.length ? "700" : "500",
+                        color: isToday
+                          ? "#FFFFFF"
+                          : di === 0
+                            ? "#E05252"
+                            : di === 6
+                              ? "#3B82F6"
+                              : theme.ink,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                    >
+                      {dayNum}
+                    </Text>
+                  </View>
+                  {hits.slice(0, 2).map((ev) => (
+                    <View
+                      key={ev.id}
+                      style={{
+                        width: "100%",
+                        paddingHorizontal: 3,
+                        paddingVertical: 1.5,
+                        borderRadius: 4,
+                        backgroundColor: ev.bg,
+                      }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: "700",
+                          color: ev.textColor,
+                          textAlign: "center",
+                        }}
+                      >
+                        {ev.name}
+                      </Text>
+                    </View>
+                  ))}
+                  {hits.length > 2 && (
+                    <Text style={{ fontSize: 9, fontWeight: "700", color: theme.gray }}>
+                      +{hits.length - 2}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+
+      {/* 이 달의 여행 요약 리스트 */}
+      <View
+        style={{
+          borderTopWidth: 1,
+          borderColor: theme.line,
+          paddingTop: 6,
+        }}
+      >
+        {events.map((ev, idx) => (
+          <TossPressable
+            key={ev.id}
+            accessibilityLabel={`${ev.name} 기록 보기`}
+            onPress={() => {
+              if (ev.kind === "trip" && ev.trip) onOpenTrip?.(ev.trip);
+              else onOpenFootprints?.();
+            }}
+            hoverBg="#FAFBFC"
+            pressBg="#F2F4F6"
+            scaleTo={0.99}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 11,
+              paddingVertical: 10,
+              paddingHorizontal: 4,
+              borderBottomWidth: idx === events.length - 1 ? 0 : 1,
+              borderColor: theme.line,
+            }}
+          >
+            <RegionIcon
+              trip={ev.trip || { name: ev.name, province: ev.province, scope: "domestic" }}
+              size={38}
+            />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{ fontSize: 14.5, fontWeight: "700", color: theme.ink, letterSpacing: -0.3, flexShrink: 1 }}
+                >
+                  {ev.name}
+                </Text>
+                <View
+                  style={{
+                    backgroundColor: ev.bg,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: 5,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: ev.textColor }}>
+                    {ev.statusLabel}
+                  </Text>
+                </View>
+              </View>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
+                {ev.subtitle}
+              </Text>
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 2 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                {formatRange(ev.start, ev.end)}
+              </Text>
+              <Icon name="chevron-right" size={14} color="#B0B8C1" />
+            </View>
+          </TossPressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function TravelCalendarPanel({
   trips = [],
   visitedCityMeta = {},
   onOpenTrip,
   onOpenFootprints,
 }) {
-  const today = useMemo(() => {
+  const todayYmd = useMemo(() => {
     const now = new Date();
-    return {
-      y: now.getFullYear(),
-      m: now.getMonth(),
-      ymd: toYmd(now.getFullYear(), now.getMonth(), now.getDate()),
-    };
+    return toYmd(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
 
   const events = useMemo(() => {
@@ -79,15 +306,12 @@ export default function TravelCalendarPanel({
         trip: t,
         name: t.name,
         province: t.province,
-        overseas: isOverseasTrip(t),
         start,
         end,
-        duration: dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`,
         subtitle: [t.province, dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`, `일정 ${itemCount}곳`]
           .filter(Boolean)
           .join(" · "),
         statusLabel: isCompleted ? "다녀왔어요" : "예정",
-        color: regionColor,
         bg: `${regionColor}1A`,
         textColor: regionColor,
       });
@@ -118,13 +342,10 @@ export default function TravelCalendarPanel({
             cityId,
             name,
             province,
-            overseas: false,
             start,
             end,
-            duration,
             subtitle: [province, duration, note || "발자취 기록"].filter(Boolean).join(" · "),
             statusLabel: "발자취",
-            color: regionColor,
             bg: `${regionColor}1A`,
             textColor: regionColor,
           });
@@ -135,135 +356,41 @@ export default function TravelCalendarPanel({
     return list.sort((a, b) => b.start.localeCompare(a.start));
   }, [trips, visitedCityMeta]);
 
-  const [cursor, setCursor] = useState(() => {
-    // 기록된 가장 최근 여행 월 또는 오늘 월로 시작
-    const latest = events[0]?.start;
-    const p = parseYmd(latest);
-    if (p && Math.abs(p.y - today.y) <= 1) return { y: p.y, m: p.m };
-    return { y: today.y, m: today.m };
-  });
-  const [selectedYmd, setSelectedYmd] = useState("");
-
-  const yearChoices = useMemo(() => {
-    const set = new Set([today.y, today.y - 1, today.y - 2, today.y - 3]);
+  // 여행이 있는 달(YYYY-MM)만 추출해 최신순으로 달력 장 생성
+  const monthSheets = useMemo(() => {
+    const map = new Map();
     for (const ev of events) {
-      const y = Number(ev.start.slice(0, 4));
-      if (Number.isFinite(y)) set.add(y);
+      const ps = parseYmd(ev.start);
+      const pe = parseYmd(ev.end);
+      if (!ps || !pe) continue;
+      let y = ps.y;
+      let m = ps.m;
+      let guard = 0;
+      while ((y < pe.y || (y === pe.y && m <= pe.m)) && guard++ < 24) {
+        const key = `${y}-${String(m + 1).padStart(2, "0")}`;
+        if (!map.has(key)) map.set(key, { key, year: y, month: m, events: [] });
+        const bucket = map.get(key);
+        if (!bucket.events.some((x) => x.id === ev.id)) bucket.events.push(ev);
+        m += 1;
+        if (m > 11) {
+          m = 0;
+          y += 1;
+        }
+      }
     }
+    return [...map.values()].sort((a, b) => b.key.localeCompare(a.key));
+  }, [events]);
+
+  const yearOptions = useMemo(() => {
+    const set = new Set(monthSheets.map((s) => s.year));
     return [...set].sort((a, b) => b - a);
-  }, [events, today.y]);
+  }, [monthSheets]);
 
-  const cells = useMemo(() => {
-    const firstDow = new Date(Date.UTC(cursor.y, cursor.m, 1)).getUTCDay();
-    const totalDays = new Date(Date.UTC(cursor.y, cursor.m + 1, 0)).getUTCDate();
-    const arr = [];
-    for (let i = 0; i < firstDow; i++) arr.push(null);
-    for (let d = 1; d <= totalDays; d++) arr.push(toYmd(cursor.y, cursor.m, d));
-    while (arr.length % 7 !== 0) arr.push(null);
-    return arr;
-  }, [cursor.y, cursor.m]);
-
-  const monthStart = toYmd(cursor.y, cursor.m, 1);
-  const monthEnd = toYmd(cursor.y, cursor.m, new Date(Date.UTC(cursor.y, cursor.m + 1, 0)).getUTCDate());
-
-  const monthEvents = useMemo(
-    () => events.filter((ev) => ev.start <= monthEnd && ev.end >= monthStart),
-    [events, monthStart, monthEnd],
-  );
-
-  const dayEventMap = useMemo(() => {
-    const map = {};
-    for (const ymd of cells) {
-      if (!ymd) continue;
-      const hits = monthEvents.filter((ev) => ev.start <= ymd && ev.end >= ymd);
-      if (hits.length) map[ymd] = hits;
-    }
-    return map;
-  }, [cells, monthEvents]);
-
-  const activeEvents = useMemo(() => {
-    if (selectedYmd) return dayEventMap[selectedYmd] || [];
-    return monthEvents;
-  }, [selectedYmd, dayEventMap, monthEvents]);
-
-  const yearEvents = useMemo(() => {
-    const prefix = `${cursor.y}-`;
-    return events.filter((ev) => ev.start.startsWith(prefix) || ev.end.startsWith(prefix));
-  }, [events, cursor.y]);
-
-  const shiftMonth = (delta) => {
-    setSelectedYmd("");
-    setCursor((prev) => {
-      const dt = new Date(Date.UTC(prev.y, prev.m + delta, 1));
-      return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() };
-    });
-  };
-
-  const jumpToEvent = (ev) => {
-    const p = parseYmd(ev.start);
-    if (p) {
-      setCursor({ y: p.y, m: p.m });
-      setSelectedYmd(ev.start);
-    }
-  };
-
-  const renderEventRow = (ev, idx, arr) => (
-    <TossPressable
-      key={ev.id}
-      accessibilityLabel={`${ev.name} 기록 보기`}
-      onPress={() => {
-        if (ev.kind === "trip" && ev.trip) onOpenTrip?.(ev.trip);
-        else onOpenFootprints?.();
-      }}
-      hoverBg="#FAFBFC"
-      pressBg="#F2F4F6"
-      scaleTo={0.99}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        paddingVertical: 13,
-        paddingHorizontal: 6,
-        borderBottomWidth: idx === arr.length - 1 ? 0 : 1,
-        borderColor: theme.line,
-      }}
-    >
-      <RegionIcon
-        trip={ev.trip || { name: ev.name, province: ev.province, scope: "domestic" }}
-        size={42}
-      />
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text
-            numberOfLines={1}
-            style={{ fontSize: 15, fontWeight: "700", color: theme.ink, letterSpacing: -0.3, flexShrink: 1 }}
-          >
-            {ev.name}
-          </Text>
-          <View
-            style={{
-              backgroundColor: ev.bg,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              borderRadius: 5,
-            }}
-          >
-            <Text style={{ fontSize: 10.5, fontWeight: "700", color: ev.textColor }}>
-              {ev.statusLabel}
-            </Text>
-          </View>
-        </View>
-        <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub }}>
-          {ev.subtitle}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end", gap: 2 }}>
-        <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-          {formatRange(ev.start, ev.end)}
-        </Text>
-        <Icon name="chevron-right" size={14} color="#B0B8C1" />
-      </View>
-    </TossPressable>
+  const [selectedYear, setSelectedYear] = useState("전체");
+  const activeYear = selectedYear === "전체" || yearOptions.includes(selectedYear) ? selectedYear : "전체";
+  const visibleSheets = useMemo(
+    () => (activeYear === "전체" ? monthSheets : monthSheets.filter((s) => s.year === activeYear)),
+    [monthSheets, activeYear],
   );
 
   return (
@@ -271,45 +398,53 @@ export default function TravelCalendarPanel({
       {/* 헤더 */}
       <View style={{ gap: 4 }}>
         <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>
-          기록된 여행 {events.length}건
+          기록된 여행 {events.length}건 · {monthSheets.length}개의 달
         </Text>
         <Text style={{ fontSize: 23, fontWeight: "800", color: theme.ink, letterSpacing: -0.6 }}>
           여행 캘린더
         </Text>
       </View>
 
-      {/* 월간 캘린더 카드 */}
-      <View
-        style={{
-          backgroundColor: theme.surface,
-          borderRadius: 24,
-          padding: 18,
-          gap: 14,
-          ...cardShadow,
-        }}
-      >
-        {/* 연도 빠른 이동 */}
+      {/* 연도 필터 칩 */}
+      {yearOptions.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {yearChoices.map((yr) => {
-            const active = cursor.y === yr;
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setSelectedYear("전체")}
+            style={{
+              paddingHorizontal: 13,
+              paddingVertical: 7,
+              borderRadius: 10,
+              backgroundColor: activeYear === "전체" ? theme.greenSoft : theme.surface,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontWeight: "700",
+                color: activeYear === "전체" ? theme.greenDark : theme.inkSub,
+              }}
+            >
+              전체
+            </Text>
+          </Pressable>
+          {yearOptions.map((yr) => {
+            const active = activeYear === yr;
             return (
               <Pressable
                 key={yr}
                 accessibilityRole="button"
-                onPress={() => {
-                  setSelectedYmd("");
-                  setCursor((prev) => ({ y: yr, m: prev.m }));
-                }}
+                onPress={() => setSelectedYear(yr)}
                 style={{
-                  paddingHorizontal: 11,
-                  paddingVertical: 6,
-                  borderRadius: 9,
-                  backgroundColor: active ? theme.greenSoft : theme.inputBg,
+                  paddingHorizontal: 13,
+                  paddingVertical: 7,
+                  borderRadius: 10,
+                  backgroundColor: active ? theme.greenSoft : theme.surface,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: "700",
                     color: active ? theme.greenDark : theme.inkSub,
                     fontVariant: ["tabular-nums"],
@@ -321,267 +456,43 @@ export default function TravelCalendarPanel({
             );
           })}
         </ScrollView>
+      )}
 
-        {/* 월 네비게이션 */}
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <TossPressable
-            accessibilityLabel="이전 달"
-            onPress={() => shiftMonth(-1)}
-            hoverBg={theme.inputBg}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 12,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: theme.surfaceTint,
-            }}
-          >
-            <Icon name="chevron-left" size={16} color={theme.ink} />
-          </TossPressable>
-
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
-              {cursor.y}년 {cursor.m + 1}월
-            </Text>
-            <Pressable
-              onPress={() => {
-                setSelectedYmd("");
-                setCursor({ y: today.y, m: today.m });
-              }}
-              style={{
-                paddingHorizontal: 9,
-                paddingVertical: 4,
-                borderRadius: 99,
-                backgroundColor: theme.greenSoft,
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: "700", color: theme.greenDark }}>오늘</Text>
-            </Pressable>
-          </View>
-
-          <TossPressable
-            accessibilityLabel="다음 달"
-            onPress={() => shiftMonth(1)}
-            hoverBg={theme.inputBg}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 12,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: theme.surfaceTint,
-            }}
-          >
-            <Icon name="chevron-right" size={16} color={theme.ink} />
-          </TossPressable>
-        </View>
-
-        {/* 요일 헤더 */}
-        <View style={{ flexDirection: "row" }}>
-          {WEEKDAYS.map((w, idx) => (
-            <View key={w} style={{ flex: 1, alignItems: "center", paddingVertical: 4 }}>
-              <Text
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: "700",
-                  color: idx === 0 ? "#E05252" : idx === 6 ? "#3B82F6" : theme.gray,
-                }}
-              >
-                {w}
-              </Text>
-            </View>
+      {/* 여행이 있는 달력 장만 최신순으로 표시 */}
+      {visibleSheets.length > 0 ? (
+        <View style={{ gap: 18 }}>
+          {visibleSheets.map((sheet) => (
+            <MonthCalendarSheet
+              key={sheet.key}
+              year={sheet.year}
+              month={sheet.month}
+              events={sheet.events}
+              todayYmd={todayYmd}
+              onOpenTrip={onOpenTrip}
+              onOpenFootprints={onOpenFootprints}
+            />
           ))}
         </View>
-
-        {/* 월간 그리드 */}
-        <View style={{ gap: 4 }}>
-          {Array.from({ length: cells.length / 7 }, (_, wi) => (
-            <View key={wi} style={{ flexDirection: "row", gap: 2 }}>
-              {cells.slice(wi * 7, wi * 7 + 7).map((ymd, di) => {
-                if (!ymd) return <View key={di} style={{ flex: 1, minHeight: 54 }} />;
-                const dayNum = Number(ymd.slice(8, 10));
-                const hits = dayEventMap[ymd] || [];
-                const isSelected = selectedYmd === ymd;
-                const isToday = ymd === today.ymd;
-                return (
-                  <Pressable
-                    key={ymd}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${ymd}${hits.length ? " " + hits.map((h) => h.name).join(", ") : ""}`}
-                    onPress={() => setSelectedYmd((cur) => (cur === ymd ? "" : ymd))}
-                    style={{
-                      flex: 1,
-                      minHeight: 54,
-                      borderRadius: 11,
-                      paddingVertical: 4,
-                      paddingHorizontal: 2,
-                      alignItems: "center",
-                      gap: 3,
-                      backgroundColor: isSelected
-                        ? theme.greenSoft
-                        : hits.length
-                          ? "#F9FAFB"
-                          : "transparent",
-                      borderWidth: isSelected ? 1.5 : 0,
-                      borderColor: theme.greenDark,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 99,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: isToday ? theme.ink : "transparent",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: isToday || hits.length ? "700" : "500",
-                          color: isToday
-                            ? "#FFFFFF"
-                            : di === 0
-                              ? "#E05252"
-                              : di === 6
-                                ? "#3B82F6"
-                                : theme.ink,
-                          fontVariant: ["tabular-nums"],
-                        }}
-                      >
-                        {dayNum}
-                      </Text>
-                    </View>
-                    {hits.slice(0, 2).map((ev) => (
-                      <View
-                        key={ev.id}
-                        style={{
-                          width: "100%",
-                          paddingHorizontal: 3,
-                          paddingVertical: 1.5,
-                          borderRadius: 4,
-                          backgroundColor: ev.bg,
-                        }}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            fontSize: 9.5,
-                            fontWeight: "700",
-                            color: ev.textColor,
-                            textAlign: "center",
-                          }}
-                        >
-                          {ev.name}
-                        </Text>
-                      </View>
-                    ))}
-                    {hits.length > 2 && (
-                      <Text style={{ fontSize: 9, fontWeight: "700", color: theme.gray }}>
-                        +{hits.length - 2}
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-
-      </View>
-
-      {/* 선택한 월/날짜의 여행 목록 */}
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 }}>
-          <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.inkSub }}>
-            {selectedYmd
-              ? `${selectedYmd.replaceAll("-", ".")} 여행`
-              : `${cursor.y}년 ${cursor.m + 1}월 여행`}
-          </Text>
-          {selectedYmd ? (
-            <Pressable onPress={() => setSelectedYmd("")} hitSlop={8}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>이번 달 전체 보기</Text>
-            </Pressable>
-          ) : (
-            <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
-              {activeEvents.length}건
-            </Text>
-          )}
-        </View>
-
+      ) : (
         <View
           style={{
             backgroundColor: theme.surface,
-            borderRadius: 22,
-            paddingHorizontal: 16,
-            paddingVertical: activeEvents.length ? 4 : 24,
+            borderRadius: 24,
+            paddingVertical: 48,
+            paddingHorizontal: 20,
+            alignItems: "center",
+            gap: 10,
             ...cardShadow,
           }}
         >
-          {activeEvents.length > 0 ? (
-            activeEvents.map((ev, idx, arr) => renderEventRow(ev, idx, arr))
-          ) : (
-            <View style={{ alignItems: "center", gap: 6 }}>
-              <Icon name="calendar" size={22} color={theme.gray} />
-              <Text style={{ fontSize: 13, color: theme.inkSub }}>
-                {selectedYmd ? "이 날짜에 기록된 여행이 없어요" : `${cursor.m + 1}월에 기록된 여행이 없어요`}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      {/* 해당 연도 전체 여행 모아보기 */}
-      {yearEvents.length > 0 && (
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 }}>
-            <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.inkSub }}>
-              {cursor.y}년 전체 여행
-            </Text>
-            <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
-              {yearEvents.length}건
-            </Text>
-          </View>
-          <View
-            style={{
-              backgroundColor: theme.surface,
-              borderRadius: 22,
-              padding: 14,
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 8,
-              ...cardShadow,
-            }}
-          >
-            {yearEvents.map((ev) => {
-              const m = Number(ev.start.slice(5, 7));
-              return (
-                <TossPressable
-                  key={ev.id + "-yr"}
-                  onPress={() => jumpToEvent(ev)}
-                  hoverBg={theme.inputBg}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    paddingHorizontal: 11,
-                    paddingVertical: 7,
-                    borderRadius: 10,
-                    backgroundColor: ev.bg,
-                  }}
-                >
-                  <Text style={{ fontSize: 11.5, fontWeight: "800", color: ev.textColor, fontVariant: ["tabular-nums"] }}>
-                    {m}월
-                  </Text>
-                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink }}>
-                    {ev.name}
-                  </Text>
-                </TossPressable>
-              );
-            })}
-          </View>
+          <Icon name="calendar" size={28} color={theme.gray} />
+          <Text style={{ fontSize: 15.5, fontWeight: "700", color: theme.ink }}>
+            아직 날짜가 기록된 여행이 없어요
+          </Text>
+          <Text style={{ fontSize: 13, color: theme.inkSub, textAlign: "center", lineHeight: 20 }}>
+            여행 날짜를 정하거나 발자취 지도에서 다녀온 날짜를 기록하면{"\n"}
+            그 달의 달력이 이곳에 차곡차곡 모여요.
+          </Text>
         </View>
       )}
     </View>
