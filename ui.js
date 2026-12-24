@@ -516,3 +516,29 @@ export function SoyoLogo({ size = 30 }) {
     </Svg>
   );
 }
+
+// 모바일 웹(iOS Safari / Android Chrome / PWA)에서 가상 키보드가 덮는 높이를 visualViewport로 추적
+export function useWebKeyboardInset(active = true) {
+  const [inset, setInset] = useState(0);
+
+  useEffect(() => {
+    if (!active || Platform.OS !== "web" || typeof window === "undefined") return undefined;
+    const vv = window.visualViewport;
+    if (!vv) return undefined;
+
+    const update = () => {
+      const next = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setInset(next > 60 ? next : 0);
+    };
+
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [active]);
+
+  return active ? inset : 0;
+}

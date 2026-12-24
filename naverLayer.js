@@ -27,7 +27,7 @@ function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandida
  function bind(pin,s,isCandidate){
  const openInfo=()=>onSelect?.(isCandidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true})
  const show=()=>{const label=document.createElement('div');label.textContent=s.title+' ›';label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:220px;cursor:pointer';label.addEventListener?.('click',e=>{e.stopPropagation();openInfo()});popup.setContent(label);popup.open(map,pin)}
- listen(pin,'click',show)
+ listen(pin,'click',()=>{show();onSelect?.(isCandidate?{candidateId:s.id}:s.n)})
  if(s===selected)show()
  }
  validCandidates.forEach(s=>{

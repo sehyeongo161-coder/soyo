@@ -102,6 +102,7 @@ export default function MapHome({
         day={day}
         tint={color}
         focus={pin && itemIndex >= 0 ? itemIndex + 1 : 0}
+        keepCamera={!!focus?.keepCamera}
       />
       <View
         pointerEvents="box-none"

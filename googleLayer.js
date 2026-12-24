@@ -70,7 +70,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    }));
    else handles.push(map.addListener("click",()=>info.close()));
    if(next.pick&&valid(next.initialPin))markers.push(new g.marker.AdvancedMarkerElement({map,position:latLng(next.initialPin),title:"선택 위치"}));
-   fit();
+   if(!next.keepCamera)fit();
  }
  const observer=new ResizeObserver(()=>{g.event.trigger(map,"resize");fit()});
  observer.observe(root);

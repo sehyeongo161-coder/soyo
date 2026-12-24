@@ -11,7 +11,7 @@ import {
   Linking,
   ActivityIndicator,
 } from "react-native";
-import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
+import { theme, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
 const row = {
@@ -37,6 +37,7 @@ export default function PlaceSearch({
   const providerLabel = isGoogle ? "Google Maps" : "네이버";
   const [query, Q] = useState(initialQuery ?? "");
   const [loading, B] = useState(false);
+  const webKeyboardInset = useWebKeyboardInset(visible);
   const [result, R] = useState(null);
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
@@ -133,6 +134,7 @@ export default function PlaceSearch({
           justifyContent: "center",
           alignItems: "center",
           padding: 16,
+          paddingBottom: 16 + webKeyboardInset,
         }}
       >
         <View

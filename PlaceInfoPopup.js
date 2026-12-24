@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { CategoryBadge } from "./CategoryIcon";
-import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "./ui";
+import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme, useWebKeyboardInset } from "./ui";
 
 const { placeSearchProvider } = require("./model");
 
@@ -132,6 +132,7 @@ export default function PlaceInfoPopup({
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
+  const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
   const [anim] = useState(() => new Animated.Value(0));
   const [copied, setCopied] = useState(false);
   const [editingMemo, setEditingMemo] = useState(false);
@@ -157,7 +158,7 @@ export default function PlaceInfoPopup({
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [visible, editingMemo, isDesktop]);
+  }, [visible, editingMemo, isDesktop, webKeyboardInset]);
 
   useEffect(() => {
     if (visible && data) {
@@ -360,6 +361,7 @@ export default function PlaceInfoPopup({
           justifyContent: isDesktop ? "center" : "flex-end",
           alignItems: "center",
           padding: isDesktop ? 24 : 0,
+          paddingBottom: isDesktop ? 24 : webKeyboardInset,
         }}
       >
         <Pressable
