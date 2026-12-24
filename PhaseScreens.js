@@ -555,8 +555,10 @@ function PassportStampPanel({
   visitedCityMeta = {},
   selectedProvince,
   onSelectProvince,
+  onSelectMapVisit,
   onOpenTrip,
   onCreateInProvince,
+  embedded = false,
   compact = false,
 }) {
   const mapVisitsByProv = useMemo(() => {
@@ -616,7 +618,7 @@ function PassportStampPanel({
     for (const prov of Object.keys(mapVisitsByProv)) {
       if (!OVERSEAS_AREAS.includes(prov)) set.add(prov);
     }
-    return Array.from(set).slice(0, 8);
+    return Array.from(set);
   }, [trips, mapVisitsByProv]);
 
   const overseasKeys = useMemo(() => {
@@ -692,18 +694,21 @@ function PassportStampPanel({
 
   return (
     <View
-      style={{
-        backgroundColor: theme.surface,
-        borderRadius: 20,
-        padding: 20,
-        borderWidth: 1,
-        borderColor: theme.line,
-        gap: 14,
-      }}
+      style={
+        embedded
+          ? { gap: 14 }
+          : {
+              backgroundColor: theme.surface,
+              borderRadius: 24,
+              padding: 20,
+              gap: 14,
+              ...cardShadow,
+            }
+      }
     >
       <View style={row}>
-        <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
-          나의 발자취 스탬프
+        <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
+          나의 발자취
         </Text>
         <Text
           style={{
@@ -717,7 +722,7 @@ function PassportStampPanel({
         </Text>
       </View>
       <Text style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>
-        지역 아이콘을 누르면 해당 지역의 여정을 모아볼 수 있어요.
+        지역 스탬프를 누르면 아래 지도와 여정이 함께 이동해요.
       </Text>
 
       <View style={{ gap: 8 }}>
@@ -754,7 +759,7 @@ function PassportStampPanel({
                   <MapVisitRow
                     key={t.id}
                     visit={t}
-                    onPress={() => {}}
+                    onPress={() => onSelectMapVisit?.(t.cityId)}
                     last={idx === selectedRecords.length - 1}
                   />
                 ) : (
@@ -793,8 +798,18 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
   const [selectedProvince, setSelectedProvince] = useState(null);
+  const [mapFocus, setMapFocus] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  const focusCityOnMap = (cityId) => {
+    if (cityId) {
+      const [prov] = String(cityId).split(":");
+      if (prov) setSelectedProvince(prov);
+      setMapFocus((prev) => ({ cityId, seq: (prev?.seq || 0) + 1 }));
+    }
+    if (!isWide) setHomeTab("footprints");
+  };
 
   const isWide = width >= 1024;
   const isTablet = width >= 768;
@@ -874,7 +889,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
     });
     return [
       { key: "upcoming", title: "다가오는 여정", items: upcoming },
-      { key: "undecided", title: "날짜를 고민 중인 여정", items: undecided },
+      { key: "undecided", title: "후보 여정", items: undecided },
       { key: "completed", title: "다녀온 기록", items: mergedCompleted },
     ].filter((g) => g.items.length > 0);
   }, [visibleList, datedMapVisits]);
@@ -1262,9 +1277,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                     <MapVisitRow
                       key={t.id}
                       visit={t}
-                      onPress={() => {
-                        if (!isWide) setHomeTab("footprints");
-                      }}
+                      onPress={() => focusCityOnMap(t.cityId)}
                       last={idx === group.items.length - 1}
                     />
                   ) : (
@@ -1330,22 +1343,30 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
       trips={trips}
       visitedCityMeta={visitedCityMeta}
       onOpenTrip={select}
-      onOpenFootprints={() => {
-        if (!isWide) setHomeTab("footprints");
-      }}
+      onOpenFootprints={(cityId) => focusCityOnMap(cityId)}
     />
   );
 
   const footprintsColumn = (
-    <View style={{ gap: 18 }}>
+    <View
+      style={{
+        backgroundColor: theme.surface,
+        borderRadius: 24,
+        padding: isWide ? 18 : 20,
+        gap: 18,
+        ...cardShadow,
+      }}
+    >
       <PassportStampPanel
         trips={trips}
         visitedCities={visitedCities}
         visitedCityMeta={visitedCityMeta}
         selectedProvince={selectedProvince}
         onSelectProvince={setSelectedProvince}
+        onSelectMapVisit={(cityId) => focusCityOnMap(cityId)}
         onOpenTrip={select}
         onCreateInProvince={addForScope}
+        embedded
         compact={isWide}
       />
       {(isWide || scopeTab !== "해외") && (
@@ -1356,6 +1377,10 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
           onToggleVisited={onToggleVisited}
           onOpenTrip={select}
           onCreateInCity={(prov, city) => add(prov, "domestic", city)}
+          focusedProvince={selectedProvince}
+          focusRequest={mapFocus}
+          onSelectProvince={setSelectedProvince}
+          embedded
           compact={isWide}
         />
       )}

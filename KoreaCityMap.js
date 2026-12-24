@@ -731,18 +731,79 @@ export default function KoreaCityMap({
   onToggleVisited,
   onOpenTrip,
   onCreateInCity,
+  focusedProvince = null,
+  focusRequest = null,
+  onSelectProvince,
+  embedded = false,
   compact = false,
 }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideModal = winWidth >= 820;
-  const [zoomProv, setZoomProv] = useState("전국");
-  const [selectedId, setSelectedId] = useState(null);
+  const [zoomProv, setZoomProv] = useState(() => {
+    const cid = focusRequest?.cityId;
+    if (cid) {
+      const found = mapData.cities.find((c) => c.id === cid);
+      if (found) return regionGroupOf(found.province);
+    }
+    if (focusedProvince) {
+      const group = REGION_GROUPS.find((g) => g.provinces && g.provinces.includes(focusedProvince));
+      if (group) return group.id;
+    }
+    return "전국";
+  });
+  const [selectedId, setSelectedId] = useState(() => {
+    const cid = focusRequest?.cityId;
+    if (cid && mapData.cities.some((c) => c.id === cid)) return cid;
+    if (focusedProvince && METRO_PROVINCES.has(focusedProvince)) {
+      return `${focusedProvince}:${focusedProvince}`;
+    }
+    return null;
+  });
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [showCityList, setShowCityList] = useState(false);
   const [citySearch, setCitySearch] = useState({ region: "전국", text: "" });
   const [editingVisit, setEditingVisit] = useState(null);
+  const [prevFocusedProvince, setPrevFocusedProvince] = useState(focusedProvince);
+  const [prevFocusRequest, setPrevFocusRequest] = useState(focusRequest);
+  const [skipNextNullReset, setSkipNextNullReset] = useState(false);
   const suppressClickRef = useRef(false);
+
+  // 스탬프(시·도) 선택과 지도 권역·도시 선택을 양방향으로 연동
+  if (focusedProvince !== prevFocusedProvince) {
+    setPrevFocusedProvince(focusedProvince);
+    if (!focusedProvince) {
+      if (skipNextNullReset) {
+        setSkipNextNullReset(false);
+      } else {
+        setZoomProv("전국");
+        setSelectedId(null);
+      }
+    } else {
+      if (skipNextNullReset) setSkipNextNullReset(false);
+      const group = REGION_GROUPS.find((g) => g.provinces && g.provinces.includes(focusedProvince));
+      if (group) {
+        setZoomProv(group.id);
+        setSelectedId((cur) => {
+          if (cur && cur.startsWith(focusedProvince + ":")) return cur;
+          return METRO_PROVINCES.has(focusedProvince) ? `${focusedProvince}:${focusedProvince}` : null;
+        });
+      }
+    }
+  }
+
+  // 캘린더·다녀온 기록·스탬프 목록에서 특정 도시를 클릭했을 때 해당 시·군 바로 포커스
+  if (focusRequest !== prevFocusRequest) {
+    setPrevFocusRequest(focusRequest);
+    const cid = focusRequest?.cityId;
+    if (cid) {
+      const found = mapData.cities.find((c) => c.id === cid);
+      if (found) {
+        setZoomProv(regionGroupOf(found.province));
+        setSelectedId(found.id);
+      }
+    }
+  }
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
 
@@ -801,9 +862,14 @@ export default function KoreaCityMap({
       // 전국 뷰에서 어느 시·군(광역시 포함)을 눌러도 해당 권역으로 확대하면서 바로 선택한다.
       setZoomProv(regionGroupOf(cityObj.province));
       setSelectedId(cityObj.id);
+      onSelectProvince?.(cityObj.province);
       return;
     }
-    setSelectedId((cur) => (cur === cityObj.id ? null : cityObj.id));
+    setSelectedId((cur) => {
+      const next = cur === cityObj.id ? null : cityObj.id;
+      if (next) onSelectProvince?.(cityObj.province);
+      return next;
+    });
   };
 
   const selectedTripInfo = selectedCity ? tripCityStats[selectedCity.id] : null;
@@ -1401,6 +1467,15 @@ export default function KoreaCityMap({
             onPress={() => {
               setZoomProv(g.id);
               setSelectedId(null);
+              if (!onSelectProvince) return;
+              if (g.id === "전국") {
+                onSelectProvince(null);
+              } else if (g.provinces?.length === 1) {
+                onSelectProvince(g.provinces[0]);
+              } else if (focusedProvince && !g.provinces?.includes(focusedProvince)) {
+                setSkipNextNullReset(true);
+                onSelectProvince(null);
+              }
             }}
             style={{
               paddingHorizontal: 11,
@@ -1483,7 +1558,13 @@ export default function KoreaCityMap({
                 <Pressable
                   key={c.id + "-chip"}
                   accessibilityRole="button"
-                  onPress={() => setSelectedId((cur) => (cur === c.id ? null : c.id))}
+                  onPress={() =>
+                    setSelectedId((cur) => {
+                      const next = cur === c.id ? null : c.id;
+                      if (next) onSelectProvince?.(c.province);
+                      return next;
+                    })
+                  }
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
@@ -1533,17 +1614,26 @@ export default function KoreaCityMap({
 
   return (
     <View
-      style={{
-        backgroundColor: theme.surface,
-        borderRadius: 24,
-        padding: compact ? 18 : 20,
-        gap: 12,
-      }}
+      style={
+        embedded
+          ? {
+              paddingTop: 18,
+              borderTopWidth: 1,
+              borderColor: theme.line,
+              gap: 12,
+            }
+          : {
+              backgroundColor: theme.surface,
+              borderRadius: 24,
+              padding: compact ? 18 : 20,
+              gap: 12,
+            }
+      }
     >
       {/* 헤더 + 진행률 + 전체보기 버튼 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
+          <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
             대한민국 여행 지도
           </Text>
           <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
@@ -1557,6 +1647,7 @@ export default function KoreaCityMap({
               onPress={() => {
                 setZoomProv("전국");
                 setSelectedId(null);
+                onSelectProvince?.(null);
               }}
               hoverBg={theme.greenSoftHover}
               style={{

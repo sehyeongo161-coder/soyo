@@ -645,8 +645,9 @@ export default function TravelCalendarPanel({
                     title="발자취 지도에서 수정"
                     icon="map"
                     onPress={() => {
+                      const targetCityId = activeVisit.cityId;
                       setActiveVisit(null);
-                      onOpenFootprints();
+                      onOpenFootprints(targetCityId);
                     }}
                     style={{ flex: 1.5, minHeight: 44, borderRadius: 12 }}
                   />
