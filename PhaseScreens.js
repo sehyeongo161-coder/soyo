@@ -425,6 +425,121 @@ function MinimalTripRow({ trip, onPress, last }) {
   );
 }
 
+function extractDatedMapVisits(visitedCityMeta) {
+  if (!visitedCityMeta || typeof visitedCityMeta !== "object") return [];
+  const out = [];
+  for (const [cityId, entry] of Object.entries(visitedCityMeta)) {
+    if (!entry || typeof entry !== "object") continue;
+    const [province = "", rawCity = ""] = String(cityId).split(":");
+    const name = rawCity.replace(/(시|군)$/, "") || province;
+    const list = Array.isArray(entry.visits)
+      ? entry.visits
+      : entry.date
+        ? [{ id: "legacy-v1", date: entry.date, endDate: entry.endDate || "", note: entry.note || "" }]
+        : [];
+    for (const v of list) {
+      const date = String(v?.date || "").trim();
+      if (!date) continue;
+      const endDate = String(v?.endDate || "").trim();
+      let duration = "당일치기";
+      if (endDate && endDate > date) {
+        const diff = diffDaysYmd(date, endDate);
+        if (diff > 0) duration = `${diff}박 ${diff + 1}일`;
+      }
+      out.push({
+        isMapVisit: true,
+        id: `visit-${cityId}-${v.id || date}`,
+        cityId,
+        name,
+        province,
+        date,
+        endDate: endDate && endDate > date ? endDate : "",
+        duration,
+        note: String(v?.note || "").trim(),
+      });
+    }
+  }
+  return out;
+}
+
+function MapVisitRow({ visit, onPress, last }) {
+  const detail = [visit.province, visit.duration, visit.note || "발자취 기록"]
+    .filter(Boolean)
+    .join(" · ");
+  const dateHint = visit.endDate
+    ? `${visit.date.replaceAll("-", ".")} ~ ${visit.endDate.slice(5).replaceAll("-", ".")}`
+    : visit.date.replaceAll("-", ".");
+  return (
+    <TossPressable
+      accessibilityLabel={`${visit.name} 발자취 기록 보기`}
+      onPress={onPress}
+      hoverBg="#FAFBFC"
+      pressBg="#F2F4F6"
+      scaleTo={0.995}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 13,
+        minHeight: 74,
+        paddingVertical: 14,
+        paddingHorizontal: 6,
+        borderBottomWidth: last ? 0 : 1,
+        borderColor: theme.line,
+      }}
+    >
+      <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={44} />
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: 15.5,
+              fontWeight: "700",
+              color: theme.ink,
+              letterSpacing: -0.3,
+              flexShrink: 1,
+            }}
+          >
+            {visit.name}
+          </Text>
+          <View
+            style={{
+              backgroundColor: theme.greenSoft,
+              paddingHorizontal: 6,
+              paddingVertical: 2,
+              borderRadius: 5,
+            }}
+          >
+            <Text style={{ fontSize: 10.5, fontWeight: "700", color: theme.greenDark }}>발자취</Text>
+          </View>
+        </View>
+        <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
+          {detail}
+        </Text>
+      </View>
+      <View style={{ alignItems: "flex-end", gap: 3, maxWidth: 124 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 12.5,
+            fontWeight: "700",
+            color: theme.gray,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          다녀왔어요
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: 11, color: theme.gray, fontVariant: ["tabular-nums"] }}
+        >
+          {dateHint}
+        </Text>
+      </View>
+    </TossPressable>
+  );
+}
+
 const PREVIEW_LIMIT = 8;
 
 const STAMP_DOMESTIC_DEFAULTS = ["서울", "강원", "전북", "전남", "경북", "부산", "경남", "제주"];
@@ -666,7 +781,20 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
   const visibleList =
     showAll || query.trim() || filter !== "전체" ? list : list.slice(0, PREVIEW_LIMIT);
 
-  // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온)
+  // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온 + 지도 발자취 날짜 기록)
+  const datedMapVisits = useMemo(() => {
+    if (isOverseas) return [];
+    if (filter !== "전체" && filter !== "다녀온 여행") return [];
+    const q = query.trim().toLowerCase();
+    return extractDatedMapVisits(visitedCityMeta).filter(
+      (v) =>
+        !q ||
+        v.name.toLowerCase().includes(q) ||
+        v.province.toLowerCase().includes(q) ||
+        v.note.toLowerCase().includes(q),
+    );
+  }, [visitedCityMeta, isOverseas, filter, query]);
+
   const timelineGroups = useMemo(() => {
     const upcoming = [];
     const undecided = [];
@@ -677,12 +805,17 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
       else if (m.isOngoing || (m.delta !== null && m.delta >= 0)) upcoming.push(t);
       else undecided.push(t);
     }
+    const mergedCompleted = [...completed, ...datedMapVisits].sort((a, b) => {
+      const da = a.isMapVisit ? a.date : (a.basic?.travelDate || "");
+      const db = b.isMapVisit ? b.date : (b.basic?.travelDate || "");
+      return db.localeCompare(da);
+    });
     return [
       { key: "upcoming", title: "다가오는 여정", items: upcoming },
       { key: "undecided", title: "날짜를 고민 중인 여정", items: undecided },
-      { key: "completed", title: "다녀온 기록", items: completed },
+      { key: "completed", title: "다녀온 기록", items: mergedCompleted },
     ].filter((g) => g.items.length > 0);
-  }, [visibleList]);
+  }, [visibleList, datedMapVisits]);
 
   const resumeDay1Spots = useMemo(() => {
     if (!resumeTrip) return [];
@@ -1062,14 +1195,25 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                   ...cardShadow,
                 }}
               >
-                {group.items.map((t, idx) => (
-                  <MinimalTripRow
-                    key={t.id}
-                    trip={t}
-                    onPress={() => select(t)}
-                    last={idx === group.items.length - 1}
-                  />
-                ))}
+                {group.items.map((t, idx) =>
+                  t.isMapVisit ? (
+                    <MapVisitRow
+                      key={t.id}
+                      visit={t}
+                      onPress={() => {
+                        if (!isWide) setHomeTab("footprints");
+                      }}
+                      last={idx === group.items.length - 1}
+                    />
+                  ) : (
+                    <MinimalTripRow
+                      key={t.id}
+                      trip={t}
+                      onPress={() => select(t)}
+                      last={idx === group.items.length - 1}
+                    />
+                  ),
+                )}
               </View>
             </View>
           ))}
