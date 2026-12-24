@@ -793,17 +793,42 @@ function Planner() {
       const nextList = prev.includes(cityId) ? prev : [...prev, cityId];
       const nextMeta = { ...prevMeta };
       if (meta && typeof meta === "object") {
-        const date = typeof meta.date === "string" ? meta.date.trim() : "";
-        const endDate = typeof meta.endDate === "string" ? meta.endDate.trim() : "";
-        const note = typeof meta.note === "string" ? meta.note.trim() : "";
-        if (date || endDate || note) {
-          nextMeta[cityId] = {
-            ...(date ? { date } : {}),
-            ...(endDate && endDate !== date ? { endDate } : {}),
-            ...(note ? { note } : {}),
-          };
+        if (Array.isArray(meta.visits)) {
+          const visits = meta.visits
+            .filter((v) => v && typeof v === "object")
+            .map((v, i) => {
+              const id = typeof v.id === "string" && v.id ? v.id : makeId() + "-" + i;
+              const date = typeof v.date === "string" ? v.date.trim() : "";
+              const endDate = typeof v.endDate === "string" ? v.endDate.trim() : "";
+              const note = typeof v.note === "string" ? v.note.trim() : "";
+              return {
+                id,
+                ...(date ? { date } : {}),
+                ...(endDate && endDate !== date ? { endDate } : {}),
+                ...(note ? { note } : {}),
+              };
+            })
+            .filter((v) => v.date || v.endDate || v.note);
+          if (visits.length) nextMeta[cityId] = { visits };
+          else delete nextMeta[cityId];
         } else {
-          delete nextMeta[cityId];
+          const date = typeof meta.date === "string" ? meta.date.trim() : "";
+          const endDate = typeof meta.endDate === "string" ? meta.endDate.trim() : "";
+          const note = typeof meta.note === "string" ? meta.note.trim() : "";
+          if (date || endDate || note) {
+            nextMeta[cityId] = {
+              visits: [
+                {
+                  id: makeId(),
+                  ...(date ? { date } : {}),
+                  ...(endDate && endDate !== date ? { endDate } : {}),
+                  ...(note ? { note } : {}),
+                },
+              ],
+            };
+          } else {
+            delete nextMeta[cityId];
+          }
         }
       }
       return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };

@@ -25,15 +25,34 @@ function syncPayload(state) {
   for (const cid of visitedCities) {
     const entry = rawMeta[cid];
     if (entry && typeof entry === "object") {
-      const date = typeof entry.date === "string" ? entry.date.trim() : "";
-      const endDate = typeof entry.endDate === "string" ? entry.endDate.trim() : "";
-      const note = typeof entry.note === "string" ? entry.note.trim() : "";
-      if (date || endDate || note) {
-        visitedCityMeta[cid] = {
-          ...(date ? { date } : {}),
-          ...(endDate && endDate !== date ? { endDate } : {}),
-          ...(note ? { note } : {}),
-        };
+      if (Array.isArray(entry.visits)) {
+        const visits = entry.visits
+          .filter((v) => v && typeof v === "object")
+          .map((v, i) => {
+            const id = typeof v.id === "string" && v.id ? v.id : `v${i + 1}`;
+            const date = typeof v.date === "string" ? v.date.trim() : "";
+            const endDate = typeof v.endDate === "string" ? v.endDate.trim() : "";
+            const note = typeof v.note === "string" ? v.note.trim() : "";
+            return {
+              id,
+              ...(date ? { date } : {}),
+              ...(endDate && endDate !== date ? { endDate } : {}),
+              ...(note ? { note } : {}),
+            };
+          })
+          .filter((v) => v.date || v.endDate || v.note);
+        if (visits.length) visitedCityMeta[cid] = { visits };
+      } else {
+        const date = typeof entry.date === "string" ? entry.date.trim() : "";
+        const endDate = typeof entry.endDate === "string" ? entry.endDate.trim() : "";
+        const note = typeof entry.note === "string" ? entry.note.trim() : "";
+        if (date || endDate || note) {
+          visitedCityMeta[cid] = {
+            ...(date ? { date } : {}),
+            ...(endDate && endDate !== date ? { endDate } : {}),
+            ...(note ? { note } : {}),
+          };
+        }
       }
     }
   }

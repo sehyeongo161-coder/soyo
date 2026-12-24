@@ -120,6 +120,17 @@ function formatVisitRange(meta) {
   return start;
 }
 
+function getCityVisits(entry) {
+  if (!entry || typeof entry !== "object") return [];
+  if (Array.isArray(entry.visits)) {
+    return [...entry.visits].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  }
+  if (entry.date || entry.endDate || entry.note) {
+    return [{ id: "legacy-v1", date: entry.date || "", endDate: entry.endDate || "", note: entry.note || "" }];
+  }
+  return [];
+}
+
 function VisitCalendarPicker({ startDate, endDate, onChange }) {
   const today = useMemo(() => {
     const now = new Date();
@@ -975,17 +986,61 @@ export default function KoreaCityMap({
     );
   };
 
-  const selectedMeta = selectedCity ? visitedCityMeta[selectedCity.id] || null : null;
+  const selectedVisits = selectedCity ? getCityVisits(visitedCityMeta[selectedCity.id]) : [];
   const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === selectedCity.id);
 
-  const openVisitEditor = (cityObj) => {
-    const existing = visitedCityMeta[cityObj.id] || {};
+  const openVisitEditor = (cityObj, targetVisit = null) => {
     setEditingVisit({
       cityId: cityObj.id,
-      date: existing.date || "",
-      endDate: existing.endDate || "",
-      note: existing.note || "",
+      visitId: targetVisit?.id || null,
+      date: targetVisit?.date || "",
+      endDate: targetVisit?.endDate || "",
+      note: targetVisit?.note || "",
     });
+  };
+
+  const saveEditingVisit = () => {
+    if (!editingVisit || !onToggleVisited) return;
+    const { cityId, visitId, date, endDate, note } = editingVisit;
+    const existing = getCityVisits(visitedCityMeta[cityId]);
+    const cleanDate = date.trim();
+    const cleanEnd = endDate.trim();
+    const cleanNote = note.trim();
+    const hasContent = !!(cleanDate || cleanEnd || cleanNote);
+
+    let nextVisits = existing;
+    if (visitId) {
+      nextVisits = hasContent
+        ? existing.map((v) =>
+            v.id === visitId
+              ? { id: visitId, date: cleanDate, endDate: cleanEnd, note: cleanNote }
+              : v,
+          )
+        : existing.filter((v) => v.id !== visitId);
+    } else if (hasContent) {
+      nextVisits = [
+        {
+          id: "v-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+          date: cleanDate,
+          endDate: cleanEnd,
+          note: cleanNote,
+        },
+        ...existing,
+      ];
+    }
+    onToggleVisited(cityId, { visits: nextVisits });
+    setEditingVisit(null);
+  };
+
+  const removeSingleVisit = (cityId, visitId) => {
+    if (!onToggleVisited) return;
+    const existing = getCityVisits(visitedCityMeta[cityId]);
+    const nextVisits = existing.filter((v) => v.id !== visitId);
+    if (nextVisits.length === 0) {
+      onToggleVisited(cityId, null);
+    } else {
+      onToggleVisited(cityId, { visits: nextVisits });
+    }
   };
 
   const renderSelectionCard = (closeOnAction = false) =>
@@ -1007,13 +1062,11 @@ export default function KoreaCityMap({
             </Text>
             <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
               {isSelectedVisited
-                ? selectedMeta?.date
-                  ? `${formatVisitRange(selectedMeta)} 다녀왔어요${selectedMeta.note ? ` · ${selectedMeta.note}` : ""}`
+                ? selectedVisits.length > 0
+                  ? `총 ${selectedVisits.length + (selectedTripInfo?.visited || 0)}번 다녀왔어요`
                   : isSelectedTripDone
                     ? `완료한 여행 ${selectedTripInfo.visited}개`
-                    : selectedMeta?.note
-                      ? `다녀온 곳 · ${selectedMeta.note}`
-                      : "다녀온 곳 · 날짜 미기록"
+                    : "다녀온 곳 · 날짜 미기록"
                 : selectedTripInfo?.planned
                   ? `예정된 여행 ${selectedTripInfo.planned}개`
                   : "미방문"}
@@ -1031,13 +1084,65 @@ export default function KoreaCityMap({
           </TossPressable>
         </View>
 
+        {!isEditingSelected && selectedVisits.length > 0 && (
+          <View style={{ gap: 6 }}>
+            {selectedVisits.map((v) => (
+              <View
+                key={v.id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  backgroundColor: theme.surface,
+                  borderRadius: 10,
+                  paddingHorizontal: 11,
+                  paddingVertical: 8,
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}
+                  >
+                    {formatVisitRange(v) || "날짜 미기록"}
+                  </Text>
+                  {!!v.note && (
+                    <Text numberOfLines={1} style={{ fontSize: 11.5, color: theme.inkSub }}>
+                      {v.note}
+                    </Text>
+                  )}
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <TossPressable
+                    accessibilityLabel="방문 기록 수정"
+                    onPress={() => openVisitEditor(selectedCity, v)}
+                    hoverBg={theme.inputBg}
+                    style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Icon name="edit-2" size={13} color={theme.inkSub} />
+                  </TossPressable>
+                  <TossPressable
+                    accessibilityLabel="방문 기록 삭제"
+                    onPress={() => removeSingleVisit(selectedCity.id, v.id)}
+                    hoverBg={theme.dangerSoft}
+                    style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Icon name="x" size={14} color={theme.gray} />
+                  </TossPressable>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         {isEditingSelected ? (
           <View style={{ gap: 10, paddingTop: 2 }}>
             <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
-              언제 다녀왔나요?
+              {editingVisit.visitId ? "방문 날짜 수정" : "언제 다녀왔나요?"}
             </Text>
             <VisitCalendarPicker
-              key={editingVisit.cityId}
+              key={`${editingVisit.cityId}-${editingVisit.visitId || "new"}`}
               startDate={editingVisit.date}
               endDate={editingVisit.endDate}
               onChange={(date, endDate) =>
@@ -1070,14 +1175,7 @@ export default function KoreaCityMap({
                 solid
                 title="저장하기"
                 icon="check"
-                onPress={() => {
-                  onToggleVisited?.(selectedCity.id, {
-                    date: editingVisit.date,
-                    endDate: editingVisit.endDate,
-                    note: editingVisit.note,
-                  });
-                  setEditingVisit(null);
-                }}
+                onPress={saveEditingVisit}
                 style={{ flex: 1.4, minHeight: 40, borderRadius: 10 }}
               />
             </View>
@@ -1089,14 +1187,15 @@ export default function KoreaCityMap({
                 <>
                   <TossButton
                     small
-                    title={selectedMeta?.date ? "날짜 수정" : "날짜 기록"}
-                    icon="calendar"
+                    solid
+                    title="방문 추가"
+                    icon="plus"
                     onPress={() => openVisitEditor(selectedCity)}
                     style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
                   />
                   <TossButton
                     small
-                    title="체크 해제"
+                    title="전체 해제"
                     onPress={() => onToggleVisited(selectedCity.id, null)}
                     style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
                   />
