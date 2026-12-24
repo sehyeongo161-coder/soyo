@@ -400,8 +400,13 @@ function mergeLegacyGurye(local, remote) {
       ...rawGurye.basic,
       status: rawGurye.basic?.status === "후보" ? "여행 완료" : (rawGurye.basic?.status || "여행 완료"),
     },
-    // 예전 앱의 AI 기본 샘플 일정(8+8개)을 비우고 실제 기록(저장 장소 22곳·경비·준비물)만 깔끔하게 유지
-    days: Array.from({ length: Math.max(2, rawGurye.days?.length || 2) }, () => createEmptyDay()),
+    days: (rawGurye.days || []).map((d) => ({
+      ...d,
+      items: (d.items || []).map((it) => ({
+        ...it,
+        ...(it.mapUrl && !it.sourceLink && /^https?:\/\//.test(it.mapUrl) ? { sourceLink: it.mapUrl } : {}),
+      })),
+    })),
     candidates: normalizeLegacyCandidates(rawGurye.candidates),
   };
   // 이전에 일괄 가져오기된 legacy-destination-* 샘플들과, 경비·날짜 없는 기본 시드 구례를 정리해 구례가 딱 1개만 남게 함
