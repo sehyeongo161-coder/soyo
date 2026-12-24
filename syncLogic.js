@@ -81,7 +81,7 @@ function syncPayload(state, payloadVersion = 8) {
   };
   const payload = JSON.stringify(body);
   const size=typeof TextEncoder!=="undefined"?new TextEncoder().encode(payload).length:encodeURIComponent(payload).replace(/%[0-9A-F]{2}/gi,"x").length;
-  if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 백업 파일을 이용해 주세요.");
+  if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 지난 여행을 정리해 주세요.");
   return payload;
 }
 function isLegacyPayload(payload) {

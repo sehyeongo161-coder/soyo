@@ -172,7 +172,7 @@ export function useCloudSync(data,applyCloud,isEditing) {
      }else{
       pending.current=remote;
       if(choice==="start"||choice==="missing"){view("start","공동 여행이 아직 없어요. 일정이 있는 PC에서 먼저 공유를 시작하세요.");}
-      else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 먼저 이 기기 여행을 백업하고 가져오기 여부를 선택하세요.");}
+      else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 아래에서 어느 쪽 여행을 쓸지 선택하세요.");}
      }
     }catch(error){
      view(["concurrent-sync","local-changed"].includes(error?.message)?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error),error?.code==="permission-denied"||/너무 커|클라우드 (여행|저장본)|여행 데이터 형식|버전 7/.test(error?.message||""));}
@@ -243,7 +243,7 @@ export default function CloudSyncPanel({cloud}){
     <TossButton solid title="네, 이 기기 기준으로 덮어쓰기" onPress={()=>{C(null);sync("push-force");}}/>
     <TossButton title="취소" onPress={()=>C(null)}/>
    </View>:confirm==="pull-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
-    <Text style={muted}>클라우드에 저장된 최신 여행으로 이 기기를 맞출까요? 기존 이 기기 데이터는 백업으로 보존돼요.</Text>
+    <Text style={muted}>클라우드에 저장된 최신 여행으로 이 기기를 맞출까요? 이 기기에서 아직 동기화되지 않은 수정은 사라져요.</Text>
     <TossButton solid title="네, 클라우드 최신본 가져오기" onPress={()=>{C(null);sync("pull-force");}}/>
     <TossButton title="취소" onPress={()=>C(null)}/>
    </View>:<View style={{gap:8}}>

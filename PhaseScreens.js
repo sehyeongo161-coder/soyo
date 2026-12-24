@@ -1855,7 +1855,7 @@ export function ExpensePanel({
   );
 }
 
-export function SettingsPanel({ download, downloadKitakyushu, busy, backup }) {
+export function SettingsPanel({ download, downloadKitakyushu, busy, sync }) {
   return (
     <ScrollView
       contentContainerStyle={{
@@ -1877,7 +1877,7 @@ export function SettingsPanel({ download, downloadKitakyushu, busy, backup }) {
       >
         설정
       </Text>
-      {backup}
+      {sync}
       <View style={box}>
         <Text style={title}>기존 여행 가져오기</Text>
         <Text style={muted}>
@@ -1905,8 +1905,8 @@ export function SettingsPanel({ download, downloadKitakyushu, busy, backup }) {
       <View style={box}>
         <Text style={title}>저장 방식 안내</Text>
         <Text style={muted}>
-          편집한 여행은 이 기기의 브라우저에 바로 저장돼요. 접속 주소나 기기가
-          달라지면 저장된 여행도 다를 수 있어요.
+          편집한 여행은 이 기기에 바로 저장되고, 인터넷이 연결되면 다른 기기와
+          자동으로 맞춰져요.
         </Text>
       </View>
     </ScrollView>
