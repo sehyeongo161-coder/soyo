@@ -202,6 +202,7 @@ function Planner() {
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
   const [editingChecklist, setEditingChecklist] = useState(false);
+  const [placeCategory, setPlaceCategory] = useState("전체");
   const [expenseScope, setExpenseScope] = useState("day");
   const [mapVisible, setMapVisible] = useState(true);
   const [mobileMap, setMobileMap] = useState(false);
@@ -573,30 +574,112 @@ function Planner() {
     }
     if(valid(c.position)){focusOn({candidateId:c.savedPlaceKey});if(isDesktop)setMapVisible(true);else setMobileMap(true);}
   };
-  const homeContent = mode === "장소" ? <View style={{backgroundColor:"white",borderRadius:20,padding:18,gap:4}}>
-    {places.length === 0 ? <View style={{alignItems:"center",paddingVertical:42,gap:10}}>
+  const placeCategoryOrder = ["관광", "산책", "식사", "카페", "숙소", "쇼핑", "이동", "기타"];
+  const placeGroups = (() => {
+    const map = new Map();
+    for (const c of places) {
+      const cat = (c.type || "기타").trim() || "기타";
+      if (!map.has(cat)) map.set(cat, []);
+      map.get(cat).push(c);
+    }
+    const ordered = [];
+    for (const cat of placeCategoryOrder) {
+      if (map.has(cat)) {
+        ordered.push({ category: cat, items: map.get(cat) });
+        map.delete(cat);
+      }
+    }
+    for (const [cat, list] of map.entries()) {
+      ordered.push({ category: cat, items: list });
+    }
+    return ordered;
+  })();
+  const activePlaceCategory = placeGroups.some(g => g.category === placeCategory) ? placeCategory : "전체";
+  const visiblePlaceGroups = activePlaceCategory === "전체"
+    ? placeGroups
+    : placeGroups.filter(g => g.category === activePlaceCategory);
+
+  const homeContent = mode === "장소" ? <View style={{gap:14}}>
+    {places.length === 0 ? <View style={{backgroundColor:"white",borderRadius:22,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
       <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
       <Text style={{...muted,textAlign:"center",lineHeight:20}}>날짜와 시간은 나중에 정해도 괜찮아요.</Text>
-    </View> : places.map((c,i)=>{
-      const assigned = savedPlaceDays(t,c);
-      return <View key={c.savedPlaceKey} style={{paddingVertical:14,gap:8,borderBottomWidth:i===places.length-1?0:1,borderColor:theme.line}}>
-        <View style={{...row,alignItems:"flex-start"}}>
-          <CategoryBadge type={c.type} size={36} radius={12}/>
-          <TossPressable accessibilityLabel={c.name+" 장소 정보 보기"} onPress={()=>setPlaceInfo({kind:"place",savedPlaceKey:c.savedPlaceKey})} style={{flex:1,gap:5,minHeight:44}}>
-            <Text style={bold}>{c.name}</Text>
-            <Text style={txt(13,"600",theme.greenDark)}>{c.type}{assigned.length ? " · "+assigned.map(n=>n+"일차").join(", ")+" 일정에 추가됨" : " · 일정 미정"}</Text>
-            {!!c.address && <Text style={muted}>{c.address}</Text>}
-            {!!c.memo && <Text style={{...muted,lineHeight:20}}>{c.memo}</Text>}
-          </TossPressable>
-          {valid(c.position) && <TossPressable accessibilityLabel={c.name+" 지도에서 보기"} onPress={()=>focusSavedPlace(c)} hoverBg={theme.bg} style={{width:44,height:44,justifyContent:"center",alignItems:"center",borderRadius:10}}><Icon name="map-pin" size={20} color={theme.greenDark}/></TossPressable>}
-          <View pointerEvents="none" style={{width:18,height:44,justifyContent:"center",alignItems:"center"}}><Icon name="chevron-right" size={18} color={theme.gray}/></View>
-        </View>
-        <TossPressable accessibilityLabel={c.name+" 일정에 추가"} onPress={()=>{const fields=candidateFields(c);entry("일정",null,fields,fields.manualPlace,true);}} hoverBg="#E5F1E8" style={{alignSelf:"flex-start",flexDirection:"row",gap:6,alignItems:"center",justifyContent:"center",paddingHorizontal:12,minHeight:44,borderRadius:10,backgroundColor:"#EDF6F0"}}>
-          <Icon name="plus" size={16} color={theme.greenDark}/><Text style={txt(13,"700",theme.greenDark)}>{assigned.length ? "다른 일정에 추가" : "일정에 추가"}</Text>
+    </View> : <>
+      {placeGroups.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}}>
+        <TossPressable
+          accessibilityLabel="전체 카테고리 보기"
+          onPress={() => setPlaceCategory("전체")}
+          hoverBg={activePlaceCategory === "전체" ? theme.greenSoftHover : "#E5E8EB"}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            minHeight: 36,
+            paddingHorizontal: 12,
+            borderRadius: 999,
+            backgroundColor: activePlaceCategory === "전체" ? theme.greenSoft : "white",
+          }}
+        >
+          <Text style={txt(12.5, "700", activePlaceCategory === "전체" ? theme.greenDark : theme.inkSub)}>전체</Text>
+          <Text style={txt(11.5, "600", activePlaceCategory === "전체" ? theme.greenDark : theme.gray)}>{places.length}</Text>
         </TossPressable>
-      </View>;
-    })}
+        {placeGroups.map(g => {
+          const active = activePlaceCategory === g.category;
+          return <TossPressable
+            key={g.category}
+            accessibilityLabel={g.category + " 카테고리 보기"}
+            onPress={() => setPlaceCategory(g.category)}
+            hoverBg={active ? theme.greenSoftHover : "#E5E8EB"}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              minHeight: 36,
+              paddingLeft: 8,
+              paddingRight: 12,
+              borderRadius: 999,
+              backgroundColor: active ? theme.greenSoft : "white",
+            }}
+          >
+            <CategoryBadge type={g.category} size={22} radius={999}/>
+            <Text style={txt(12.5, "700", active ? theme.greenDark : theme.inkSub)}>{g.category}</Text>
+            <Text style={txt(11.5, "600", active ? theme.greenDark : theme.gray)}>{g.items.length}</Text>
+          </TossPressable>;
+        })}
+      </ScrollView>}
+
+      {visiblePlaceGroups.map(group => (
+        <View key={group.category} style={{gap:8}}>
+          <View style={{...space,paddingHorizontal:4}}>
+            <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
+              <CategoryBadge type={group.category} size={26} radius={9}/>
+              <Text style={txt(15,"700",theme.ink)}>{group.category}</Text>
+            </View>
+            <Text style={{...txt(12.5,"600",theme.gray),fontVariant:["tabular-nums"]}}>{group.items.length}곳</Text>
+          </View>
+          <View style={{backgroundColor:"white",borderRadius:22,paddingHorizontal:18,paddingVertical:4}}>
+            {group.items.map((c,i)=>{
+              const assigned = savedPlaceDays(t,c);
+              return <View key={c.savedPlaceKey} style={{paddingVertical:14,gap:8,borderBottomWidth:i===group.items.length-1?0:1,borderColor:theme.line}}>
+                <View style={{...row,alignItems:"flex-start"}}>
+                  <TossPressable accessibilityLabel={c.name+" 장소 정보 보기"} onPress={()=>setPlaceInfo({kind:"place",savedPlaceKey:c.savedPlaceKey})} hoverBg="#F9FAFB" pressBg="#F2F4F6" style={{flex:1,gap:4,minHeight:44,borderRadius:10,paddingVertical:2}}>
+                    <Text style={bold}>{c.name}</Text>
+                    <Text style={txt(12.5,"600",assigned.length ? theme.greenDark : theme.gray)}>{assigned.length ? assigned.map(n=>n+"일차").join(", ")+" 일정에 추가됨" : "일정 미정"}</Text>
+                    {!!c.address && <Text style={muted}>{c.address}</Text>}
+                    {!!c.memo && <Text style={{...muted,lineHeight:20}}>{c.memo}</Text>}
+                  </TossPressable>
+                  {valid(c.position) && <TossPressable accessibilityLabel={c.name+" 지도에서 보기"} onPress={()=>focusSavedPlace(c)} hoverBg={theme.bg} style={{width:44,height:44,justifyContent:"center",alignItems:"center",borderRadius:10}}><Icon name="map-pin" size={20} color={theme.greenDark}/></TossPressable>}
+                  <View pointerEvents="none" style={{width:18,height:44,justifyContent:"center",alignItems:"center"}}><Icon name="chevron-right" size={18} color="#B0B8C1"/></View>
+                </View>
+                <TossPressable accessibilityLabel={c.name+" 일정에 추가"} onPress={()=>{const fields=candidateFields(c);entry("일정",null,fields,fields.manualPlace,true);}} hoverBg="#E5F1E8" style={{alignSelf:"flex-start",flexDirection:"row",gap:6,alignItems:"center",justifyContent:"center",paddingHorizontal:12,minHeight:40,borderRadius:10,backgroundColor:"#EDF6F0"}}>
+                  <Icon name="plus" size={15} color={theme.greenDark}/><Text style={txt(12.5,"700",theme.greenDark)}>{assigned.length ? "다른 일정에 추가" : "일정에 추가"}</Text>
+                </TossPressable>
+              </View>;
+            })}
+          </View>
+        </View>
+      ))}
+    </>}
   </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} /> : mode === "준비물" ? <View style={{
     backgroundColor: "white",
     borderRadius: 24,
