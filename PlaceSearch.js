@@ -324,11 +324,13 @@ export default function PlaceSearch({
           )}
 
           {tab === "저장한 장소" && savedCategoryGroups.length > 1 && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ flexGrow: 0 }}
-              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 6,
+                flexShrink: 0,
+              }}
             >
               <Pressable
                 accessibilityRole="button"
@@ -338,7 +340,8 @@ export default function PlaceSearch({
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 5,
-                  paddingHorizontal: 11,
+                  minHeight: 34,
+                  paddingHorizontal: 12,
                   paddingVertical: 6,
                   borderRadius: 99,
                   backgroundColor: activeSavedCategory === "전체" ? theme.greenSoft : theme.inputBg,
@@ -346,7 +349,7 @@ export default function PlaceSearch({
               >
                 <Text
                   style={{
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: "700",
                     color: activeSavedCategory === "전체" ? theme.greenDark : theme.inkSub,
                   }}
@@ -366,9 +369,10 @@ export default function PlaceSearch({
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 5,
-                      paddingLeft: 6,
-                      paddingRight: 10,
-                      paddingVertical: 4,
+                      minHeight: 34,
+                      paddingLeft: 7,
+                      paddingRight: 11,
+                      paddingVertical: 5,
                       borderRadius: 99,
                       backgroundColor: active ? theme.greenSoft : theme.inputBg,
                     }}
@@ -376,7 +380,7 @@ export default function PlaceSearch({
                     <CategoryBadge type={g.category} size={20} radius={7} />
                     <Text
                       style={{
-                        fontSize: 12,
+                        fontSize: 12.5,
                         fontWeight: "700",
                         color: active ? theme.greenDark : theme.inkSub,
                       }}
@@ -386,7 +390,7 @@ export default function PlaceSearch({
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </View>
           )}
 
           <ScrollView
