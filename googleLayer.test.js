@@ -65,3 +65,9 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  api.dispose();assert(disconnected);assert(listeners.every(l=>l.removed));
  delete global.document;delete global.ResizeObserver;
 });
+test("clean Google map style hides default POI and airport icons when OverlayView is available",()=>{
+ const {CLEAN_MAP_STYLES}=require("./googleLayer");
+ assert(CLEAN_MAP_STYLES.some(s=>s.featureType==="poi"&&s.stylers?.some(x=>x.visibility==="off")));
+ assert(CLEAN_MAP_STYLES.some(s=>s.featureType==="transit.station.airport"&&s.stylers?.some(x=>x.visibility==="off")));
+ assert(CLEAN_MAP_STYLES.some(s=>s.featureType==="transit"&&s.elementType==="labels.icon"));
+});
