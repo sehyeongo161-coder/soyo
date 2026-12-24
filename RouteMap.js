@@ -9,6 +9,9 @@ body,html,#map{margin:0;width:100%;height:100%;background:#eaf4e4}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #244f1e28;border-radius:12px!important;overflow:hidden}
 .leaflet-tooltip{font:bold 13px system-ui;color:#1f3b1b;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.leaflet-popup-content-wrapper{border-radius:12px!important;box-shadow:0 4px 14px rgba(17,25,23,0.16)!important;padding:0!important}
+.leaflet-popup-content{margin:0!important}
+.soyo-popup-btn{display:inline-block;padding:8px 12px;font:700 13px system-ui;color:#191F28;white-space:nowrap;cursor:pointer;border:0;background:transparent}
 #hint{position:absolute;bottom:22px;left:10px;z-index:600;pointer-events:none;background:#fffffff2;padding:6px 10px;border-radius:10px;color:#2f6b24;font:600 11px system-ui}
 </style><div id="map"></div><div id="hint"></div><script>${js}\n</script>`
 const logic=`
@@ -44,13 +47,26 @@ function badge(stop,offset){
  const height=stop.candidate?candidateSize:markerHeight
  return L.divIcon({className:'soyo-marker',iconSize:[width,height],iconAnchor:[width/2-offset[0],height/2-offset[1]],html:stop.markerHtml})
 }
+function sendMsg(msg){
+ if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))
+ else parent.postMessage(msg,'*')
+}
 const pins=all.map(s=>{
- const label=document.createElement('span')
- label.textContent=s.title
+ const btn=document.createElement('button')
+ btn.type='button'
+ btn.className='soyo-popup-btn'
+ btn.textContent=s.title+' ›'
+ btn.addEventListener('click',e=>{
+  e.stopPropagation()
+  sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true}})
+ })
  const m=L.marker(s.p,{icon:badge(s,[0,0]),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s===active?1000:s.candidate?0:20}).addTo(map)
- m.bindTooltip(label,{direction:'top',offset:[0,-18]})
- m.on('click',()=>{map.panTo(s.p);m.openTooltip()})
- if(s===active)m.openTooltip()
+ m.bindPopup(btn,{closeButton:false,autoPan:false,offset:[0,-18],minWidth:20})
+ m.on('click',()=>{
+  m.openPopup()
+  sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id}:{n:s.n}})
+ })
+ if(s===active)m.openPopup()
  return m
 })
 let leaders=[]
@@ -68,7 +84,7 @@ function spread(){
  if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#9ca9a2':tint,weight:1.5,interactive:false}).addTo(map))
  const offset=q.subtract(a)
  m.setIcon(badge(all[i],[offset.x,offset.y]))
- m.getTooltip().options.offset=[offset.x,offset.y-18]
+ if(m.getPopup())m.getPopup().options.offset=[offset.x,offset.y-18]
  })
 }
 map.on('zoomend',spread);spread()
@@ -89,6 +105,7 @@ if(pick){
 `
 export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}){
  const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,s.id===focusCandidate)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
+ const nonCameraKey=JSON.stringify({stops,candidates,day,tint,fitVersion,initialPin,pick:!!onPick})
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
- return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined}/></MapProvider>
+ return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined} onSelect={onSelect} keepCamera={keepCamera} nonCameraKey={nonCameraKey}/></MapProvider>
 }
