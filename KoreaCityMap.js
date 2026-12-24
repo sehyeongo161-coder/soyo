@@ -319,21 +319,48 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
     });
   };
 
+  const isMoved = view.zoom !== 1 || Math.abs(view.x) > 1 || Math.abs(view.y) > 1;
+  const resetCenter = () => setView({ zoom: 1, x: 0, y: 0 });
+
   return (
     <View style={{ width: "100%", gap: 8 }}>
       <View
         style={{
           width: "100%",
           flexDirection: "row",
+          flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 8,
+          gap: 6,
         }}
       >
-        <Text style={{ flex: 1, fontSize: 11, color: theme.gray, fontWeight: "600" }}>
-          드래그 이동 · 두 손가락/휠 확대
+        <Text style={{ fontSize: 11, color: theme.gray, fontWeight: "600" }}>
+          드래그 이동 · 휠/핀치 확대
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <TossPressable
+            accessibilityLabel="지도 가운데 정렬"
+            hitSlop={6}
+            onPress={resetCenter}
+            hoverBg={isMoved ? theme.greenSoftHover : "#E6ECE7"}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
+              paddingHorizontal: 9,
+              height: 36,
+              borderRadius: 8,
+              backgroundColor: isMoved ? theme.greenSoft : theme.surface,
+              borderWidth: 1,
+              borderColor: isMoved ? "#BCE3C2" : theme.line,
+            }}
+          >
+            <Icon name="locate" size={14} color={isMoved ? theme.greenDark : theme.inkSub} />
+            <Text style={{ fontSize: 11.5, fontWeight: "700", color: isMoved ? theme.greenDark : theme.inkSub }}>
+              가운데
+            </Text>
+          </TossPressable>
           <TossPressable
             accessibilityLabel="지도 축소"
             hitSlop={6}
@@ -355,7 +382,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           <TossPressable
             accessibilityLabel="지도 위치·배율 초기화"
             hitSlop={6}
-            onPress={() => setView({ zoom: 1, x: 0, y: 0 })}
+            onPress={resetCenter}
             hoverBg="#E6ECE7"
             style={{
               paddingHorizontal: 7,
