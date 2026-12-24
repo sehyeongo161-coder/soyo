@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable, Modal, Platform, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");
 const { isTripCompleted } = require("./model");
@@ -1709,37 +1710,23 @@ export default function KoreaCityMap({
       {renderRegionCityList()}
 
       {/* 지도 전체보기 모달 */}
-      <Modal
+      <Sheet
         visible={fullscreen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFullscreen(false)}
+        onClose={() => setFullscreen(false)}
+        onDismiss={() => setFullscreen(false)}
+        dismissLabel="전체보기 닫기"
+        bottom={!isWideModal}
+        containerStyle={{ padding: isWideModal ? 24 : 0 }}
+        panelStyle={{
+          width: "100%",
+          maxWidth: 940,
+          height: isWideModal ? "88%" : "100%",
+          backgroundColor: theme.surface,
+          borderRadius: isWideModal ? 24 : 0,
+          overflow: "hidden",
+          ...floatShadow,
+        }}
       >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(17, 25, 23, 0.5)",
-            justifyContent: "center",
-            alignItems: "center",
-            padding: isWideModal ? 24 : 0,
-          }}
-        >
-          <Pressable
-            accessibilityLabel="전체보기 닫기"
-            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-            onPress={() => setFullscreen(false)}
-          />
-          <View
-            style={{
-              width: "100%",
-              maxWidth: 940,
-              height: isWideModal ? "88%" : "100%",
-              backgroundColor: theme.surface,
-              borderRadius: isWideModal ? 24 : 0,
-              overflow: "hidden",
-              ...floatShadow,
-            }}
-          >
             {/* 모달 헤더 */}
             <View
               style={{
@@ -1824,9 +1811,7 @@ export default function KoreaCityMap({
                 </View>
               </View>
             </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      </Sheet>
     </View>
   );
 }

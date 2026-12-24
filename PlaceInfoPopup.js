@@ -1,13 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Animated,
-  Easing,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -16,6 +11,7 @@ import {
 } from "react-native";
 import { CategoryBadge } from "./CategoryIcon";
 import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme, useWebKeyboardInset } from "./ui";
+import { Sheet } from "./motion";
 
 const { placeSearchProvider } = require("./model");
 
@@ -134,7 +130,6 @@ export default function PlaceInfoPopup({
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
   const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
-  const [anim] = useState(() => new Animated.Value(0));
   const [copied, setCopied] = useState(false);
   const [editingMemo, setEditingMemo] = useState(false);
   const [currentPos, setCurrentPos] = useState(null);
@@ -160,18 +155,6 @@ export default function PlaceInfoPopup({
       subscription.remove();
     };
   }, [visible, editingMemo, isDesktop, webKeyboardInset]);
-
-  useEffect(() => {
-    if (visible && data) {
-      anim.setValue(0);
-      Animated.timing(anim, {
-        toValue: 1,
-        duration: 230,
-        easing: Easing.bezier(0.22, 1, 0.36, 1),
-        useNativeDriver: Platform.OS !== "web",
-      }).start();
-    }
-  }, [visible, data, anim]);
 
   // 팝업이 열릴 때 미리 현재 위치를 확보해 길찾기 클릭 시 팝업 차단 없이 출발지를 자동 입력한다.
   useEffect(() => {
@@ -271,21 +254,6 @@ export default function PlaceInfoPopup({
     setEditingMemo(false);
   };
 
-  const cardTransform = isDesktop
-    ? [
-        {
-          scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }),
-        },
-        {
-          translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }),
-        },
-      ]
-    : [
-        {
-          translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [56, 0] }),
-        },
-      ];
-
   const subtitleParts = isItem
     ? [
         `${day + 1}일차${target?.index != null ? ` · ${target.index + 1}번째` : ""}`,
@@ -352,40 +320,26 @@ export default function PlaceInfoPopup({
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        enabled={!isDesktop && Platform.OS !== "web"}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{
-          flex: 1,
-          backgroundColor: "rgba(17, 25, 23, 0.42)",
-          justifyContent: isDesktop ? "center" : "flex-end",
-          alignItems: "center",
-          padding: isDesktop ? 24 : 0,
-          paddingBottom: isDesktop ? 24 : webKeyboardInset,
-        }}
-      >
-        <Pressable
-          accessibilityLabel="장소 정보 닫기"
-          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-          onPress={onClose}
-        />
-
-        <Animated.View
-          style={{
-            width: "100%",
-            maxWidth: isDesktop ? 460 : 540,
-            maxHeight: isDesktop ? "84%" : "86%",
-            backgroundColor: theme.surface,
-            borderRadius: isDesktop ? 24 : 0,
-            borderTopLeftRadius: 26,
-            borderTopRightRadius: 26,
-            overflow: "hidden",
-            opacity: anim,
-            transform: cardTransform,
-            ...floatShadow,
-          }}
-        >
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      onDismiss={onClose}
+      dismissLabel="장소 정보 닫기"
+      bottom={!isDesktop}
+      keyboard={isDesktop || Platform.OS === "web" ? null : Platform.OS === "ios" ? "padding" : "height"}
+      containerStyle={{ padding: isDesktop ? 24 : 0, paddingBottom: isDesktop ? 24 : webKeyboardInset }}
+      panelStyle={{
+        width: "100%",
+        maxWidth: isDesktop ? 460 : 540,
+        maxHeight: isDesktop ? "84%" : "86%",
+        backgroundColor: theme.surface,
+        borderRadius: isDesktop ? 24 : 0,
+        borderTopLeftRadius: 26,
+        borderTopRightRadius: 26,
+        overflow: "hidden",
+        ...floatShadow,
+      }}
+    >
           {/* 모바일 상단 핸들 바 */}
           {!isDesktop && (
             <View style={{ alignItems: "center", paddingTop: 10, paddingBottom: 2 }}>
@@ -491,7 +445,6 @@ export default function PlaceInfoPopup({
                   accessibilityLabel={act.label}
                   onPress={act.onPress}
                   hoverBg={act.accent ? theme.greenSoftHover : "#EAECE9"}
-                  scaleTo={0.96}
                   style={{
                     flexGrow: 1,
                     flexBasis: isDesktop ? 0 : "30%",
@@ -760,8 +713,6 @@ export default function PlaceInfoPopup({
               </View>
             )}
           </ScrollView>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </Sheet>
   );
 }

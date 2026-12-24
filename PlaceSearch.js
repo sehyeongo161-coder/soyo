@@ -5,13 +5,12 @@ import {
   TextInput,
   ScrollView,
   Pressable,
-  Modal,
-  KeyboardAvoidingView,
   Platform,
   Linking,
   ActivityIndicator,
 } from "react-native";
 import { theme, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { Sheet } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
@@ -161,29 +160,21 @@ export default function PlaceSearch({
   const isSave = mode === "save";
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{
-          flex: 1,
-          backgroundColor: "rgba(17, 25, 23, 0.45)",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: 16,
-          paddingBottom: 16 + webKeyboardInset,
-        }}
-      >
-        <View
-          style={{
-            backgroundColor: "white",
-            borderRadius: 24,
-            width: "100%",
-            maxWidth: 600,
-            maxHeight: "92%",
-            padding: 22,
-            gap: 14,
-          }}
-        >
+    <Sheet
+      visible={visible}
+      onClose={close}
+      keyboard={Platform.OS === "ios" ? "padding" : null}
+      containerStyle={{ padding: 16, paddingBottom: 16 + webKeyboardInset }}
+      panelStyle={{
+        backgroundColor: "white",
+        borderRadius: 24,
+        width: "100%",
+        maxWidth: 600,
+        maxHeight: "92%",
+        padding: 22,
+        gap: 14,
+      }}
+    >
           <View style={row}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text
@@ -462,7 +453,7 @@ export default function PlaceSearch({
                           accessibilityLabel={x.name + " 선택"}
                           onPress={() => onUsePlace(x)}
                           hoverBg="#F5FBF1"
-                          scaleTo={0.99}
+                          scaleTo={0.98}
                           style={{
                             ...row,
                             alignItems: "center",
@@ -530,7 +521,7 @@ export default function PlaceSearch({
                   accessibilityLabel={x.name + " 선택"}
                   onPress={() => onUsePlace(x)}
                   hoverBg="#F5FBF1"
-                  scaleTo={0.99}
+                  scaleTo={0.98}
                   style={{
                     ...row,
                     alignItems: "center",
@@ -614,8 +605,6 @@ export default function PlaceSearch({
               onPress={manual}
             />
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </Sheet>
   );
 }

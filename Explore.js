@@ -12,9 +12,9 @@ import {
   Card,
   SegmentedControl,
   TossPressable,
-  FadeSlideView,
   AppIcon as Icon,
 } from "./ui";
+import { PageIn } from "./motion";
 
 const { isOverseasTrip } = require("./model");
 const { centerFor, mapLink } = require("./mapRegion");
@@ -291,7 +291,7 @@ export default function Explore({ trip, all, children }) {
         />
       </View>
 
-      <FadeSlideView triggerKey={tab}>
+      <PageIn trigger={tab} skipFirst>
         {tab === "방문 지도" ? (
           children
         ) : (
@@ -306,7 +306,7 @@ export default function Explore({ trip, all, children }) {
             {scheduleSection}
           </View>
         )}
-      </FadeSlideView>
+      </PageIn>
     </View>
   );
 }

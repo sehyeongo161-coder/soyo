@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
-  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   View,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { TIME, ease, webTransition } from "./motion";
 import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
 
 const ICON_MAP = {
@@ -137,6 +137,7 @@ export function injectWebStyles() {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     }
     [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(139, 149, 161, 0.35); border-radius: 999px; }
@@ -160,7 +161,7 @@ export function TossPressable({
   children,
   onPress,
   style,
-  scaleTo = 0.97,
+  scaleTo = 0.965,
   hoverBg,
   pressBg,
   disabled,
@@ -173,23 +174,15 @@ export function TossPressable({
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
 
-  const pressIn = () => {
-    setPressed(true);
+  // 웹은 CSS가, 네이티브는 Animated가 같은 곡선으로 움직인다.
+  const press = (down) => {
+    setPressed(down);
+    if (Platform.OS === "web") return;
     Animated.timing(scale, {
-      toValue: scaleTo,
-      duration: 85,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  };
-
-  const pressOut = () => {
-    setPressed(false);
-    Animated.spring(scale, {
-      toValue: 1,
-      friction: 8,
-      tension: 240,
-      useNativeDriver: Platform.OS !== "web",
+      toValue: down ? scaleTo : 1,
+      duration: TIME.press,
+      easing: ease,
+      useNativeDriver: true,
     }).start();
   };
 
@@ -197,52 +190,14 @@ export function TossPressable({
 
   return (
     <AnimatedPressable
-      disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}
+      disabled={disabled} onPress={onPress} onPressIn={()=>press(true)} onPressOut={()=>press(false)}
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
       style={[style,activeBg?{backgroundColor:activeBg}:null,
-        {transform:[{scale}]},Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
+        {transform:[{scale:Platform.OS==="web"?(pressed?scaleTo:1):scale}]},webTransition("transform, background-color",TIME.press),Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
     </AnimatedPressable>
-  );
-}
-
-export function FadeSlideView({ children, triggerKey, style, distance = 12 }) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(distance)).current;
-
-  useEffect(() => {
-    opacity.setValue(0);
-    translateY.setValue(distance);
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: Platform.OS !== "web",
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 260,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: Platform.OS !== "web",
-      }),
-    ]).start();
-  }, [triggerKey]);
-
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity,
-          transform: [{ translateY }],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
   );
 }
 
@@ -357,10 +312,10 @@ export function SegmentedControl({ options, value, onChange, style }) {
 
   useEffect(() => {
     if (!segmentWidth) return;
-    Animated.spring(translateX, {
+    Animated.timing(translateX, {
       toValue: activeIndex * segmentWidth,
-      friction: 10,
-      tension: 120,
+      duration: TIME.tab,
+      easing: ease,
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [activeIndex, segmentWidth]);
@@ -438,8 +393,8 @@ export function ProgressBar({ ratio, color = theme.green, trackColor = theme.bg,
   useEffect(() => {
     Animated.timing(anim, {
       toValue: clamped,
-      duration: 380,
-      easing: Easing.out(Easing.cubic),
+      duration: 350,
+      easing: ease,
       useNativeDriver: false,
     }).start();
   }, [clamped]);

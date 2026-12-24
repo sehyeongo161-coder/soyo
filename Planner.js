@@ -12,7 +12,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
 import React, { useState, useEffect, useRef } from "react";
-import { Animated, View, Text, Pressable, ScrollView, TextInput, Modal, KeyboardAvoidingView, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, TextInput, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
@@ -20,6 +20,7 @@ import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 const {
   createInitialState,
   makeId,
@@ -93,18 +94,18 @@ function ListRow({
     paddingVertical: 14
   }}>
       {editing ? <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
-          <TossPressable accessibilityLabel={title + " 위로 이동"} disabled={!canMoveUp} onPress={onMoveUp} scaleTo={0.9}
+          <TossPressable accessibilityLabel={title + " 위로 이동"} disabled={!canMoveUp} onPress={onMoveUp}
             style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveUp?1:0.35}}>
             <Icon name="chevron-up" size={16} color={theme.inkSub} />
           </TossPressable>
-          <TossPressable accessibilityLabel={title + " 아래로 이동"} disabled={!canMoveDown} onPress={onMoveDown} scaleTo={0.9}
+          <TossPressable accessibilityLabel={title + " 아래로 이동"} disabled={!canMoveDown} onPress={onMoveDown}
             style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveDown?1:0.35}}>
             <Icon name="chevron-down" size={16} color={theme.inkSub} />
           </TossPressable>
-        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle} scaleTo={0.85}>
+        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}>
           <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#C4CDD4"} />
         </TossPressable>}
-      <TossPressable onPress={onPress} scaleTo={0.985} style={{
+      <TossPressable onPress={onPress} scaleTo={0.98} style={{
       flex: 1,
       gap: 4
     }}>
@@ -122,7 +123,7 @@ function ListRow({
             {sub}
           </Text>}
       </TossPressable>
-      {editing ? <TossPressable accessibilityLabel={title + " 삭제"} hitSlop={6} onPress={onRemove} hoverBg={theme.dangerSoft} scaleTo={0.9}
+      {editing ? <TossPressable accessibilityLabel={title + " 삭제"} hitSlop={6} onPress={onRemove} hoverBg={theme.dangerSoft}
           style={{width:34,height:34,borderRadius:10,backgroundColor:theme.dangerSoft,alignItems:"center",justifyContent:"center"}}>
           <Icon name="x" size={16} color={theme.danger} />
         </TossPressable> : right || <Icon name="chevron-right" size={18} color="#B0B8C1" />}
@@ -134,69 +135,22 @@ function AnimatedFormModal({
   onClose,
   children
 }) {
-  const [anim] = useState(() => new Animated.Value(0));
   const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
-  useEffect(() => {
-    if (visible) {
-      anim.setValue(0);
-      Animated.spring(anim, {
-        toValue: 1,
-        tension: 75,
-        friction: 11,
-        useNativeDriver: Platform.OS !== "web"
-      }).start();
-    }
-  }, [visible,anim]);
-  const cardTransform = isDesktop ? [{
-    scale: anim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [0.94, 1]
-    })
-  }, {
-    translateY: anim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [12, 0]
-    })
-  }] : [{
-    translateY: anim.interpolate({
-      inputRange: [0, 1],
-      outputRange: [48, 0]
-    })
-  }];
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{
-      flex: 1,
-      backgroundColor: "rgba(17, 25, 23, 0.45)",
-      justifyContent: isDesktop ? "center" : "flex-end",
-      alignItems: "center",
-      padding: isDesktop ? 24 : 0,
-      paddingBottom: isDesktop ? 24 : webKeyboardInset
-    }}>
-        <Pressable style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0
-      }} onPress={onClose} />
-        <Animated.View style={{
-        width: "100%",
-        maxWidth: isDesktop ? 540 : 560,
-        maxHeight: isDesktop ? "86%" : "88%",
-        backgroundColor: theme.surface,
-        borderRadius: isDesktop ? 26 : 0,
-        borderTopLeftRadius: 26,
-        borderTopRightRadius: 26,
-        padding: 24,
-        paddingBottom: isDesktop ? 24 : 34,
-        opacity: anim,
-        transform: cardTransform,
-        ...floatShadow
-      }}>
-          {children}
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>;
+  return <Sheet visible={visible} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
+    keyboard={Platform.OS === "ios" ? "padding" : "height"}
+    containerStyle={{ padding: isDesktop ? 24 : 0, paddingBottom: isDesktop ? 24 : webKeyboardInset }}
+    panelStyle={{
+      width: "100%",
+      maxWidth: isDesktop ? 540 : 560,
+      maxHeight: isDesktop ? "86%" : "88%",
+      backgroundColor: theme.surface,
+      borderRadius: isDesktop ? 26 : 0,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+      padding: 24,
+      paddingBottom: isDesktop ? 24 : 34,
+      ...floatShadow
+    }}>{children}</Sheet>;
 }
 function Planner() {
   const {
@@ -1086,13 +1040,13 @@ function Planner() {
         ...muted,
         flex: 1
       }}>{notice}</Text><Icon name="x" size={16} /></TossPressable>}
- <View style={{
+ <PageIn trigger={page} style={{
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} sync={<CloudSyncPanel cloud={cloud}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
- </View>
- <PlaceInfoPopup
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} sync={<CloudSyncPanel cloud={cloud}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+ </PageIn>
+ <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
    visible={!!resolvedPlaceInfo && !form && !placePicker}
    target={resolvedPlaceInfo}
@@ -1149,13 +1103,13 @@ function Planner() {
        });
      }
    }}
- />
- <PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
+ /></KeepWhileClosing>
+ <KeepWhileClosing visible={!!placePicker}><PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";
       showPlaces(null);
       if (wasSave) candidateForm(null, {}, true); else if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
-    }} onUsePlace={useSaved} />
+    }} onUsePlace={useSaved} /></KeepWhileClosing>
       <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={() => F(null)}>
         {form && <>
             <View style={{

@@ -5,6 +5,7 @@ import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, 
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
+import { PageIn } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
@@ -357,7 +358,7 @@ function MinimalTripRow({ trip, onPress, last }) {
       accessibilityLabel={trip.name + " 여행 열기"}
       onPress={onPress}
       hoverBg="#FFFFFF"
-      scaleTo={0.995}
+      scaleTo={0.98}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -479,7 +480,7 @@ function MapVisitRow({ visit, onPress, last }) {
       onPress={onPress}
       hoverBg="#FAFBFC"
       pressBg="#F2F4F6"
-      scaleTo={0.995}
+      scaleTo={0.98}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -963,7 +964,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
           onPress={() => select(resumeTrip)}
           hoverBg="#FAFBFC"
           pressBg="#F2F4F6"
-          scaleTo={0.985}
+          scaleTo={0.98}
           style={{
             backgroundColor: theme.surface,
             borderRadius: 24,
@@ -1449,16 +1450,14 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                   );
                 })}
               </View>
-              {homeTab === "calendar" ? calendarColumn : journeysColumn}
+              <PageIn trigger={homeTab === "calendar"} skipFirst>{homeTab === "calendar" ? calendarColumn : journeysColumn}</PageIn>
             </View>
             <View style={{ width: 336, flexShrink: 0 }}>{footprintsColumn}</View>
           </View>
-        ) : homeTab === "trips" ? (
-          journeysColumn
-        ) : homeTab === "calendar" ? (
-          calendarColumn
         ) : (
-          footprintsColumn
+          <PageIn trigger={homeTab} skipFirst>
+            {homeTab === "trips" ? journeysColumn : homeTab === "calendar" ? calendarColumn : footprintsColumn}
+          </PageIn>
         )}
       </ScrollView>
 
@@ -1809,7 +1808,7 @@ export function ExpensePanel({
                   accessibilityLabel={x.title + " 지출 수정"}
                   onPress={() => editExpense(x)}
                   hoverBg="#F5FBF1"
-                  scaleTo={0.99}
+                  scaleTo={0.98}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",

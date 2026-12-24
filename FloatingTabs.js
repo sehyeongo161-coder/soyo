@@ -1,8 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { View, Text, Pressable, Platform } from "react-native";
-import { AppIcon, floatShadow, theme } from "./ui";
+import { AppIcon, TossPressable, floatShadow, theme } from "./ui";
+import { TIME, webTransition } from "./motion";
 
 export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
+  const [spots, setSpots] = useState({});
+  const spot = spots[value];
   return (
     <View
       pointerEvents="box-none"
@@ -36,34 +39,53 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
             : {}),
         }}
       >
+        {spot && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              // onLayout의 x는 테두리를 포함하지만 left는 테두리 안쪽부터 센다.
+              left: -1,
+              top: 6,
+              bottom: 6,
+              width: spot.width,
+              borderRadius: 999,
+              backgroundColor: theme.greenSoft,
+              transform: [{ translateX: spot.x }],
+              ...webTransition("transform, width", TIME.tab),
+            }}
+          />
+        )}
         {tabs.map((tab, idx) => {
           const active = value === tab.id;
           return (
             <React.Fragment key={tab.id}>
               {onAdd && idx === 1 && (
-                <Pressable
-                  accessibilityRole="button"
+                <TossPressable
                   accessibilityLabel="새 여행 만들기"
                   onPress={onAdd}
-                  style={({ pressed }) => ({
+                  pressBg="#21642C"
+                  style={{
                     width: 46,
                     height: 46,
                     borderRadius: 999,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: pressed ? "#21642C" : theme.greenDark,
-                    transform: [{ scale: pressed ? 0.94 : 1 }],
-                    ...(Platform.OS === "web" ? { cursor: "pointer" } : null),
-                  })}
+                    backgroundColor: theme.greenDark,
+                  }}
                 >
                   <AppIcon name="plus" size={22} color="#FFFFFF" />
-                </Pressable>
+                </TossPressable>
               )}
               <Pressable
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label + " 탭"}
                 accessibilityState={{ selected: active }}
                 onPress={() => onChange(tab.id)}
+                onLayout={(e) => {
+                  const { x, width } = e.nativeEvent.layout;
+                  setSpots((old) => ({ ...old, [tab.id]: { x, width } }));
+                }}
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   minHeight: 46,
@@ -72,12 +94,9 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 5,
-                  backgroundColor: active
-                    ? theme.greenSoft
-                    : pressed
-                      ? theme.inputBg
-                      : "transparent",
-                  opacity: pressed ? 0.8 : 1,
+                  backgroundColor: pressed && !active ? theme.inputBg : "transparent",
+                  transform: [{ scale: pressed ? 0.965 : 1 }],
+                  ...webTransition("transform, background-color", TIME.press),
                   ...(Platform.OS === "web" ? { cursor: "pointer" } : null),
                 })}
               >

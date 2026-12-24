@@ -80,7 +80,6 @@ export default function ItineraryRow({
           accessibilityRole="checkbox"
           accessibilityState={{ checked: !!item.completed }}
           onPress={onComplete}
-          scaleTo={0.9}
           style={{
             width: 44,
             minHeight: 44,
@@ -169,7 +168,6 @@ export default function ItineraryRow({
               accessibilityLabel={item.place + " 지도에서 보기"}
               onPress={onFocus}
               hoverBg="#E4F1E9"
-              scaleTo={0.94}
               style={{
                 width: 44,
                 height: 44,
@@ -186,7 +184,6 @@ export default function ItineraryRow({
             accessibilityLabel={item.place + " 수정"}
             onPress={onEdit}
             hoverBg="#F2F4F6"
-            scaleTo={0.94}
             style={{
               width: 44,
               height: 44,
@@ -246,7 +243,6 @@ export default function ItineraryRow({
                   accessibilityLabel="메모 수정 취소"
                   onPress={cancelMemoEdit}
                   hoverBg="#E6ECE8"
-                  scaleTo={0.96}
                   style={{
                     paddingHorizontal: 12,
                     minHeight: 34,
@@ -270,7 +266,6 @@ export default function ItineraryRow({
                   accessibilityLabel="메모 저장"
                   onPress={saveMemo}
                   hoverBg={theme.greenDark}
-                  scaleTo={0.96}
                   style={{
                     paddingHorizontal: 14,
                     minHeight: 34,
@@ -314,7 +309,6 @@ export default function ItineraryRow({
                 accessibilityLabel={item.place + " 메모 수정"}
                 onPress={startMemoEdit}
                 hoverBg="#E6ECE8"
-                scaleTo={0.94}
                 style={{
                   width: 32,
                   height: 32,

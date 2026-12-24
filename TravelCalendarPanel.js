@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView, Modal } from "react-native";
+import { View, Text, Pressable, ScrollView } from "react-native";
 import { theme, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
@@ -225,7 +226,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
             }}
             hoverBg="#FAFBFC"
             pressBg="#F2F4F6"
-            scaleTo={0.99}
+            scaleTo={0.98}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -506,38 +507,24 @@ export default function TravelCalendarPanel({
       )}
 
       {/* 발자취 상세 팝업 (다녀온 곳 · 메모 확인) */}
-      <Modal
+      <Sheet
         visible={!!activeVisit}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActiveVisit(null)}
+        onClose={() => setActiveVisit(null)}
+        onDismiss={() => setActiveVisit(null)}
+        dismissLabel="방문 기록 닫기"
+        containerStyle={{ padding: 20 }}
+        panelStyle={{
+          width: "100%",
+          maxWidth: 420,
+          backgroundColor: theme.surface,
+          borderRadius: 24,
+          padding: 22,
+          gap: 16,
+          ...floatShadow,
+        }}
       >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(17, 25, 23, 0.45)",
-            justifyContent: "center",
-            alignItems: "center",
-            padding: 20,
-          }}
-        >
-          <Pressable
-            accessibilityLabel="방문 기록 닫기"
-            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-            onPress={() => setActiveVisit(null)}
-          />
           {activeVisit && (
-            <View
-              style={{
-                width: "100%",
-                maxWidth: 420,
-                backgroundColor: theme.surface,
-                borderRadius: 24,
-                padding: 22,
-                gap: 16,
-                ...floatShadow,
-              }}
-            >
+            <>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
                   <RegionIcon
@@ -653,10 +640,9 @@ export default function TravelCalendarPanel({
                   />
                 )}
               </View>
-            </View>
+            </>
           )}
-        </View>
-      </Modal>
+      </Sheet>
     </View>
   );
 }
