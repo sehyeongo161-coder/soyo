@@ -46,9 +46,5 @@ export default function GoogleMap({children,onPick,onSelect,...options}){
  </div>;
  return <div style={{position:"relative",width:"100%",height:"100%"}}>
    <div ref={root} aria-label="Google 지도" style={{width:"100%",height:"100%"}}/>
-   <div style={{position:"absolute",bottom:30,right:8,background:"white",padding:5,fontSize:12}}>
-     <a href={external} target="_blank" rel="noreferrer">Google Maps에서 보기</a>{" · "}
-     <button onClick={()=>fail(true)}>기본 지도</button>
-   </div>
  </div>;
 }
