@@ -6,6 +6,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import FloatingTabs from "./FloatingTabs";
 import KoreaCityMap from "./KoreaCityMap";
+import TravelCalendarPanel from "./TravelCalendarPanel";
 
 const maps = require("./maps.json");
 const { offset, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip } = require("./model");
@@ -1263,6 +1264,17 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
     </View>
   );
 
+  const calendarColumn = (
+    <TravelCalendarPanel
+      trips={trips}
+      visitedCityMeta={visitedCityMeta}
+      onOpenTrip={select}
+      onOpenFootprints={() => {
+        if (!isWide) setHomeTab("footprints");
+      }}
+    />
+  );
+
   const footprintsColumn = (
     <View style={{ gap: 18 }}>
       <PassportStampPanel
@@ -1303,11 +1315,60 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
       >
         {isWide ? (
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 38 }}>
-            {journeysColumn}
+            <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignSelf: "flex-start",
+                  backgroundColor: "#E8ECEF",
+                  padding: 3,
+                  borderRadius: 12,
+                  gap: 2,
+                }}
+              >
+                {[
+                  { id: "trips", label: "여정 목록", icon: "compass" },
+                  { id: "calendar", label: "여행 캘린더", icon: "calendar" },
+                ].map((tab) => {
+                  const active = (homeTab === "calendar" ? "calendar" : "trips") === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setHomeTab(tab.id)}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        paddingHorizontal: 14,
+                        paddingVertical: 7,
+                        borderRadius: 10,
+                        backgroundColor: active ? theme.surface : "transparent",
+                      }}
+                    >
+                      <Icon name={tab.icon} size={14} color={active ? theme.greenDark : theme.inkSub} />
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: active ? "700" : "600",
+                          color: active ? theme.ink : theme.inkSub,
+                        }}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {homeTab === "calendar" ? calendarColumn : journeysColumn}
+            </View>
             <View style={{ width: 336, flexShrink: 0 }}>{footprintsColumn}</View>
           </View>
         ) : homeTab === "trips" ? (
           journeysColumn
+        ) : homeTab === "calendar" ? (
+          calendarColumn
         ) : (
           footprintsColumn
         )}
@@ -1317,6 +1378,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
         <FloatingTabs
           tabs={[
             { id: "trips", label: "여정", icon: "compass" },
+            { id: "calendar", label: "캘린더", icon: "calendar" },
             { id: "footprints", label: "발자취", icon: "map" },
           ]}
           value={homeTab}

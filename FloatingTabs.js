@@ -67,11 +67,11 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   minHeight: 46,
-                  paddingHorizontal: 18,
+                  paddingHorizontal: tabs.length >= 3 ? 13 : 18,
                   borderRadius: 999,
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 6,
+                  gap: 5,
                   backgroundColor: active
                     ? theme.greenSoft
                     : pressed
