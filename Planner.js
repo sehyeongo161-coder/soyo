@@ -585,22 +585,46 @@ function Planner() {
     focusOn(null);
     D(i);
   };
+  const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+  const dayDateAt = (idx) => {
+    if (!dated(b.travelDate)) return null;
+    const [y, m, d] = b.travelDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + idx));
+    return {
+      y: dt.getUTCFullYear(),
+      m: dt.getUTCMonth() + 1,
+      d: dt.getUTCDate(),
+      dow: weekdays[dt.getUTCDay()],
+    };
+  };
+  const dayDates = days.map((_, i) => dayDateAt(i));
+  const dateRangeLabel = (() => {
+    const start = dayDates[0];
+    if (!start) return "";
+    const end = dayDates[dayDates.length - 1];
+    const p2 = (n) => String(n).padStart(2, "0");
+    if (!end || days.length <= 1) return `${start.y}.${p2(start.m)}.${p2(start.d)}(${start.dow})`;
+    const endStr = end.y !== start.y ? `${end.y}.${p2(end.m)}.${p2(end.d)}` : `${p2(end.m)}.${p2(end.d)}`;
+    return `${start.y}.${p2(start.m)}.${p2(start.d)} ~ ${endStr}`;
+  })();
   const dates = days.map((_, i) => i + 1 + "일차");
   const dayPicker = <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:2}}>
     {mode === "경비" && <TossPressable key="prep" accessibilityLabel="준비 경비" onPress={()=>setExpenseScope("prep")} hoverBg={expenseScope==="prep"?"#E2EEE6":"#ECEFF2"}
-      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:expenseScope==="prep"?"#EDF6F0":"#F2F4F6"}}>
-      <Text style={txt(13,"600",expenseScope==="prep"?"#247A50":theme.inkSub)}>준비 경비</Text>
+      style={{minHeight:42,paddingHorizontal:15,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:expenseScope==="prep"?"#EDF6F0":"#F2F4F6"}}>
+      <Text style={txt(13,"700",expenseScope==="prep"?"#247A50":theme.inkSub)}>준비 경비</Text>
     </TossPressable>}
     {dates.map((label,i)=>{
       const active = mode === "경비" ? expenseScope === "day" && i === safeDay : i === safeDay;
-      return <TossPressable key={label} accessibilityLabel={label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?"#E2EEE6":"#ECEFF2"}
-      style={{minHeight:40,paddingHorizontal:15,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:active?"#EDF6F0":"#F2F4F6"}}>
-      <Text style={txt(13,"600",active?"#247A50":theme.inkSub)}>{label}</Text>
+      const dt = dayDates[i];
+      return <TossPressable key={label} accessibilityLabel={dt ? `${label} ${dt.m}월 ${dt.d}일 ${dt.dow}요일` : label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?"#E2EEE6":"#ECEFF2"}
+      style={{minHeight:42,paddingHorizontal:14,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",gap:1,backgroundColor:active?"#EDF6F0":"#F2F4F6"}}>
+      <Text style={txt(13,"700",active?"#247A50":theme.inkSub)}>{label}</Text>
+      {dt && <Text style={{fontSize:11,fontWeight:"600",color:active?"#247A50":theme.gray,fontVariant:["tabular-nums"]}}>{`${dt.m}.${dt.d}(${dt.dow})`}</Text>}
     </TossPressable>;
     })}
   </ScrollView>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
-  const subtitle = [b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
+  const subtitle = [dateRangeLabel, b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
     notes: t.notes
   }, v => patch(v));
