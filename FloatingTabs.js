@@ -11,6 +11,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
         left: 0,
         right: 0,
         bottom: Platform.OS === "ios" ? 26 : 18,
+        paddingBottom: Platform.OS === "web" ? "env(safe-area-inset-bottom, 0px)" : 0,
         alignItems: "center",
         paddingHorizontal: 16,
       }}

@@ -840,7 +840,7 @@ export default function KoreaCityMap({
               : `${hoveredCity.province} · ${hoveredCity.city}`
             : zoomProv === "전국"
               ? "도를 누르면 시·군으로 확대돼요"
-              : `${zoomProv} 시·군을 눌러 방문 체크하세요`}
+              : `${zoomProv} 시·군을 눌러 다녀온 곳을 체크해요`}
         </Text>
         <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
           시·군 눌러 체크

@@ -686,7 +686,7 @@ export default function PlaceInfoPopup({
                       }}
                     >
                       <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-                        취소
+                        닫기
                       </Text>
                     </TossPressable>
                     <TossPressable
@@ -714,7 +714,7 @@ export default function PlaceInfoPopup({
                     color: memoText.trim() ? theme.ink : theme.gray,
                   }}
                 >
-                  {memoText.trim() || "아직 기록한 메모가 없어요."}
+                  {memoText.trim() || "메모를 남기면 이곳에 보여요."}
                 </Text>
               )}
             </View>
@@ -724,7 +724,7 @@ export default function PlaceInfoPopup({
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {onToggleComplete && (
                   <TossButton
-                    title={data.completed ? "완료 취소" : "방문 완료"}
+                    title={data.completed ? "방문 해제" : "다녀왔어요"}
                     icon={data.completed ? "circle" : "check"}
                     onPress={onToggleComplete}
                     style={{ flex: 1, minHeight: 48, borderRadius: 14 }}

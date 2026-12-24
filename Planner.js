@@ -223,7 +223,7 @@ function Planner() {
     AsyncStorage.getItem(key).then(v => set(v ? JSON.parse(v) : createInitialState())).catch(() => N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요."));
   }, []);
   useEffect(() => {
-    if (data) queue.current = queue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(data))).catch(() => N("기기에 저장하지 못했어요. 저장 공간을 확인하세요."));
+    if (data) queue.current = queue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(data))).catch(() => N("기기에 저장하지 못했어요. 저장 공간을 확인해 주세요."));
   }, [data]);
   useEffect(() => {
     scroll.current?.scrollTo({
@@ -378,7 +378,7 @@ function Planner() {
         selectedId: rest[0].id,
         destinations: rest
       });
-    } : null, { kind: "trip", edit, submitLabel: edit ? "변경 내용 저장하기" : "여행 만들기" });
+    } : null, { kind: "trip", edit, submitLabel: edit ? "저장하기" : "여행 만들기" });
   }
   function createFromTemplate(preset) {
     const x = create(preset.name, preset.province, preset.days || 2);
@@ -477,7 +477,7 @@ function Planner() {
         D(target);
         M("일정");
       } else store(x ? list.map(y => y === x ? next : y) : [...list, next]);
-    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "변경 내용 저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
+    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
   }
   function candidateForm(original, initial = {}, manual = false) {
     const values = original ? candidateFields(original) : {
@@ -491,7 +491,7 @@ function Planner() {
       if (!original && places.some(c=>samePlace(c,{name:v.place,address:v.address,position:v.position}))) return "이미 저장된 장소예요.";
       patch({ candidates: saveCandidate(t, v, original) });
     }, original && savedPlaceDays(t,original).length === 0 ? () => patch({ candidates: removeCandidate(t, original) }) : null,
-    { kind: "candidate", manualPlace: !!values.manualPlace, submitLabel: original ? "변경 내용 저장하기" : "장소 저장하기" });
+    { kind: "candidate", manualPlace: !!values.manualPlace, submitLabel: original ? "저장하기" : "장소 저장하기" });
   }
   async function download() {
     if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
@@ -509,7 +509,7 @@ function Planner() {
       P(2);
       N("기존 앱에서 아직 가져오지 않은 여행을 복사했어요.");
     } catch {
-      N("가져오지 못했어요. 인터넷 연결과 기존 Firestore 읽기 권한, 버전 7 데이터를 확인하세요.");
+      N("가져오지 못했어요. 인터넷 연결과 기존 Firestore 읽기 권한을 확인해 주세요.");
     } finally {
       B(false);
     }
@@ -606,7 +606,7 @@ function Planner() {
  {editingChecklist && <Text style={{
       ...muted,
       marginBottom: 4
-    }}>화살표로 순서를 바꾸거나 X로 삭제합니다.</Text>}
+    }}>화살표로 순서를 바꾸거나 X를 눌러 지울 수 있어요.</Text>}
  {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} editing={editingChecklist} canMoveUp={i > 0} canMoveDown={i < t.checklist.length - 1} onMoveUp={() => moveChecklist(i, i - 1)} onMoveDown={() => moveChecklist(i, i + 1)} onRemove={() => patch({ checklist: t.checklist.filter(y => y !== x) })} last={i === t.checklist.length - 1} toggle={() => patch({
       checklist: t.checklist.map(y => y === x ? {
         ...y,
@@ -617,7 +617,7 @@ function Planner() {
       alignItems: "center",
       gap: 8,
       paddingVertical: 28
-    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>챙길 준비물이 아직 없습니다.</Text></View>}
+    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>아래 버튼으로 첫 준비물을 챙겨 보세요.</Text></View>}
  </View> : <View style={{
     paddingTop: 6
   }}>
@@ -628,7 +628,7 @@ function Planner() {
     }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차 일정이 비어 있어요</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 담으면 동선이 지도에 그려집니다.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+      }}>장소를 담으면 지도에서 동선을 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
       renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
