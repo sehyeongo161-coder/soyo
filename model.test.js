@@ -234,3 +234,15 @@ test("overseas trips resolve local currency, convert both directions, and suppor
  assert.equal(foreignToKrw(1000,customJp),9500);
  assert.equal(formatRateLabel(customJp),"100 JPY = 950원");
 });
+test("sortItemsByTime and appendItineraryItem keep timed items in chronological order while preserving untimed items at the end",()=>{
+ const { sortItemsByTime, appendItineraryItem } = require("./model");
+ const list=[
+  {id:"a",place:"청주국제공항",time:"07:15"},
+  {id:"b",place:"시간미정"},
+  {id:"c",place:"타오위안 공항",time:"03:20"},
+ ];
+ assert.deepEqual(sortItemsByTime(list).map(x=>x.id),["c","a","b"]);
+ const days=[{items:[{id:"a",place:"청주국제공항",time:"07:15"}]}];
+ const next=appendItineraryItem(days,0,{id:"c",place:"타오위안 공항",time:"03:20"});
+ assert.deepEqual(next[0].items.map(x=>x.id),["c","a"]);
+});

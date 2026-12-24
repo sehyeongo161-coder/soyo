@@ -303,9 +303,21 @@ function savedPlaceDays(trip, candidate) {
     day.items.some(x => x.savedPlaceKey === candidate.savedPlaceKey) ? [i + 1] : []
   );
 }
+function sortItemsByTime(items) {
+  const parseMin = (t) => {
+    const m = String(t || "").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : Infinity;
+  };
+  return [...items].sort((a, b) => parseMin(a?.time) - parseMin(b?.time));
+}
 function appendItineraryItem(days, target, item) {
   if (!Number.isInteger(target) || target < 0 || target >= days.length) return days;
-  return days.map((d, i) => i === target ? { ...d, items: [...d.items, item] } : d);
+  return days.map((d, i) => {
+    if (i !== target) return d;
+    const next = [...d.items, item];
+    const hasTime = /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(item?.time || "").trim());
+    return { ...d, items: hasTime ? sortItemsByTime(next) : next };
+  });
 }
 
 
@@ -569,4 +581,4 @@ function mergeKitakyushu(local, raw) {
   };
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

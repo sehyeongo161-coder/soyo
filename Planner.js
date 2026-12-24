@@ -41,7 +41,7 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider,
-  savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem, syncStatePlaces, samePlace
+  savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, samePlace
 } = require("./model");
 const {
   tint, valid
@@ -519,7 +519,11 @@ function Planner() {
         focusOn(null);
         D(target);
         M("일정");
-      } else store(x ? list.map(y => y === x ? next : y) : [...list, next]);
+      } else {
+        const updated = x ? list.map(y => y === x ? next : y) : [...list, next];
+        const shouldAutoSort = plan && !!next.time && (!x || next.time !== x.time);
+        store(shouldAutoSort ? sortItemsByTime(updated) : updated);
+      }
     }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
   }
   function candidateForm(original, initial = {}, manual = false) {
@@ -927,9 +931,21 @@ function Planner() {
     </View> : dayPicker}
     {mode === "일정" && <View style={space}>
       <Text style={txt(12,"500",theme.inkSub)}>{items.length}개 일정 · 지도에 {items.filter(x=>locationOf(t,x)).length}곳</Text>
-      <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F2F4F6" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
-        <Icon name="file-text" size={14} color={theme.inkSub}/><Text style={txt(12,"600",theme.inkSub)}>메모</Text>
-      </TossPressable>
+      <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+        {items.length > 1 && sortItemsByTime(items).some((it, idx) => it !== items[idx]) && (
+          <TossPressable
+            accessibilityLabel="일정 시간순 정렬"
+            onPress={() => patch({ days: days.map((d, i) => i === safeDay ? { ...d, items: sortItemsByTime(d.items) } : d) })}
+            hoverBg={theme.greenSoftHover}
+            style={{flexDirection:"row",alignItems:"center",gap:4,minHeight:32,paddingHorizontal:9,borderRadius:10,backgroundColor:theme.greenSoft}}
+          >
+            <Icon name="clock" size={13} color={theme.greenDark}/><Text style={txt(12,"700",theme.greenDark)}>시간순 정렬</Text>
+          </TossPressable>
+        )}
+        <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F2F4F6" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
+          <Icon name="file-text" size={14} color={theme.inkSub}/><Text style={txt(12,"600",theme.inkSub)}>메모</Text>
+        </TossPressable>
+      </View>
     </View>}
   </View>;
   const homeFooter = <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
