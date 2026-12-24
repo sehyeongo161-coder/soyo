@@ -37,6 +37,8 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(isPristine(withFootprints),false);
  const metaOnly={...first,visitedCityMeta:{"서울:서울":{visits:[{id:"v1",date:"2026-05-01",spots:["롯데월드"]}]}}};
  const payload=JSON.parse(syncPayload(metaOnly));
+ assert.equal(payload.version,8);
  assert.deepEqual(payload.visitedCities,["서울:서울"]);
  assert.deepEqual(payload.visitedCityMeta["서울:서울"].visits[0].spots,["롯데월드"]);
+ assert.equal(readPayload(syncPayload(metaOnly),metaOnly.selectedId).version,7);
 });

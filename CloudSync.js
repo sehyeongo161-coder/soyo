@@ -5,7 +5,7 @@ import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore/lite";
 import {TossButton,theme,cardShadow} from "./ui";
 const {FIREBASE_CONFIG}=require("./seed");
-const {syncPayload,readPayload,recordValue,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
+const {syncPayload,isLegacyPayload,readPayload,recordValue,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
 const META_KEY="soyo.shared.baseline.v1";
 const supported=Platform.OS==="web"&&process.env.EXPO_PUBLIC_SOYO_SYNC_ENABLED==="true"&&!!FIREBASE_CONFIG.apiKey&&!!FIREBASE_CONFIG.projectId;
 const msgFor=error=>{
@@ -73,7 +73,13 @@ export function useCloudSync(data,applyCloud) {
      const snap=await getDoc(ref);
      if(!current())break;
      const remote=snap.exists()?recordValue(snap.data()):null;
-     const choice=decideSharedSync(local,remote,baseline.current,!baseline.current&&isPristine(state));
+     const remoteIsLegacy=!!remote&&isLegacyPayload(remote.payload);
+     // 전환기: 클라우드가 구버전(v7)이면 v7 기준으로 비교해 가짜 충돌을 막고, v8로 승격해 구버전 기기의 덮어쓰기를 영구 차단
+     const compareLocal=remoteIsLegacy?syncPayload(state,7):local;
+     const compareBase=baseline.current&&(remoteIsLegacy!==isLegacyPayload(baseline.current.payload))
+      ?{revision:baseline.current.revision,payload:syncPayload(readPayload(baseline.current.payload,state.selectedId),remoteIsLegacy?7:8)}
+      :baseline.current;
+     const choice=decideSharedSync(compareLocal,remote,compareBase,!baseline.current&&isPristine(state));
      if(runAction==="push-force"){
       if(!baseline.current)await preserveOriginal(state);
       if(syncPayload(latest.current)!==local)throw Error("local-changed");
@@ -84,7 +90,12 @@ export function useCloudSync(data,applyCloud) {
         if(!baseline.current)await preserveOriginal(state);
         const applied=await apply.current(readPayload(remote.payload,state.selectedId),local);
         if(applied)latest.current=applied;
-        await remember(remote);pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");
+        if(remoteIsLegacy&&applied){
+         const upgraded=await write(remote,syncPayload(applied));await remember(upgraded);
+        }else{
+         await remember(remote);
+        }
+        pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");
        }
       }else if(runAction==="upload-first"){
        if(remote){pending.current=remote;view("choose","이미 클라우드 저장본이 있어요. 여행을 가져올지 선택해 주세요.");}
@@ -100,17 +111,33 @@ export function useCloudSync(data,applyCloud) {
         if(!baseline.current)await preserveOriginal(state);
         const applied=await apply.current(readPayload(remote.payload,state.selectedId),local);
         if(applied)latest.current=applied;
-        await remember(remote);pending.current=null;view("linked","클라우드 여행을 가져왔어요.");
+        if(remoteIsLegacy&&applied){
+         const upgraded=await write(remote,syncPayload(applied));await remember(upgraded);
+        }else{
+         await remember(remote);
+        }
+        pending.current=null;view("linked","클라우드 여행을 가져왔어요.");
        }
       }else if(choice==="same"){
-       if(!baseline.current)await preserveOriginal(state);await remember(remote);pending.current=null;view("linked","동기화 완료");
+       if(!baseline.current)await preserveOriginal(state);
+       if(remoteIsLegacy){
+        const upgraded=await write(remote,local);await remember(upgraded);
+       }else{
+        await remember(remote);
+       }
+       pending.current=null;view("linked","동기화 완료");
       }else if(choice==="pull"){
        if(syncPayload(latest.current)!==local){view("conflict","다른 기기와 이 기기에서 모두 여행이 수정됐어요.");pending.current=remote;}
        else{
         if(!baseline.current)await preserveOriginal(state);
         const applied=await apply.current(readPayload(remote.payload,state.selectedId),local);
         if(applied)latest.current=applied;
-        await remember(remote);pending.current=null;view("linked","다른 기기에서 수정한 여행을 가져왔어요.");
+        if(remoteIsLegacy&&applied){
+         const upgraded=await write(remote,syncPayload(applied));await remember(upgraded);
+        }else{
+         await remember(remote);
+        }
+        pending.current=null;view("linked","다른 기기에서 수정한 여행을 가져왔어요.");
        }
       }else if(choice==="push"){
        if(syncPayload(latest.current)!==local)throw Error("local-changed");

@@ -46,7 +46,8 @@ const {
 const {
   tint, valid
 } = require("./route");
-const key = "soyo.local.v1";
+const key = "soyo.local.v2";
+const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
 const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
@@ -232,7 +233,21 @@ function Planner() {
   const cloud = useCloudSync(data,restoreCloud);
   useEffect(() => {
     injectWebStyles();
-    AsyncStorage.getItem(key).then(v => set(v ? JSON.parse(v) : createInitialState())).catch(() => N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요."));
+    (async () => {
+      try {
+        const v2 = await AsyncStorage.getItem(key);
+        if (v2) { set(JSON.parse(v2)); return; }
+        const v1 = await AsyncStorage.getItem(legacyKey);
+        if (v1) {
+          await AsyncStorage.setItem(key, v1);
+          set(JSON.parse(v1));
+          return;
+        }
+        set(createInitialState());
+      } catch {
+        N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요.");
+      }
+    })();
   }, []);
   useEffect(() => {
     if (!data) return;

@@ -17,7 +17,7 @@ function decideSharedSync(local,remote,base,pristine=false) {
   const choice=decideSync(local,remote,base);
   return choice==="choose"&&pristine?"pull":choice;
 }
-function syncPayload(state) {
+function syncPayload(state, payloadVersion = 8) {
   validateState(state);
   const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
   const citySet = new Set(
@@ -73,7 +73,7 @@ function syncPayload(state) {
     }
   }
   const body = {
-    version: 7,
+    version: payloadVersion,
     destinations: state.destinations,
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
@@ -83,9 +83,14 @@ function syncPayload(state) {
   if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 백업 파일을 이용해 주세요.");
   return payload;
 }
+function isLegacyPayload(payload) {
+  try { return JSON.parse(payload)?.version === 7; } catch { return false; }
+}
 function readPayload(payload,selectedId) {
   if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
-  return validateState({...JSON.parse(payload),selectedId});
+  const parsed=JSON.parse(payload);
+  const normalized=parsed&&parsed.version===8?{...parsed,version:7}:parsed;
+  return validateState({...normalized,selectedId});
 }
 function recordValue(value) {
   if(!value||!Number.isSafeInteger(value.revision)||value.revision<1||value.schema!==1)throw Error("클라우드 저장본 형식을 확인해 주세요.");
@@ -100,4 +105,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
