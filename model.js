@@ -3,14 +3,99 @@ const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName,
 const { locationOf, valid } = require("./route");
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
+const OVERSEAS_REGION_CODES = {
+  일본: "JP",
+  대만: "TW",
+  태국: "TH",
+  베트남: "VN",
+  싱가포르: "SG",
+  홍콩: "HK",
+  미국: "US",
+};
+const OVERSEAS_CITY_CENTERS = {
+  타이베이: [25.033, 121.5654],
+  가오슝: [22.6273, 120.3014],
+  타이중: [24.1477, 120.6736],
+  도쿄: [35.6762, 139.6503],
+  오사카: [34.6937, 135.5023],
+  교토: [35.0116, 135.7681],
+  후쿠오카: [33.5902, 130.4017],
+  기타큐슈: [33.8834, 130.8752],
+  삿포로: [43.0618, 141.3545],
+  오키나와: [26.2124, 127.6809],
+  나고야: [35.1815, 136.9066],
+  방콕: [13.7563, 100.5018],
+  치앙마이: [18.7883, 98.9853],
+  푸켓: [7.8804, 98.3923],
+  다낭: [16.0544, 108.2022],
+  하노이: [21.0285, 105.8542],
+  호치민: [10.8231, 106.6297],
+  나트랑: [12.2388, 109.1967],
+  푸꾸옥: [10.2899, 103.984],
+  싱가포르: [1.3521, 103.8198],
+  홍콩: [22.3193, 114.1694],
+  마카오: [22.1987, 113.5439],
+  뉴욕: [40.7128, -74.006],
+  로스앤젤레스: [34.0522, -118.2437],
+  하와이: [21.3069, -157.8583],
+  파리: [48.8566, 2.3522],
+  런던: [51.5074, -0.1278],
+  로마: [41.9028, 12.4964],
+  바르셀로나: [41.3874, 2.1686],
+  시드니: [-33.8688, 151.2093],
+};
 function isOverseasTrip(trip) {
   return trip?.scope === "overseas" || OVERSEAS_AREAS.includes(trip?.province);
 }
 function placeSearchProvider(trip) {
   return isOverseasTrip(trip) ? "google" : "naver";
 }
+function tripSearchCenter(trip) {
+  if (!trip) return null;
+  const pts = [];
+  for (const d of trip.days || []) {
+    for (const it of d.items || []) {
+      const p = locationOf(trip, it);
+      if (valid(p)) pts.push(p);
+    }
+  }
+  if (!pts.length) {
+    for (const list of Object.values(trip.candidates || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const c of list) {
+        if (valid(c?.position)) pts.push(c.position);
+      }
+    }
+  }
+  if (pts.length) {
+    const lat = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const lng = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    return [Number(lat.toFixed(5)), Number(lng.toFixed(5))];
+  }
+  const name = String(trip.name || "").trim();
+  for (const [city, coords] of Object.entries(OVERSEAS_CITY_CENTERS)) {
+    if (name.includes(city)) return coords;
+  }
+  return null;
+}
 function placeSearchPath(trip, query) {
-  return "/api/places/search?provider=" + placeSearchProvider(trip) + "&q=" + encodeURIComponent(query);
+  const provider = placeSearchProvider(trip);
+  const params = new URLSearchParams({ provider, q: query });
+  if (provider === "google" && trip) {
+    const region = OVERSEAS_REGION_CODES[trip.province];
+    if (region) params.set("region", region);
+    const center = tripSearchCenter(trip);
+    if (center) {
+      params.set("lat", String(center[0]));
+      params.set("lng", String(center[1]));
+    }
+    const area = [trip.name, trip.province && trip.province !== "기타 해외" ? trip.province : ""]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+      .join(" ");
+    if (area) params.set("area", area);
+  }
+  return "/api/places/search?" + params.toString();
 }
 
 function municipalityOptions(province, scope = "domestic") {

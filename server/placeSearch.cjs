@@ -179,6 +179,45 @@ function createPlaceSearch({
     active++;
     try {
       if (provider === "google") {
+        const region = (url.searchParams.get("region") || "").trim().toUpperCase();
+        const area = (url.searchParams.get("area") || "").trim().slice(0, 60);
+        const lat = Number(url.searchParams.get("lat"));
+        const lng = Number(url.searchParams.get("lng"));
+        const hasCoords =
+          url.searchParams.has("lat") &&
+          url.searchParams.has("lng") &&
+          Number.isFinite(lat) &&
+          Number.isFinite(lng) &&
+          Math.abs(lat) < 85 &&
+          Math.abs(lng) <= 180;
+
+        // 좌표가 없을 때만 여행지(area)를 검색어에 보강해 다른 나라 지점이 먼저 나오는 문제를 방지
+        let textQuery = query;
+        if (!hasCoords && area) {
+          const areaTokens = area.split(/\s+/).filter(Boolean);
+          const alreadyHasArea = areaTokens.some((tok) =>
+            query.toLowerCase().includes(tok.toLowerCase()),
+          );
+          if (!alreadyHasArea) textQuery = `${query} ${area}`;
+        }
+
+        const googleBody = {
+          textQuery,
+          languageCode: "ko",
+          pageSize: 8,
+        };
+        if (/^[A-Z]{2}$/.test(region)) {
+          googleBody.regionCode = region;
+        }
+        if (hasCoords) {
+          googleBody.locationBias = {
+            circle: {
+              center: { latitude: lat, longitude: lng },
+              radius: 50000.0,
+            },
+          };
+        }
+
         const target = new URL(
           "https://places.googleapis.com/v1/places:searchText",
         );
@@ -190,11 +229,7 @@ function createPlaceSearch({
             "X-Goog-FieldMask":
               "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryTypeDisplayName,places.googleMapsUri",
           },
-          body: JSON.stringify({
-            textQuery: query,
-            languageCode: "ko",
-            pageSize: 5,
-          }),
+          body: JSON.stringify(googleBody),
           redirect: "error",
           signal: AbortSignal.timeout(10000),
         });
@@ -207,13 +242,13 @@ function createPlaceSearch({
           });
         const data = await upstream.json();
         const rawPlaces = Array.isArray(data.places) ? data.places : [];
-        const items = rawPlaces.slice(0, 5).map(normalizeGooglePlace);
+        const items = rawPlaces.slice(0, 8).map(normalizeGooglePlace);
         return reply(res, 200, {
           items,
           source: "GOOGLE",
           searchUrl:
             "https://www.google.com/maps/search/?api=1&query=" +
-            encodeURIComponent(query),
+            encodeURIComponent(textQuery),
         });
       }
 

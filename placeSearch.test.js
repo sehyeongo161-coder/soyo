@@ -204,3 +204,25 @@ test("domestic trips use NAVER and overseas trips use Google Maps, including leg
  }
  assert.equal(new URL(placeSearchPath({province:"서울"},"광화문"),"http://localhost:8190").searchParams.get("provider"),"naver");
 });
+test("overseas Google search forwards regionCode and locationBias around the trip city", async () => {
+ const {placeSearchPath}=require("./model");
+ let sentBody=null;
+ const f=fixture({
+  googleApiKey:"fake-google-key",
+  googleQuotaVerified:true,
+  fetchImpl:async(_u,o)=>{
+   sentBody=JSON.parse(o.body);
+   return {ok:true,json:async()=>({places:[]})};
+  }
+ });
+ const reqUrl=new URL(placeSearchPath({scope:"overseas",province:"대만",name:"타이베이"},"Xing Fu Tang"),"http://localhost:8190");
+ let status;
+ const res={setHeader(){},writeHead(s){status=s},end(){}};
+ await f.handler({method:"GET",headers:{host:"localhost:8190"}},res,reqUrl);
+ assert.equal(status,200);
+ assert.equal(sentBody.textQuery,"Xing Fu Tang");
+ assert.equal(sentBody.regionCode,"TW");
+ assert.equal(sentBody.locationBias.circle.center.latitude,25.033);
+ assert.equal(sentBody.locationBias.circle.center.longitude,121.5654);
+ assert.equal(sentBody.pageSize,8);
+});
