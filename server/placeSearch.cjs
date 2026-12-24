@@ -44,6 +44,8 @@ function createPlaceSearch({
   monthlyLimit = 10000,
   perMinute = 12,
   maxConcurrent = 2,
+  extraOrigins = [],
+  requireClient = false,
 }) {
   let usage,
     storeFailed = false,
@@ -83,9 +85,27 @@ function createPlaceSearch({
           : [`https://${host}`, `http://${host}`]
         : [],
     );
+    const partner = !!origin && extraOrigins.includes(origin);
+    if (partner) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
+    let refererOrigin = "";
+    try {
+      refererOrigin = new URL(req.headers.referer).origin;
+    } catch {}
+    // 앱 화면이 아닌 직접 호출이 검색 한도를 쓰지 않게 거른다(위조까지 막지는 못한다).
+    const fromApp =
+      partner ||
+      allowedOrigins.has(origin) ||
+      req.headers["sec-fetch-site"] === "same-origin" ||
+      allowedOrigins.has(refererOrigin) ||
+      req.headers["x-soyo-client"] === "native";
     if (
-      req.headers["sec-fetch-site"] === "cross-site" ||
-      (origin && !allowedOrigins.has(origin))
+      (!partner &&
+        (req.headers["sec-fetch-site"] === "cross-site" ||
+          (origin && !allowedOrigins.has(origin)))) ||
+      (requireClient && !fromApp)
     )
       return reply(res, 403, {
         message: "이 주소에서는 검색을 요청할 수 없어요.",

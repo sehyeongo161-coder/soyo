@@ -5,8 +5,9 @@ import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore/lite";
 import {TossButton,theme,cardShadow} from "./ui";
 const {FIREBASE_CONFIG}=require("./seed");
-const {syncPayload,isLegacyPayload,readPayload,recordValue,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
-const META_KEY="soyo.shared.baseline.v1";
+const {syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
+const {mergeStates}=require("./mergeState");
+export const META_KEY="soyo.shared.baseline.v1";
 const supported=Platform.OS==="web"&&process.env.EXPO_PUBLIC_SOYO_SYNC_ENABLED==="true"&&!!FIREBASE_CONFIG.apiKey&&!!FIREBASE_CONFIG.projectId;
 const msgFor=error=>{
  if(error?.message==="local-changed")return "동기화 도중 이 기기 여행이 수정되어 저장을 멈췄어요. 다시 확인해 주세요.";
@@ -14,10 +15,10 @@ const msgFor=error=>{
  if(error?.code==="permission-denied")return "공동 저장 권한을 확인해야 해요. 이 기기의 여행은 그대로 보존돼요.";
  return "동기화하지 못했어요. 이 기기의 여행은 저장되어 있어요. 인터넷 연결을 확인해 주세요.";
 };
-export function useCloudSync(data,applyCloud) {
+export function useCloudSync(data,applyCloud,isEditing) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
- const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
- useEffect(()=>{latest.current=data;apply.current=applyCloud;},[data,applyCloud]);
+ const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),editing=useRef(isEditing),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
+ useEffect(()=>{latest.current=data;apply.current=applyCloud;editing.current=isEditing;},[data,applyCloud,isEditing]);
  useEffect(()=>{
   mounted.current=true;
   if(!supported)return;
@@ -39,6 +40,8 @@ export function useCloudSync(data,applyCloud) {
    if(action!=="auto"||!queuedAction.current)queuedAction.current=action;
    return;
   }
+  // 편집 창이 열린 동안에는 다른 탭의 수정이 보류될 수 있어 자동 동기화를 쉰다.
+  if(action==="auto"&&editing.current?.())return;
   if(action==="auto"&&typeof document!=="undefined"&&document.visibilityState==="hidden")return;
   working.current=true;
   let curAction=action;
@@ -49,7 +52,7 @@ export function useCloudSync(data,applyCloud) {
     if(runAction==="auto"&&typeof document!=="undefined"&&document.visibilityState==="hidden")break;
     const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
     const current=()=>mounted.current;
-    const view=(kind,text)=>{if(current())S({kind,text})};
+    const view=(kind,text,blocked=false)=>{if(current())S({kind,text,blocked})};
     const remember=async value=>{
      if(!current())return;
      if(baseline.current?.revision!==value.revision||baseline.current?.payload!==value.payload)await AsyncStorage.setItem(META_KEY,JSON.stringify(value));
@@ -61,7 +64,7 @@ export function useCloudSync(data,applyCloud) {
     const write=async(expected,payload)=>{
      return runTransaction(db.current,async tx=>{
       const snap=await tx.get(ref);
-      const actual=snap.exists()?recordValue(snap.data()):null;
+      const actual=snap.exists()?recordEnvelope(snap.data()):null;
       if((actual?.revision??0)!==(expected?.revision??0)||(actual?.payload??null)!==(expected?.payload??null))throw Error("concurrent-sync");
       const revision=(actual?.revision??0)+1;
       tx.set(ref,{schema:1,revision,payload,updatedAt:serverTimestamp()});
@@ -72,14 +75,14 @@ export function useCloudSync(data,applyCloud) {
      const state=latest.current,local=syncPayload(state);
      const snap=await getDoc(ref);
      if(!current())break;
-     const remote=snap.exists()?recordValue(snap.data()):null;
+     const remote=snap.exists()?(runAction==="push-force"?recordEnvelope:recordValue)(snap.data()):null;
      const remoteIsLegacy=!!remote&&isLegacyPayload(remote.payload);
      // 전환기: 클라우드가 구버전(v7)이면 v7 기준으로 비교해 가짜 충돌을 막고, v8로 승격해 구버전 기기의 덮어쓰기를 영구 차단
      const compareLocal=remoteIsLegacy?syncPayload(state,7):local;
      const compareBase=baseline.current&&(remoteIsLegacy!==isLegacyPayload(baseline.current.payload))
       ?{revision:baseline.current.revision,payload:syncPayload(readPayload(baseline.current.payload,state.selectedId),remoteIsLegacy?7:8)}
       :baseline.current;
-     const choice=decideSharedSync(compareLocal,remote,compareBase,!baseline.current&&isPristine(state));
+     const choice=decideSharedSync(compareLocal,remote,compareBase,isPristine(state));
      if(runAction==="push-force"){
       if(!baseline.current)await preserveOriginal(state);
       if(syncPayload(latest.current)!==local)throw Error("local-changed");
@@ -142,12 +145,21 @@ export function useCloudSync(data,applyCloud) {
       }else if(choice==="push"){
        if(syncPayload(latest.current)!==local)throw Error("local-changed");
        const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");
+     }else if(choice==="conflict"&&remote.revision>compareBase.revision){
+      const {state:merged,clashes}=mergeStates(readPayload(compareBase.payload,state.selectedId),readPayload(local,state.selectedId),readPayload(remote.payload,state.selectedId));
+      const applied=await apply.current(merged,local,clashes?"다른 기기와 같은 항목을 함께 수정해, 겹친 "+clashes+"곳은 이 기기의 내용으로 저장했어요.":"");
+      latest.current=applied;
+      // 합친 결과는 remote를 이미 포함하므로, 아래 저장이 실패해도 다음 동기화가 이어서 올린다.
+      await remember(remote);
+      const payload=syncPayload(applied);
+      if(payload!==remote.payload)await remember(await write(remote,payload));
+      pending.current=null;view("linked","두 기기에서 수정한 내용을 합쳤어요.");
      }else{
       pending.current=remote;
       if(choice==="start"||choice==="missing"){view("start","공동 여행이 아직 없어요. 일정이 있는 PC에서 먼저 공유를 시작하세요.");}
       else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 먼저 이 기기 여행을 백업하고 가져오기 여부를 선택하세요.");}
      }
-    }catch(error){view(error?.message==="concurrent-sync"?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error));}
+    }catch(error){view(["concurrent-sync","local-changed"].includes(error?.message)?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error),error?.code==="permission-denied"||/너무 커|클라우드 (여행|저장본)|여행 데이터 형식|버전 7/.test(error?.message||""));}
     if(queuedAction.current&&mounted.current){
      curAction=queuedAction.current;
      queuedAction.current=null;

@@ -1,0 +1,99 @@
+// 두 기기(또는 두 탭)의 수정을 마지막 공통 저장본(base) 기준으로 합친다.
+// 한쪽만 고친 값은 그 값을, 양쪽이 같은 값을 다르게 고쳤으면 local을 쓰고 clashes에 센다.
+const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const canonical = x => Array.isArray(x) ? x.map(canonical) : isObject(x)
+  ? Object.fromEntries(Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => [k, canonical(x[k])])) : x;
+const same = (a, b) => a === b || JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+// 따로 섞이면 뜻이 달라지는 값은 한 묶음으로 고른다(예: 장소 이름과 좌표).
+const GROUPS = [
+  ["place", "name", "position", "address", "source", "sourceLink", "link", "manualPlace", "savedPlaceKey"],
+  ["amount", "originalAmount", "originalCurrency"],
+  ["province", "municipality", "scope"],
+];
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+const keyOf = x => !isObject(x) ? null
+  : typeof x.id === "string" && x.id ? "id:" + x.id
+  : typeof x.fromId === "string" && typeof x.toId === "string" ? "move:" + x.fromId + "|" + x.toId : null;
+const keyed = list => {
+  const keys = list.map(keyOf);
+  return !keys.includes(null) && new Set(keys).size === keys.length;
+};
+
+function merge3(base, local, remote, stats) {
+  if (same(local, remote)) return remote;
+  if (same(local, base)) return remote;
+  if (same(remote, base)) return local;
+  // 한쪽은 지우고 다른 쪽은 고친 경우 고친 내용을 남긴다.
+  if (local === undefined) return remote;
+  if (remote === undefined) return local;
+  if (isObject(local) && isObject(remote)) return mergeObject(isObject(base) ? base : {}, local, remote, stats);
+  if (Array.isArray(local) && Array.isArray(remote)) return mergeArray(Array.isArray(base) ? base : [], local, remote, stats);
+  stats.clashes++;
+  return local;
+}
+function mergeObject(base, local, remote, stats) {
+  const out = {}, done = new Set();
+  for (const group of GROUPS) {
+    const l = pick(local, group), r = pick(remote, group), b = pick(base, group);
+    group.forEach(k => done.add(k));
+    if (same(l, r) || same(l, b)) Object.assign(out, r);
+    else {
+      if (!same(r, b)) stats.clashes++;
+      Object.assign(out, l);
+    }
+  }
+  for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
+    if (done.has(k)) continue;
+    const value = merge3(base[k], local[k], remote[k], stats);
+    if (value !== undefined) out[k] = value;
+  }
+  // 원래 필드 순서를 유지해 불필요한 차이를 만들지 않는다.
+  const order = [...new Set([...Object.keys(remote), ...Object.keys(local)])];
+  return Object.fromEntries(order.filter(k => k in out).map(k => [k, out[k]]));
+}
+function mergeOrder(base, local, remote) {
+  const l = new Set(local), r = new Set(remote);
+  const shared = base.filter(k => l.has(k) && r.has(k)), sharedSet = new Set(shared);
+  const localMoved = !same(local.filter(k => sharedSet.has(k)), shared);
+  const [first, second] = localMoved ? [local, remote] : [remote, local];
+  const out = [...first];
+  second.forEach((k, i) => {
+    if (out.includes(k)) return;
+    let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) at = out.indexOf(second[j]);
+    out.splice(at + 1, 0, k);
+  });
+  return out;
+}
+function mergeArray(base, local, remote, stats) {
+  const all = [base, local, remote];
+  if (all.every(a => a.every(x => typeof x === "string"))) {
+    const b = new Set(base), l = new Set(local), r = new Set(remote);
+    return mergeOrder(base, [...l], [...r]).filter(k => b.has(k) ? l.has(k) && r.has(k) : true);
+  }
+  if (all.every(keyed)) {
+    const [b, l, r] = all.map(a => new Map(a.map(x => [keyOf(x), x])));
+    return mergeOrder([...b.keys()], [...l.keys()], [...r.keys()])
+      .map(k => merge3(b.get(k), l.get(k), r.get(k), stats)).filter(x => x !== undefined);
+  }
+  // 일차(days)는 id가 없고 순서가 곧 날짜다.
+  if (local.length === remote.length && base.length === local.length && all.every(a => a.every(isObject)))
+    return local.map((x, i) => merge3(base[i], x, remote[i], stats));
+  stats.clashes++;
+  return local;
+}
+function mergeStates(base, local, remote) {
+  const stats = { clashes: 0 };
+  const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
+  const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
+  for (const k of ["visitedCities", "visitedCityMeta"]) {
+    const value = merge3(base[k], local[k], remote[k], stats);
+    if (value === undefined) delete state[k]; else state[k] = value;
+  }
+  // 기록이 남은 도시는 목록에도 남긴다.
+  if (isObject(state.visitedCityMeta) && Object.keys(state.visitedCityMeta).length)
+    state.visitedCities = [...new Set([...(state.visitedCities || []), ...Object.keys(state.visitedCityMeta)])];
+  if (!state.destinations.some(t => t.id === state.selectedId)) state.selectedId = state.destinations[0].id;
+  return { state, clashes: stats.clashes };
+}
+module.exports = { mergeStates };

@@ -84,7 +84,7 @@ export default function PlaceSearch({
         Platform.OS === "web" &&
         typeof window !== "undefined" &&
         /^https?:$/.test(window.location.protocol)
-          ? window.location.origin
+          ? process.env.EXPO_PUBLIC_WEB_SEARCH_API_URL || window.location.origin
           : process.env.EXPO_PUBLIC_SEARCH_API_URL;
       if (!base) {
         E("검색에 연결할 수 없는 환경이에요. 직접 입력을 이용해 주세요.");
@@ -92,7 +92,10 @@ export default function PlaceSearch({
       }
       const response = await fetch(
         base.replace(/\/$/, "") + placeSearchPath(trip, text),
-        { signal: controller.signal },
+        {
+          signal: controller.signal,
+          ...(Platform.OS === "web" ? {} : { headers: { "X-Soyo-Client": "native" } }),
+        },
       );
       let data;
       try {

@@ -1,0 +1,50 @@
+import React, { useState } from "react";
+import { View, Text, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { TossButton, theme } from "./ui";
+
+export default function RecoveryScreen({ storageKeys, onRetry }) {
+  const [confirm, setConfirm] = useState(false);
+  const [message, setMessage] = useState("");
+  const web = Platform.OS === "web" && typeof window !== "undefined";
+  const reopen = () => {
+    if (web) window.location.reload();
+    else if (onRetry) onRetry();
+    else setMessage("앱을 완전히 닫았다가 다시 열어 주세요.");
+  };
+  const reset = async () => {
+    try {
+      await Promise.all(storageKeys.map((k) => AsyncStorage.removeItem(k)));
+      reopen();
+    } catch {
+      setMessage("초기화하지 못했어요. 다시 시도해 주세요.");
+    }
+  };
+  const body = { fontSize: 14, lineHeight: 21, color: theme.inkSub, textAlign: "center" };
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: theme.bg }}>
+      <View style={{ width: "100%", maxWidth: 420, gap: 12 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: "800", color: theme.ink, textAlign: "center" }}>
+          여행을 불러오지 못했어요
+        </Text>
+        <Text style={body}>
+          {confirm
+            ? "이 기기에 저장된 여행을 지우고 처음부터 다시 열어요. 공동 저장본이 있으면 자동으로 다시 가져와요. 아직 동기화되지 않은 수정은 사라져요."
+            : "다시 열어도 같은 화면이 나오면 이 기기의 저장 내용을 초기화해 주세요."}
+        </Text>
+        {confirm ? (
+          <>
+            <TossButton danger solid title="초기화하고 다시 열기" onPress={reset} />
+            <TossButton title="취소" onPress={() => setConfirm(false)} />
+          </>
+        ) : (
+          <>
+            <TossButton solid title="다시 열기" onPress={reopen} />
+            <TossButton title="이 기기 초기화" onPress={() => setConfirm(true)} />
+          </>
+        )}
+        {!!message && <Text accessibilityRole="alert" style={body}>{message}</Text>}
+      </View>
+    </View>
+  );
+}

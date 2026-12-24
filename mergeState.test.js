@@ -1,0 +1,73 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {createInitialState}=require("./seed");
+const {syncStatePlaces,total}=require("./model");
+const {validateState,repairState}=require("./backup");
+const {syncPayload,readPayload}=require("./syncLogic");
+const {mergeStates}=require("./mergeState");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const start=()=>{const s=syncStatePlaces(createInitialState());s.destinations[0].ledger.day1=[{id:"c1",title:"점심",amount:100}];return s};
+const three=()=>{const base=start();return [base,copy(base),copy(base)]};
+test("edits to different trips, items and fields are all kept",()=>{
+ const [b,l,r]=three();
+ l.destinations[0].notes="휴대폰";r.destinations[1].notes="PC";
+ l.destinations[0].days[0].items[0].completed=true;r.destinations[0].days[0].items[0].memo="표 예매";
+ l.destinations[0].checklist.push({id:"l",text:"우산",checked:false});r.destinations[0].checklist.push({id:"r",text:"충전기",checked:false});
+ r.destinations[0].ledger.day1.push({id:"c2",title:"커피",amount:50});
+ const {state,clashes}=mergeStates(b,l,r);
+ assert.equal(clashes,0);
+ assert.equal(state.destinations[0].notes,"휴대폰");assert.equal(state.destinations[1].notes,"PC");
+ assert.equal(state.destinations[0].days[0].items[0].completed,true);assert.equal(state.destinations[0].days[0].items[0].memo,"표 예매");
+ assert.deepEqual(state.destinations[0].checklist.slice(-2).map(x=>x.id).sort(),["l","r"]);
+ assert.equal(total(state.destinations[0]),150);validateState(state);
+});
+test("deletes propagate, but an edited record survives a delete on the other device",()=>{
+ const [b,l,r]=three();
+ const gone=b.destinations[2].id,edited=b.destinations[3].id;
+ l.destinations=l.destinations.filter(t=>t.id!==gone&&t.id!==edited);
+ r.destinations.find(t=>t.id===edited).notes="수정";
+ const ids=mergeStates(b,l,r).state.destinations.map(t=>t.id);
+ assert.equal(ids.includes(gone),false);assert.equal(ids.includes(edited),true);
+});
+test("same value edited twice uses this device, and coupled place fields never mix",()=>{
+ const [b,l,r]=three();
+ Object.assign(l.destinations[0].days[0].items[0],{place:"A",address:"a",position:[35,127]});
+ Object.assign(r.destinations[0].days[0].items[0],{place:"B",position:[36,128]});
+ const {state,clashes}=mergeStates(b,l,r),x=state.destinations[0].days[0].items[0];
+ assert.equal(clashes,1);assert.deepEqual([x.place,x.address,x.position],["A","a",[35,127]]);
+});
+test("reordering on one device keeps an item added on the other",()=>{
+ const [b,l,r]=three();
+ l.destinations[0].days[0].items.reverse();
+ r.destinations[0].days[0].items.push({id:"new",place:"추가",type:"관광"});
+ const ids=mergeStates(b,l,r).state.destinations[0].days[0].items.map(x=>x.id);
+ assert.deepEqual(ids.filter(x=>x!=="new"),l.destinations[0].days[0].items.map(x=>x.id));assert(ids.includes("new"));
+});
+test("footprints merge additions and removals, and merging twice changes nothing",()=>{
+ const [b,l,r]=three();
+ b.visitedCities=["가","나"];l.visitedCities=["가","나","다"];r.visitedCities=["나","라"];
+ r.visitedCityMeta={"라":{visits:[{id:"v",date:"2026-01-01"}]}};
+ const {state}=mergeStates(b,l,r);
+ assert.deepEqual([...state.visitedCities].sort(),["나","다","라"]);
+ assert.equal(syncPayload(mergeStates(r,state,r).state),syncPayload(state));
+ assert.equal(syncPayload(mergeStates(b,state,r).state),syncPayload(state));
+});
+test("removing different last trips on both devices never leaves an empty list",()=>{
+ const [b,l,r]=three();
+ for(const s of [b,l,r])s.destinations=s.destinations.slice(0,2);
+ l.destinations.pop();r.destinations.shift();
+ assert.equal(mergeStates(b,l,r).state.destinations.length,1);
+});
+test("repair leaves healthy data untouched and salvages damaged data",()=>{
+ const good=start();assert.equal(repairState(good),good);
+ const bad=copy(good),t=bad.destinations[0];
+ t.ledger.day1=[null,{id:"ok",title:{x:1},amount:"abc"},{id:"c",title:"밥",amount:7}];
+ t.checklist=[{id:"a",text:{b:1}},3];t.days[0].items.push({place:"x",sourceLink:"javascript:alert(1)",time:{}});
+ t.candidates.places=[null,{id:"p",name:"곳",memo:[{}]}];t.basic.departure={};bad.destinations.push(null,copy(good.destinations[1]));
+ const fixed=readPayload(JSON.stringify({...bad,version:8}),bad.selectedId);
+ assert.equal(total(fixed.destinations[0]),7);
+ assert.equal(fixed.destinations[0].days[0].items.at(-1).sourceLink,"");
+ assert.equal(fixed.destinations[0].checklist[0].text,"");
+ assert.equal(fixed.destinations.length,good.destinations.length+1);
+ syncStatePlaces(fixed);
+ assert.throws(()=>validateState(repairState({version:7,destinations:[]})));
+});

@@ -1,4 +1,4 @@
-const {validateState}=require("./backup");
+const {validateState,repairState}=require("./backup");
 const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
@@ -15,7 +15,8 @@ function isPristine(state) {
 }
 function decideSharedSync(local,remote,base,pristine=false) {
   const choice=decideSync(local,remote,base);
-  return choice==="choose"&&pristine?"pull":choice;
+  // 초기 상태로 돌아간 기기가 샘플 여행으로 공동 저장본을 덮어쓰거나 지우지 않게 한다.
+  return pristine&&["choose","push","conflict"].includes(choice)?"pull":choice;
 }
 function syncPayload(state, payloadVersion = 8) {
   validateState(state);
@@ -90,7 +91,12 @@ function readPayload(payload,selectedId) {
   if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
   const parsed=JSON.parse(payload);
   const normalized=parsed&&parsed.version===8?{...parsed,version:7}:parsed;
-  return validateState({...normalized,selectedId});
+  return validateState(repairState({...normalized,selectedId}));
+}
+// 내용이 깨져 읽을 수 없는 저장본도 '이 기기 기준으로 저장'으로 교체할 수 있게 겉 정보만 읽는다.
+function recordEnvelope(value) {
+  if(!value||!Number.isSafeInteger(value.revision)||value.revision<1)throw Error("클라우드 저장본 형식을 확인해 주세요.");
+  return {revision:value.revision,payload:value.payload};
 }
 function recordValue(value) {
   if(!value||!Number.isSafeInteger(value.revision)||value.revision<1||value.schema!==1)throw Error("클라우드 저장본 형식을 확인해 주세요.");
@@ -105,4 +111,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};

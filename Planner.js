@@ -3,9 +3,11 @@ import { TripList, ExpensePanel, SettingsPanel, PlacePicker, TripForm } from "./
 import ItineraryRow from "./ItineraryRow";
 import PlaceInfoPopup from "./PlaceInfoPopup";
 import BackupPanel from "./BackupPanel";
-import CloudSyncPanel, {useCloudSync} from "./CloudSync";
+import RecoveryScreen from "./RecoveryScreen";
+import CloudSyncPanel, {useCloudSync, META_KEY} from "./CloudSync";
 const {syncPayload,SHARED_ORIGINAL_KEY}=require("./syncLogic");
-const { validateState } = require("./backup");
+const { validateState, repairState } = require("./backup");
+const { mergeStates } = require("./mergeState");
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
@@ -221,6 +223,8 @@ function Planner() {
   const formRef = useRef(null);
   useEffect(() => { formRef.current = form; }, [form]);
   const externalRef = useRef(null);
+  const pendingExternal = useRef(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [notice, N] = useState("");
   const [err, E] = useState("");
   const [busy, B] = useState(false);
@@ -230,22 +234,24 @@ function Planner() {
   const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
-  const cloud = useCloudSync(data,restoreCloud);
+  const cloud = useCloudSync(data,restoreCloud,isEditing);
   useEffect(() => {
     injectWebStyles();
     (async () => {
       try {
         const v2 = await AsyncStorage.getItem(key);
-        if (v2) { set(JSON.parse(v2)); return; }
+        const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
+        if (v2) { set(read(v2)); return; }
         const v1 = await AsyncStorage.getItem(legacyKey);
         if (v1) {
+          const state = read(v1);
           await AsyncStorage.setItem(key, v1);
-          set(JSON.parse(v1));
+          set(state);
           return;
         }
         set(createInitialState());
       } catch {
-        N("저장된 여행을 열 수 없어요. 앱을 다시 실행해 주세요.");
+        setLoadFailed(true);
       }
     })();
   }, []);
@@ -276,7 +282,12 @@ function Planner() {
     const onStorage = (e) => {
       if (e.key !== key || !e.newValue) return;
       try {
-        const parsed = syncStatePlaces(validateState(JSON.parse(e.newValue)));
+        const parsed = syncStatePlaces(validateState(repairState(JSON.parse(e.newValue))));
+        if (formRef.current) {
+          // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
+          pendingExternal.current = { base: pendingExternal.current?.base || latestData.current, value: parsed };
+          return;
+        }
         externalRef.current = parsed;
         latestData.current = parsed;
         setData(parsed);
@@ -286,12 +297,19 @@ function Planner() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
+    if (form || !pendingExternal.current) return;
+    const { base, value } = pendingExternal.current;
+    pendingExternal.current = null;
+    set(current => mergeStates(base, current, value).state);
+  }, [form]);
+  useEffect(() => {
     scroll.current?.scrollTo({
       y: 0,
       animated: false
     });
   }, [page, data?.selectedId]);
-  async function restoreCloud(value,expected) {
+  function isEditing() { return !!formRef.current; }
+  async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
     // 구버전 캐시 기기가 visitedCities 필드 자체 없이 올린 스냅샷이 와도 로컬 발자취가 날아가지 않도록 보호
@@ -310,7 +328,12 @@ function Planner() {
       if(syncPayload(latestData.current)!==expected){
         await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
       }
-      latestData.current=next;set(next);D(0);focusOn(null);setMobileMap(false);
+      // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
+      const viewing=latestData.current.selectedId,keep=next.destinations.some(x=>x.id===viewing);
+      if(keep)next={...next,selectedId:viewing};
+      latestData.current=next;set(next);
+      if(!keep){D(0);focusOn(null);setMobileMap(false);}
+      if(message)N(message);
     });
     queue.current=work.catch(()=>{});
     await work;
@@ -424,6 +447,7 @@ function Planner() {
     }
     return { addedCities, addedVisits, totalCities: citySet.size };
   }
+  if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY]} />;
   if (!data) return <View style={{
     flex: 1,
     alignItems: "center",
@@ -1153,6 +1177,14 @@ function Planner() {
         backgroundColor: theme.bg
       }}><Icon name="settings" size={18} color={theme.inkSub} /></TossPressable>}
  </View>
+ {page !== 4 && (["choose","conflict"].includes(cloud.status.kind) || cloud.status.blocked) && <TossPressable accessibilityLabel="동기화 확인하기" onPress={() => P(4)} style={{
+      ...space,
+      padding: 14,
+      backgroundColor: theme.warnSoft
+    }}><Text style={{
+        ...muted,
+        flex: 1
+      }}>동기화가 멈춰 있어요. 눌러서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
  {!!notice && <TossPressable onPress={() => N("")} style={{
       ...space,
       padding: 14,
@@ -1345,13 +1377,22 @@ function Planner() {
       </AnimatedFormModal>
     </View>;
 }
+class ErrorBoundary extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed
+      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY]} onRetry={() => this.setState({ failed: false })} />
+      : this.props.children;
+  }
+}
 export default function App() {
   return <SafeAreaProvider>
       <SafeAreaView style={{
       flex: 1,
       backgroundColor: theme.bg
     }}>
-        <Planner />
+        <ErrorBoundary><Planner /></ErrorBoundary>
       </SafeAreaView>
     </SafeAreaProvider>;
 }

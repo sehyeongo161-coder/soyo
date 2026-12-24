@@ -23,6 +23,13 @@ const searchPlaces = createPlaceSearch({
   googleQuotaVerified: process.env.GOOGLE_QUOTA_VERIFIED === "true",
   googleDailyLimit: positive(process.env.GOOGLE_SEARCH_DAILY_LIMIT, 100),
   googleMonthlyLimit: positive(process.env.GOOGLE_SEARCH_MONTHLY_LIMIT, 3000),
+  extraOrigins: (
+    process.env.SEARCH_ALLOWED_ORIGINS || "https://sehyeongo161-coder.github.io"
+  )
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean),
+  requireClient: true,
   store: memoryUsage(),
   dailyLimit: positive(process.env.NAVER_SEARCH_DAILY_LIMIT, 500),
   monthlyLimit: positive(process.env.NAVER_SEARCH_MONTHLY_LIMIT, 10000),

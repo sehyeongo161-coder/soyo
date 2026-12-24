@@ -226,3 +226,16 @@ test("overseas Google search forwards regionCode and locationBias around the tri
  assert.equal(sentBody.locationBias.circle.center.longitude,121.5654);
  assert.equal(sentBody.pageSize,8);
 });
+
+test("deployed search only accepts the app itself and the listed Pages origin",async()=>{
+ const f=fixture({requireClient:true,extraOrigins:["https://user.github.io"],perMinute:50});
+ const call=async headers=>{const sent={};let status;await f.handler({method:"GET",headers:{host:"a.vercel.app","x-forwarded-proto":"https",...headers}},{setHeader(k,v){sent[k]=v},writeHead(s){status=s},end(){}},new URL("https://a.vercel.app/api/places/search?q=test"));return {status,sent}};
+ assert.equal((await call({})).status,403);
+ assert.equal((await call({"sec-fetch-site":"same-origin"})).status,200);
+ assert.equal((await call({referer:"https://a.vercel.app/trip"})).status,200);
+ assert.equal((await call({"x-soyo-client":"native"})).status,200);
+ const pages=await call({origin:"https://user.github.io","sec-fetch-site":"cross-site"});
+ assert.equal(pages.status,200);assert.equal(pages.sent["Access-Control-Allow-Origin"],"https://user.github.io");
+ const other=await call({origin:"https://evil.github.io","sec-fetch-site":"cross-site"});
+ assert.equal(other.status,403);assert.equal(other.sent["Access-Control-Allow-Origin"],undefined);
+});

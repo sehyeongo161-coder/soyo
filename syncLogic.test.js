@@ -32,7 +32,10 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(decideSharedSync("local",remote,null,true),"pull");
  assert.equal(decideSharedSync("local",remote,null,false),"choose");
  assert.equal(decideSharedSync("local",null,null,true),"start");
- assert.equal(decideSharedSync("local",remote,{revision:1,payload:"other"},true),"conflict");
+ assert.equal(decideSharedSync("local",remote,{revision:1,payload:"other"},false),"conflict");
+ // 초기화된 기기는 샘플 여행으로 공동 저장본을 덮어쓰지 않는다
+ assert.equal(decideSharedSync("local",remote,remote,true),"pull");
+ assert.equal(decideSharedSync("local",{revision:2,payload:"new"},remote,true),"pull");
  const withFootprints={...first,visitedCities:["서울:서울"]};
  assert.equal(isPristine(withFootprints),false);
  const metaOnly={...first,visitedCityMeta:{"서울:서울":{visits:[{id:"v1",date:"2026-05-01",spots:["롯데월드"]}]}}};
