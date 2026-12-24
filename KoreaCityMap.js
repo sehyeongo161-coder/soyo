@@ -407,7 +407,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
-          touchAction: "none",
+          touchAction: view.zoom > 1 ? "none" : "pan-y",
         }}
       >
         <View
