@@ -16,7 +16,7 @@ const msgFor=error=>{
 };
 export function useCloudSync(data,applyCloud) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
- const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),working=useRef(false),mounted=useRef(true),pending=useRef(null);
+ const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
  useEffect(()=>{latest.current=data;apply.current=applyCloud;},[data,applyCloud]);
  useEffect(()=>{
   mounted.current=true;
@@ -33,75 +33,98 @@ export function useCloudSync(data,applyCloud) {
   return()=>{mounted.current=false;};
  },[]);
  const sync=useCallback(async(action="auto")=>{
-  if(!supported||!latest.current||!ready||working.current)return;
+  if(!supported||!latest.current||!ready)return;
+  if(working.current){
+   // 진행 중인 동기화가 끝나면 강제 푸시/풀 요청을 누락하지 않고 이어서 실행
+   if(action!=="auto"||!queuedAction.current)queuedAction.current=action;
+   return;
+  }
   if(action==="auto"&&typeof document!=="undefined"&&document.visibilityState==="hidden")return;
   working.current=true;
-  const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
-  const current=()=>mounted.current;
-  const view=(kind,text)=>{if(current())S({kind,text})};
-  const remember=async value=>{
-   if(!current())return;
-   if(baseline.current?.revision!==value.revision||baseline.current?.payload!==value.payload)await AsyncStorage.setItem(META_KEY,JSON.stringify(value));
-   if(current())baseline.current=value;
-  };
-  const preserveOriginal=async state=>{
-   if(!await AsyncStorage.getItem(SHARED_ORIGINAL_KEY))await AsyncStorage.setItem(SHARED_ORIGINAL_KEY,JSON.stringify(state));
-  };
-  const write=async(expected,payload)=>{
-   return runTransaction(db.current,async tx=>{
-    const snap=await tx.get(ref);
-    const actual=snap.exists()?recordValue(snap.data()):null;
-    if((actual?.revision??0)!==(expected?.revision??0)||(actual?.payload??null)!==(expected?.payload??null))throw Error("concurrent-sync");
-    const revision=(actual?.revision??0)+1;
-    tx.set(ref,{schema:1,revision,payload,updatedAt:serverTimestamp()});
-    return {revision,payload};
-   });
-  };
+  let curAction=action;
   try{
-   const state=latest.current,local=syncPayload(state);
-   const snap=await getDoc(ref);
-   if(!current())return;
-   const remote=snap.exists()?recordValue(snap.data()):null;
-   const choice=decideSharedSync(local,remote,baseline.current,!baseline.current&&isPristine(state));
-   if(action==="push-force"){
-    if(!baseline.current)await preserveOriginal(state);
-    if(syncPayload(latest.current)!==local)throw Error("local-changed");
-    const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기 기준으로 클라우드에 저장했어요.");return;
+   while(curAction){
+    const runAction=curAction;
+    curAction=null;
+    if(runAction==="auto"&&typeof document!=="undefined"&&document.visibilityState==="hidden")break;
+    const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
+    const current=()=>mounted.current;
+    const view=(kind,text)=>{if(current())S({kind,text})};
+    const remember=async value=>{
+     if(!current())return;
+     if(baseline.current?.revision!==value.revision||baseline.current?.payload!==value.payload)await AsyncStorage.setItem(META_KEY,JSON.stringify(value));
+     if(current())baseline.current=value;
+    };
+    const preserveOriginal=async state=>{
+     if(!await AsyncStorage.getItem(SHARED_ORIGINAL_KEY))await AsyncStorage.setItem(SHARED_ORIGINAL_KEY,JSON.stringify(state));
+    };
+    const write=async(expected,payload)=>{
+     return runTransaction(db.current,async tx=>{
+      const snap=await tx.get(ref);
+      const actual=snap.exists()?recordValue(snap.data()):null;
+      if((actual?.revision??0)!==(expected?.revision??0)||(actual?.payload??null)!==(expected?.payload??null))throw Error("concurrent-sync");
+      const revision=(actual?.revision??0)+1;
+      tx.set(ref,{schema:1,revision,payload,updatedAt:serverTimestamp()});
+      return {revision,payload};
+     });
+    };
+    try{
+     const state=latest.current,local=syncPayload(state);
+     const snap=await getDoc(ref);
+     if(!current())break;
+     const remote=snap.exists()?recordValue(snap.data()):null;
+     const choice=decideSharedSync(local,remote,baseline.current,!baseline.current&&isPristine(state));
+     if(runAction==="push-force"){
+      if(!baseline.current)await preserveOriginal(state);
+      if(syncPayload(latest.current)!==local)throw Error("local-changed");
+      const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기 기준으로 클라우드에 저장했어요.");
+     }else if(runAction==="pull-force"){
+      if(!remote){view("start","클라우드에 저장된 여행이 아직 없어요. 먼저 PC에서 클라우드에 저장해 주세요.");}
+      else{
+       if(!baseline.current)await preserveOriginal(state);
+       await apply.current(readPayload(remote.payload,state.selectedId),local);
+       await remember(remote);pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");
+      }
+     }else if(runAction==="upload-first"){
+      if(remote){pending.current=remote;view("choose","이미 클라우드 저장본이 있어요. 여행을 가져올지 선택해 주세요.");}
+      else{
+       await preserveOriginal(state);
+       if(syncPayload(latest.current)!==local)throw Error("local-changed");
+       const saved=await write(null,local);await remember(saved);pending.current=null;view("linked","이 기기의 여행이 클라우드에 저장됐어요.");
+      }
+     }else if(runAction==="pull-confirm"){
+      if(!remote||remote.revision!==pending.current?.revision||remote.payload!==pending.current?.payload){pending.current=remote;view("choose","클라우드 저장본이 바뀌었어요. 다시 확인해 주세요.");}
+      else if(!current()||syncPayload(latest.current)!==local){view("conflict","이 기기의 여행이 수정됐어요. 다시 확인해 주세요.");}
+      else{
+       if(!baseline.current)await preserveOriginal(state);
+       await apply.current(readPayload(remote.payload,state.selectedId),local);
+       await remember(remote);pending.current=null;view("linked","클라우드 여행을 가져왔어요.");
+      }
+     }else if(choice==="same"){
+      if(!baseline.current)await preserveOriginal(state);await remember(remote);pending.current=null;view("linked","동기화 완료");
+     }else if(choice==="pull"){
+      if(syncPayload(latest.current)!==local){view("conflict","다른 기기와 이 기기에서 모두 여행이 수정됐어요.");pending.current=remote;}
+      else{
+       if(!baseline.current)await preserveOriginal(state);
+       await apply.current(readPayload(remote.payload,state.selectedId),local);
+       await remember(remote);pending.current=null;view("linked","다른 기기에서 수정한 여행을 가져왔어요.");
+      }
+     }else if(choice==="push"){
+      const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");
+     }else{
+      pending.current=remote;
+      if(choice==="start"||choice==="missing"){view("start","공동 여행이 아직 없어요. 일정이 있는 PC에서 먼저 공유를 시작하세요.");}
+      else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 먼저 이 기기 여행을 백업하고 가져오기 여부를 선택하세요.");}
+     }
+    }catch(error){view(error?.message==="concurrent-sync"?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error));}
+    if(queuedAction.current&&mounted.current){
+     curAction=queuedAction.current;
+     queuedAction.current=null;
+    }
    }
-   if(action==="pull-force"){
-    if(!remote){view("start","클라우드에 저장된 여행이 아직 없어요. 먼저 PC에서 클라우드에 저장해 주세요.");return;}
-    if(!baseline.current)await preserveOriginal(state);
-    await apply.current(readPayload(remote.payload,state.selectedId),local);
-    await remember(remote);pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");return;
-   }
-   if(action==="upload-first"){
-    if(remote){pending.current=remote;view("choose","이미 클라우드 저장본이 있어요. 여행을 가져올지 선택해 주세요.");return;}
-    await preserveOriginal(state);
-    if(syncPayload(latest.current)!==local)throw Error("local-changed");
-    const saved=await write(null,local);await remember(saved);pending.current=null;view("linked","이 기기의 여행이 클라우드에 저장됐어요.");return;
-   }
-   if(action==="pull-confirm"){
-    if(!remote||remote.revision!==pending.current?.revision||remote.payload!==pending.current?.payload){pending.current=remote;view("choose","클라우드 저장본이 바뀌었어요. 다시 확인해 주세요.");return;}
-    if(!current()||syncPayload(latest.current)!==local){view("conflict","이 기기의 여행이 수정됐어요. 다시 확인해 주세요.");return;}
-    if(!baseline.current)await preserveOriginal(state);
-    await apply.current(readPayload(remote.payload,state.selectedId),local);
-    await remember(remote);pending.current=null;view("linked","클라우드 여행을 가져왔어요.");return;
-   }
-   if(choice==="same"){if(!baseline.current)await preserveOriginal(state);await remember(remote);pending.current=null;view("linked","동기화 완료");return;}
-   if(choice==="pull"){
-    if(syncPayload(latest.current)!==local){view("conflict","다른 기기와 이 기기에서 모두 여행이 수정됐어요.");pending.current=remote;return;}
-    if(!baseline.current)await preserveOriginal(state);
-    await apply.current(readPayload(remote.payload,state.selectedId),local);
-    await remember(remote);pending.current=null;view("linked","다른 기기에서 수정한 여행을 가져왔어요.");return;
-   }
-   if(choice==="push"){
-    const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");return;
-   }
-   pending.current=remote;
-   if(choice==="start"||choice==="missing"){view("start","공동 여행이 아직 없어요. 일정이 있는 PC에서 먼저 공유를 시작하세요.");return;}
-   view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 먼저 이 기기 여행을 백업하고 가져오기 여부를 선택하세요.");
-  }catch(error){view(error?.message==="concurrent-sync"?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error));}
-  finally{working.current=false;}
+  }finally{
+   working.current=false;
+  }
  },[ready]);
  useEffect(()=>{if(!ready||!data)return;const timer=setTimeout(()=>sync(),1500);return()=>clearTimeout(timer);},[ready,data,sync]);
  useEffect(()=>{
@@ -121,6 +144,15 @@ export function useCloudSync(data,applyCloud) {
    if(typeof document!=="undefined")document.removeEventListener("visibilitychange",tick);
   };
  },[ready,sync]);
+ useEffect(()=>{
+  if(!ready||Platform.OS!=="web"||typeof window==="undefined")return;
+  const onStorage=(e)=>{
+   if(e.key!==META_KEY||!e.newValue)return;
+   try{baseline.current=recordValue({schema:1,...JSON.parse(e.newValue)});}catch{}
+  };
+  window.addEventListener("storage",onStorage);
+  return()=>window.removeEventListener("storage",onStorage);
+ },[ready]);
  return {supported,ready,status,sync};
 }
 const muted={fontSize:13,color:theme.inkSub,lineHeight:20};

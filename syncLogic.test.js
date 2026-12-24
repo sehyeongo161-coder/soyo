@@ -33,4 +33,10 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(decideSharedSync("local",remote,null,false),"choose");
  assert.equal(decideSharedSync("local",null,null,true),"start");
  assert.equal(decideSharedSync("local",remote,{revision:1,payload:"other"},true),"conflict");
+ const withFootprints={...first,visitedCities:["서울:서울"]};
+ assert.equal(isPristine(withFootprints),false);
+ const metaOnly={...first,visitedCityMeta:{"서울:서울":{visits:[{id:"v1",date:"2026-05-01",spots:["롯데월드"]}]}}};
+ const payload=JSON.parse(syncPayload(metaOnly));
+ assert.deepEqual(payload.visitedCities,["서울:서울"]);
+ assert.deepEqual(payload.visitedCityMeta["서울:서울"].visits[0].spots,["롯데월드"]);
 });

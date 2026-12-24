@@ -236,13 +236,35 @@ function Planner() {
     queue.current = queue.current.then(async () => {
       await AsyncStorage.setItem(key, JSON.stringify(data));
       if ((data.visitedCities && data.visitedCities.length > 0) || (data.visitedCityMeta && Object.keys(data.visitedCityMeta).length > 0)) {
+        // 기존 영구 발자취 백업과 합쳐서 저장(축소/덮어쓰기 방지)
+        let prevFp = {};
+        try { prevFp = JSON.parse((await AsyncStorage.getItem(footprintsBackupKey)) || "{}") || {}; } catch {}
+        const mergedCities = [...new Set([...(Array.isArray(prevFp.visitedCities) ? prevFp.visitedCities : []), ...(data.visitedCities || [])])];
+        const mergedMeta = { ...(prevFp.visitedCityMeta || {}) };
+        for (const [cid, entry] of Object.entries(data.visitedCityMeta || {})) {
+          mergedMeta[cid] = entry;
+        }
         await AsyncStorage.setItem(
           footprintsBackupKey,
-          JSON.stringify({ visitedCities: data.visitedCities || [], visitedCityMeta: data.visitedCityMeta || {} }),
+          JSON.stringify({ visitedCities: mergedCities, visitedCityMeta: mergedMeta }),
         );
       }
     }).catch(() => N("기기에 저장하지 못했어요. 저장 공간을 확인해 주세요."));
   }, [data]);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    // 같은 브라우저의 다른 탭이 저장한 최신 상태를 즉시 반영해 구버전 탭의 역덮어쓰기를 방지
+    const onStorage = (e) => {
+      if (e.key !== key || !e.newValue) return;
+      try {
+        const parsed = syncStatePlaces(validateState(JSON.parse(e.newValue)));
+        latestData.current = parsed;
+        setData(parsed);
+      } catch {}
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   useEffect(() => {
     scroll.current?.scrollTo({
       y: 0,
@@ -275,10 +297,13 @@ function Planner() {
   }
   async function restoreBackup(value) {
     const next=syncStatePlaces(validateState(value));
-    await queue.current;
-    await AsyncStorage.setItem(previousKey,JSON.stringify(data));
-    await AsyncStorage.setItem(key,JSON.stringify(next));
-    set(next);D(0);focusOn(null);setMobileMap(false);
+    const work=queue.current.then(async()=>{
+      if(latestData.current)await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
+      await AsyncStorage.setItem(key,JSON.stringify(next));
+      latestData.current=next;set(next);D(0);focusOn(null);setMobileMap(false);
+    });
+    queue.current=work.catch(()=>{});
+    await work;
   }
   async function readSharedOriginal() {
     const raw=await AsyncStorage.getItem(SHARED_ORIGINAL_KEY);
@@ -352,12 +377,29 @@ function Planner() {
       }
     }
     if (addedCities > 0 || addedVisits > 0) {
-      set((current) => ({
-        ...current,
-        visitedCities: [...citySet],
-        visitedCityMeta: mergedMeta,
-      }));
-      setTimeout(() => cloud.sync("push-force"), 400);
+      set((current) => {
+        const liveCities = new Set([...(Array.isArray(current?.visitedCities) ? current.visitedCities : []), ...citySet]);
+        const liveMeta = { ...mergedMeta, ...(current?.visitedCityMeta || {}) };
+        for (const [cid, entry] of Object.entries(mergedMeta)) {
+          const curList = toVisits(liveMeta[cid]);
+          const seen = new Set(curList.map(visitKey));
+          const combined = [...curList];
+          for (const v of toVisits(entry)) {
+            const k = visitKey(v);
+            if (!seen.has(k)) {
+              seen.add(k);
+              combined.push(v);
+            }
+          }
+          if (combined.length) liveMeta[cid] = { visits: combined };
+        }
+        return {
+          ...current,
+          visitedCities: [...liveCities],
+          visitedCityMeta: liveMeta,
+        };
+      });
+      setTimeout(() => cloud.sync("push-force"), 150);
     }
     return { addedCities, addedVisits, totalCities: citySet.size };
   }
@@ -381,10 +423,10 @@ function Planner() {
   const spent = total(t);
   const delta = offset(b.travelDate);
   const select = (x, initialMode = "일정") => {
-    set({
-      ...data,
+    set(current => ({
+      ...current,
       selectedId: x.id
-    });
+    }));
     focusOn(null);
     setMobileMap(false);
     setEditingChecklist(false);
@@ -393,13 +435,16 @@ function Planner() {
     P(0);
     M(initialMode);
   };
-  const patch = change => set({
-    ...data,
-    destinations: all.map(x => x === t ? {
-      ...t,
-      ...change
-    } : x)
-  });
+  const patch = change => {
+    const targetId = t.id;
+    set(current => ({
+      ...current,
+      destinations: current.destinations.map(x => x.id === targetId ? {
+        ...x,
+        ...(typeof change === "function" ? change(x) : change)
+      } : x)
+    }));
+  };
   const open = (title, fields, values, save, remove, extra = {}) => {
     E("");
     F({
@@ -456,11 +501,11 @@ function Planner() {
         }
       };
       if (edit) patch(next);else {
-        set({
-          ...data,
+        set(current => ({
+          ...current,
           selectedId: x.id,
-          destinations: [next, ...all]
-        });
+          destinations: [next, ...current.destinations]
+        }));
         focusOn(null);
         setMobileMap(false);
         D(0);
@@ -468,15 +513,18 @@ function Planner() {
         M("일정");
       }
     }, edit && all.length > 1 ? () => {
-      const rest = all.filter(x => x !== t);
+      const targetId = t.id;
       focusOn(null);
       setMobileMap(false);
       D(0);
       P(2);
-      set({
-        ...data,
-        selectedId: rest[0].id,
-        destinations: rest
+      set(current => {
+        const rest = current.destinations.filter(x => x.id !== targetId);
+        return rest.length ? {
+          ...current,
+          selectedId: rest[0].id,
+          destinations: rest
+        } : current;
       });
     } : null, { kind: "trip", edit, submitLabel: edit ? "저장하기" : "여행 만들기" });
   }
@@ -501,7 +549,7 @@ function Planner() {
         }))
       } : d)
     };
-    set({ ...data, selectedId: next.id, destinations: [next, ...all] });
+    set(current => ({ ...current, selectedId: next.id, destinations: [next, ...current.destinations] }));
     focusOn(null);
     setMobileMap(false);
     D(0);

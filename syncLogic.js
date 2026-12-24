@@ -8,6 +8,8 @@ function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
 }
 function isPristine(state) {
+  if(Array.isArray(state?.visitedCities)&&state.visitedCities.length>0)return false;
+  if(state?.visitedCityMeta&&typeof state.visitedCityMeta==="object"&&Object.keys(state.visitedCityMeta).length>0)return false;
   if(!pristineSignature)pristineSignature=signature(syncStatePlaces(createInitialState()));
   return signature(state)===pristineSignature;
 }
@@ -17,10 +19,16 @@ function decideSharedSync(local,remote,base,pristine=false) {
 }
 function syncPayload(state) {
   validateState(state);
-  const visitedCities = Array.isArray(state.visitedCities)
-    ? [...new Set(state.visitedCities.filter((x) => typeof x === "string" && x.length > 0))]
-    : [];
   const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
+  const citySet = new Set(
+    Array.isArray(state.visitedCities)
+      ? state.visitedCities.filter((x) => typeof x === "string" && x.length > 0)
+      : [],
+  );
+  for (const cid of Object.keys(rawMeta)) {
+    if (typeof cid === "string" && cid.length > 0) citySet.add(cid);
+  }
+  const visitedCities = [...citySet];
   const visitedCityMeta = {};
   for (const cid of visitedCities) {
     const entry = rawMeta[cid];
@@ -50,10 +58,14 @@ function syncPayload(state) {
         const date = typeof entry.date === "string" ? entry.date.trim() : "";
         const endDate = typeof entry.endDate === "string" ? entry.endDate.trim() : "";
         const note = typeof entry.note === "string" ? entry.note.trim() : "";
-        if (date || endDate || note) {
+        const spots = Array.isArray(entry.spots)
+          ? entry.spots.map((s) => String(s || "").trim()).filter(Boolean)
+          : [];
+        if (date || endDate || note || spots.length) {
           visitedCityMeta[cid] = {
             ...(date ? { date } : {}),
             ...(endDate && endDate !== date ? { endDate } : {}),
+            ...(spots.length ? { spots } : {}),
             ...(note ? { note } : {}),
           };
         }
