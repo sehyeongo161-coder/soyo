@@ -1184,7 +1184,7 @@ function Planner() {
     }}><Text style={{
         ...muted,
         flex: 1
-      }}>동기화가 멈춰 있어요. 눌러서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
+      }}>{cloud.status.kind === "login" ? "여행 비밀번호를 입력하면 동기화돼요. 눌러서 입력해 주세요." : "동기화가 멈춰 있어요. 눌러서 확인해 주세요."}</Text><Icon name="chevron-right" size={16} /></TossPressable>}
  {!!notice && <TossPressable onPress={() => N("")} style={{
       ...space,
       padding: 14,

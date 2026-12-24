@@ -1,7 +1,12 @@
-// PROTOTYPE INSERT: inside existing match /databases/{database}/documents.
-// Existing private UID and legacy matches remain unchanged. Only this precise public document is exposed.
-// schema:int=1, revision:int>=1, payload:string <=700000 (public itinerary JSON), updatedAt:timestamp.
+// INSERT inside the existing match /databases/{database}/documents. Keep every other match unchanged.
+// Only the shared password account can read or write the shared itinerary.
+// Replace SHARED_ACCOUNT_UID with the UID shown in Firebase console > Authentication > Users.
+// Do not commit the real rules: this repository is public.
+// schema:int=1, revision:int>=1, payload:string <=700000 (itinerary JSON), updatedAt:timestamp.
 match /soyo_shared_v1/workspace {
+  function isSharedAccount() {
+    return request.auth != null && request.auth.uid == 'SHARED_ACCOUNT_UID';
+  }
   function validSharedRecord() {
     let data = request.resource.data;
     return data.keys().hasAll(['schema','revision','payload','updatedAt'])
@@ -11,8 +16,8 @@ match /soyo_shared_v1/workspace {
       && data.payload is string && data.payload.size() > 0 && data.payload.size() <= 700000
       && data.updatedAt is timestamp && data.updatedAt == request.time;
   }
-  allow get: if true;
+  allow get: if isSharedAccount();
   allow list, delete: if false;
-  allow create: if validSharedRecord() && request.resource.data.revision == 1;
-  allow update: if validSharedRecord() && request.resource.data.revision == resource.data.revision + 1;
+  allow create: if isSharedAccount() && validSharedRecord() && request.resource.data.revision == 1;
+  allow update: if isSharedAccount() && validSharedRecord() && request.resource.data.revision == resource.data.revision + 1;
 }

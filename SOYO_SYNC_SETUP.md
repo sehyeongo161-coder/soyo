@@ -1,8 +1,19 @@
-# Soyo public shared workspace
-Owner explicitly requested the same public itinerary for every visitor, without login. Anyone can read and change the shared travel data, including removing itinerary items. Do not put private information in it. No public access to prior private account documents is added.
-- Project: existing kitakyushu-trip default Firestore, Spark free plan retained. Do not upgrade billing or change map quotas.
-- Merge only the fixed document match in firestore.shared.rules.example into existing rules; preserve private soyo_sync_v1 and legacy matches. Document deletion/listing and access to other new paths stay denied. Create/update validate the envelope, size, revision, and server timestamp; the app validates JSON but public editors can still corrupt or replace it.
-- Existing deployment environment variables and EXPO_PUBLIC_SOYO_SYNC_ENABLED activate shared sync on web. No account login, no private-path reads.
-- PC with actual travel data: Settings → start shared sync → confirm public upload. Only creates if workspace is empty, preserves first local snapshot. Other devices with unmodified default itinerary pull automatically; non-default existing local data requires explicit pull and is backed up. Every device uses the same workspace. Ordinary edits auto-save and poll visible devices on focus / every 60s. Concurrent edits stop automatic overwrites.
-- Local original snapshot can be downloaded from backup panel. Existing private per-account cloud records remain untouched. First shared upload is never automatic.
-- Rules prototype: verify GET fixed workspace works unauthenticated, other new docs and private documents denied, list/delete denied; malformed writes and stale revisions denied. Valid envelope writes are public by design. No actual user itinerary should be uploaded during smoke testing.
+# Soyo 공동 동기화 설정
+
+두 사람이 여행 문서 하나(`soyo_shared_v1/workspace`)를 함께 쓴다. 접근은 공용 비밀번호 계정 하나로 제한한다.
+Firebase 프로젝트는 기존 `kitakyushu-trip`을 다른 앱과 함께 쓰므로, 다른 경로의 규칙은 건드리지 않는다.
+
+## 처음 설정
+1. Firebase 콘솔 > Authentication > 로그인 방법에서 **이메일/비밀번호**를 켠다.
+2. Authentication > 사용자에서 `soyo@example.com` 계정을 추가하고 12자 이상의 비밀번호를 정한다. 이 주소는 메일을 받지 못하는 예약 주소다.
+3. 앱 설정 화면에서 비밀번호로 연결되는지 모든 기기에서 확인한다.
+4. **마지막에** Firestore 규칙의 `soyo_shared_v1/workspace` 부분을 `firestore.shared.rules.example`로 바꾸고, `SHARED_ACCOUNT_UID`에 2번 계정의 UID를 넣는다. 더 넓은 match가 이 문서를 허용하지 않는지도 확인한다.
+
+규칙을 잠그기 전에는 비밀번호 없이도 동기화되고, 잠근 뒤에는 연결하지 않은 기기의 동기화만 멈춘다. 기기에 저장된 여행은 그대로다.
+
+## 비밀번호를 바꿀 때
+콘솔에서 공용 계정을 삭제하고 같은 주소로 다시 만든 뒤, 규칙의 UID를 새 계정으로 바꾼다. 기존 기기는 새 비밀번호를 입력해야 한다.
+
+## 주의
+- 비밀번호와 실제 UID가 들어간 규칙은 이 공개 저장소에 올리지 않는다.
+- Spark 무료 요금제를 유지한다.

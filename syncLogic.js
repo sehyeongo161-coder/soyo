@@ -103,6 +103,19 @@ function recordValue(value) {
   readPayload(value.payload);
   return {revision:value.revision,payload:value.payload};
 }
+// 서버가 비밀번호 확인을 요구하는 오류인지
+function isAccessError(error) {
+  const code=String(error?.code||"");
+  return code==="permission-denied"||code==="unauthenticated"||/^auth\/(user-|invalid-user-token)/.test(code);
+}
+function signInMessage(error) {
+  const code=String(error?.code||"");
+  if(["auth/invalid-credential","auth/wrong-password","auth/user-not-found","auth/invalid-login-credentials"].includes(code))return "비밀번호가 맞지 않아요. 다시 확인해 주세요.";
+  if(code==="auth/too-many-requests")return "여러 번 틀려서 잠시 막혔어요. 몇 분 뒤에 다시 시도해 주세요.";
+  if(code==="auth/network-request-failed")return "인터넷 연결을 확인해 주세요.";
+  if(["auth/operation-not-allowed","auth/configuration-not-found"].includes(code))return "아직 공용 비밀번호가 설정되지 않았어요.";
+  return "연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+}
 function decideSync(local,remote,base) {
   if(remote&&local===remote.payload)return "same";
   if(!base)return remote?"choose":"start";
@@ -111,4 +124,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={isAccessError,signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
