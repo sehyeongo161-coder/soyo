@@ -760,9 +760,7 @@ export default function KoreaCityMap({
       <View
         style={{
           backgroundColor: theme.surfaceTint,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: theme.line,
+          borderRadius: 16,
           padding: 14,
           gap: 10,
         }}
@@ -1000,10 +998,8 @@ export default function KoreaCityMap({
     <View
       style={{
         backgroundColor: theme.surface,
-        borderRadius: 20,
+        borderRadius: 24,
         padding: compact ? 18 : 20,
-        borderWidth: 1,
-        borderColor: theme.line,
         gap: 12,
       }}
     >

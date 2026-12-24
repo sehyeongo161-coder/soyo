@@ -87,13 +87,13 @@ export const theme = {
 
 export const cardShadow =
   Platform.OS === "web"
-    ? { boxShadow: "0 2px 12px rgba(25, 31, 40, 0.04)" }
+    ? { boxShadow: "0 1px 4px rgba(25, 31, 40, 0.025)" }
     : {
         shadowColor: "#191F28",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
-        elevation: 2,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.025,
+        shadowRadius: 4,
+        elevation: 1,
       };
 
 export const floatShadow =
@@ -159,8 +159,9 @@ export function TossPressable({
   children,
   onPress,
   style,
-  scaleTo = 0.965,
+  scaleTo = 0.97,
   hoverBg,
+  pressBg,
   disabled,
   accessibilityLabel,
   accessibilityRole = "button",
@@ -169,24 +170,29 @@ export function TossPressable({
 }) {
   const scale = useRef(new Animated.Value(1)).current;
   const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
 
   const pressIn = () => {
+    setPressed(true);
     Animated.timing(scale, {
       toValue: scaleTo,
-      duration: 90,
+      duration: 85,
       easing: Easing.out(Easing.quad),
       useNativeDriver: Platform.OS !== "web",
     }).start();
   };
 
   const pressOut = () => {
+    setPressed(false);
     Animated.spring(scale, {
       toValue: 1,
-      friction: 7,
-      tension: 210,
+      friction: 8,
+      tension: 240,
       useNativeDriver: Platform.OS !== "web",
     }).start();
   };
+
+  const activeBg = pressed ? (pressBg || hoverBg) : hovered ? hoverBg : null;
 
   return (
     <AnimatedPressable
@@ -194,7 +200,7 @@ export function TossPressable({
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
-      style={[style,hovered&&hoverBg?{backgroundColor:hoverBg}:null,
+      style={[style,activeBg?{backgroundColor:activeBg}:null,
         {transform:[{scale}]},Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
     </AnimatedPressable>

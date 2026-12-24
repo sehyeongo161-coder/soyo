@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Easing,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -163,10 +164,10 @@ export default function PlaceInfoPopup({
   useEffect(() => {
     if (visible && data) {
       anim.setValue(0);
-      Animated.spring(anim, {
+      Animated.timing(anim, {
         toValue: 1,
-        tension: 82,
-        friction: 12,
+        duration: 230,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: Platform.OS !== "web",
       }).start();
     }
@@ -528,8 +529,6 @@ export default function PlaceInfoPopup({
               style={{
                 backgroundColor: theme.surfaceTint,
                 borderRadius: 16,
-                borderWidth: 1,
-                borderColor: theme.line,
                 paddingHorizontal: 16,
                 paddingVertical: 6,
               }}

@@ -617,6 +617,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
   const [filter, F] = useState("전체");
   const [selectedProvince, setSelectedProvince] = useState(null);
   const [showAll, setShowAll] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const isWide = width >= 1024;
   const isTablet = width >= 768;
@@ -708,11 +709,6 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
           ? `${resumeTrip.name}까지 ${resume.delta}일 남았어요`
           : `${resumeTrip.name} 일정을 준비해 볼까요`;
 
-  const checkPct =
-    resume && resume.checkTotal > 0
-      ? Math.round((resume.checkDone / resume.checkTotal) * 100)
-      : 0;
-
   const journeysColumn = (
     <View style={{ flex: 1, minWidth: 0, gap: 24 }}>
       {/* 시점 중심 설레는 인사 */}
@@ -750,179 +746,92 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
         )}
       </View>
 
-      {/* 시그니처 '여정 패스' (C안 티켓 절취선 + GPT A안 가로 점선 동선 스트립) */}
+      {/* 토스 스타일 다가오는 여정 히어로 카드 (카드 전체 클릭 · 테두리 없는 순백 면 분리) */}
       {resumeTrip && !query.trim() && filter === "전체" && (
-        <View
+        <TossPressable
+          accessibilityLabel={resumeTrip.name + " 일정 열기"}
+          onPress={() => select(resumeTrip)}
+          hoverBg="#FAFBFC"
+          pressBg="#F2F4F6"
+          scaleTo={0.985}
           style={{
             backgroundColor: theme.surface,
-            borderRadius: 20,
-            borderWidth: 1,
-            borderColor: theme.line,
-            overflow: "hidden",
+            borderRadius: 24,
+            padding: 20,
+            gap: 16,
             ...cardShadow,
           }}
         >
-          <View style={{ padding: 20, gap: 16 }}>
-            <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 14, flex: 1, minWidth: 0 }}>
-                <RegionIcon trip={resumeTrip} size={50} />
-                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                  <Text
-                    numberOfLines={1}
-                    style={{ fontSize: 19, fontWeight: "800", letterSpacing: -0.5, color: theme.ink }}
-                  >
-                    {resumeTrip.name}
-                  </Text>
-                  <Text style={{ fontSize: 13, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-                    {[resumeTrip.basic?.travelDate, resume.duration, `${resumeTrip.basic?.people || 2}명`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-              </View>
-              <View
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray }}>
+              {resume.isOngoing ? "진행 중인 여정" : "다가오는 여정"}
+            </Text>
+            <View
+              style={{
+                backgroundColor: theme.greenSoft,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                borderRadius: 999,
+              }}
+            >
+              <Text
                 style={{
-                  backgroundColor: theme.greenSoft,
-                  paddingHorizontal: 11,
-                  paddingVertical: 5,
-                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: "700",
+                  color: theme.greenDark,
+                  fontVariant: ["tabular-nums"],
                 }}
               >
-                <Text
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: "800",
-                    color: theme.greenDark,
-                    fontVariant: ["tabular-nums"],
-                  }}
-                >
-                  {resume.ddayLabel}
-                </Text>
-              </View>
+                {resume.ddayLabel}
+              </Text>
             </View>
-
-            {/* GPT A안 킬러 디테일: 1일차 가로 점선 동선 스트립 (모바일은 3개, 태블릿/PC는 4개) */}
-            {resumeDay1Spots.length >= 2 && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: theme.surfaceTint,
-                }}
-              >
-                {resumeDay1Spots.slice(0, isTablet ? 4 : 3).map((spot, idx, arr) => (
-                  <React.Fragment key={spot.id || idx}>
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "600",
-                        color: theme.greenDark,
-                        flexShrink: 1,
-                      }}
-                    >
-                      {spot.place}
-                    </Text>
-                    {idx < arr.length - 1 && (
-                      <View
-                        style={{
-                          flex: 1,
-                          minWidth: 10,
-                          height: 1,
-                          borderTopWidth: 1.5,
-                          borderStyle: "dashed",
-                          borderColor: "#B7D9BC",
-                        }}
-                      />
-                    )}
-                  </React.Fragment>
-                ))}
-              </View>
-            )}
           </View>
 
-          {/* 티켓 절취선 */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+            <RegionIcon trip={resumeTrip} size={48} />
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 21, fontWeight: "800", letterSpacing: -0.5, color: theme.ink }}
+              >
+                {resumeTrip.name}
+              </Text>
+              <Text style={{ fontSize: 13, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
+                {[resumeTrip.basic?.travelDate, resume.duration, `${resumeTrip.basic?.people || 2}명`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
+            <Icon name="chevron-right" size={18} color="#B0B8C1" />
+          </View>
+
           <View
             style={{
-              marginHorizontal: 18,
-              borderTopWidth: 1,
-              borderStyle: "dashed",
-              borderColor: "#DCE0DA",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 11,
+              borderRadius: 14,
+              backgroundColor: theme.surfaceTint,
             }}
-          />
-
-          <View style={{ paddingHorizontal: 20, paddingVertical: 16, gap: 14 }}>
-            {resume.checkTotal > 0 && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-                  준비물 {resume.checkDone}/{resume.checkTotal}
-                </Text>
-                <View
-                  style={{
-                    flex: 1,
-                    height: 5,
-                    borderRadius: 99,
-                    backgroundColor: theme.inputBg,
-                    overflow: "hidden",
-                  }}
-                >
-                  <View
-                    style={{
-                      width: `${checkPct}%`,
-                      height: "100%",
-                      borderRadius: 99,
-                      backgroundColor: theme.green,
-                    }}
-                  />
-                </View>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "700",
-                    color: theme.greenDark,
-                    fontVariant: ["tabular-nums"],
-                  }}
-                >
-                  {checkPct}%
-                </Text>
-              </View>
-            )}
-
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-                <Icon name="map-pin" size={14} color={theme.inkSub} />
-                <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, flex: 1 }}>
-                  {resume.nextPlace
-                    ? [resume.nextTime, resume.nextPlace].filter(Boolean).join(" · ")
-                    : "첫 일정을 추가해 보세요"}
-                </Text>
-              </View>
-              <TossPressable
-                accessibilityLabel={resumeTrip.name + " 일정 열기"}
-                onPress={() => select(resumeTrip)}
-                hoverBg={theme.greenDark}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 5,
-                  height: 36,
-                  paddingHorizontal: 14,
-                  borderRadius: 10,
-                  backgroundColor: theme.green,
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-                  {resume.isOngoing ? "일정 보기" : "일정 열기"}
-                </Text>
-                <Icon name="arrow-right" size={14} color="#FFFFFF" />
-              </TossPressable>
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
+              <Icon name="map-pin" size={14} color={theme.greenDark} />
+              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub, flex: 1 }}>
+                {resume.nextPlace
+                  ? [resume.nextTime, resume.nextPlace].filter(Boolean).join(" · ")
+                  : "첫 일정을 추가해 보세요"}
+              </Text>
             </View>
+            {resume.checkTotal > 0 && (
+              <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
+                준비물 {resume.checkDone}/{resume.checkTotal}
+              </Text>
+            )}
           </View>
-        </View>
+        </TossPressable>
       )}
 
       {/* PC 전용: 1일차 핵심 일정 미리보기 (GPT A안 흡수) */}
@@ -1004,43 +913,51 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
             gap: 10,
           }}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              backgroundColor: theme.surface,
-              borderWidth: 1,
-              borderColor: theme.line,
-              borderRadius: 12,
-              paddingHorizontal: 13,
-              flex: isTablet ? 1 : undefined,
-              maxWidth: isTablet ? 300 : undefined,
-            }}
-          >
-            <Icon name="search" size={16} color={theme.gray} />
-            <TextInput
-              value={query}
-              onChangeText={Q}
-              accessibilityLabel="여행 검색"
-              placeholder="여행지, 지역으로 찾기"
-              placeholderTextColor={theme.gray}
-              style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
-            />
-            {!!query && (
-              <Pressable onPress={() => Q("")} accessibilityLabel="검색어 지우기" hitSlop={8}>
-                <Icon name="x" size={15} color={theme.gray} />
-              </Pressable>
-            )}
-          </View>
+          {(searchOpen || !!query.trim() || trips.length >= 6) && (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                backgroundColor: theme.surface,
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                flex: isTablet ? 1 : undefined,
+                maxWidth: isTablet ? 300 : undefined,
+                ...cardShadow,
+              }}
+            >
+              <Icon name="search" size={16} color={theme.gray} />
+              <TextInput
+                value={query}
+                onChangeText={Q}
+                accessibilityLabel="여행 검색"
+                placeholder="여행지, 지역으로 찾기"
+                placeholderTextColor={theme.gray}
+                style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
+              />
+              {(!!query || (searchOpen && trips.length < 6)) && (
+                <Pressable
+                  onPress={() => {
+                    Q("");
+                    setSearchOpen(false);
+                  }}
+                  accessibilityLabel="검색 닫기"
+                  hitSlop={8}
+                >
+                  <Icon name="x" size={15} color={theme.gray} />
+                </Pressable>
+              )}
+            </View>
+          )}
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <View
               style={{
                 flexDirection: "row",
-                backgroundColor: theme.inputBg,
+                backgroundColor: "#E8ECEF",
                 padding: 3,
-                borderRadius: 10,
+                borderRadius: 11,
                 gap: 2,
               }}
             >
@@ -1055,7 +972,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                     style={{
                       paddingHorizontal: 12,
                       paddingVertical: 6,
-                      borderRadius: 8,
+                      borderRadius: 9,
                       backgroundColor: active ? theme.surface : "transparent",
                     }}
                   >
@@ -1073,7 +990,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
               })}
             </View>
 
-            <View style={{ flexDirection: "row", gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               {["전체", "준비 중", "다녀온 여행"].map((st) => {
                 const active = filter === st;
                 const label = st === "다녀온 여행" ? "다녀옴" : st;
@@ -1086,7 +1003,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                     style={{
                       paddingHorizontal: 10,
                       paddingVertical: 6,
-                      borderRadius: 8,
+                      borderRadius: 9,
                       backgroundColor: active ? theme.greenSoft : "transparent",
                     }}
                   >
@@ -1102,25 +1019,49 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                   </Pressable>
                 );
               })}
+              {!searchOpen && !query.trim() && trips.length < 6 && (
+                <TossPressable
+                  accessibilityLabel="여행 검색 열기"
+                  onPress={() => setSearchOpen(true)}
+                  hoverBg="#E5E8EB"
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 99,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="search" size={16} color={theme.inkSub} />
+                </TossPressable>
+              )}
             </View>
           </View>
         </View>
       </View>
 
-      {/* 시간순 타임라인 헤어라인 목록 */}
+      {/* 토스 스타일 섹션 카드 목록 (테두리 없는 순백 카드 + ListRow) */}
       {timelineGroups.length > 0 ? (
-        <View style={{ gap: 24 }}>
+        <View style={{ gap: 20 }}>
           {timelineGroups.map((group) => (
             <View key={group.key} style={{ gap: 8 }}>
-              <View style={row}>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
+              <View style={{ ...row, paddingHorizontal: 4 }}>
+                <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.inkSub }}>
                   {group.title}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
                   {group.items.length}
                 </Text>
               </View>
-              <View style={{ borderTopWidth: 1, borderColor: theme.line }}>
+              <View
+                style={{
+                  backgroundColor: theme.surface,
+                  borderRadius: 22,
+                  paddingHorizontal: 16,
+                  paddingVertical: 4,
+                  ...cardShadow,
+                }}
+              >
                 {group.items.map((t, idx) => (
                   <MinimalTripRow
                     key={t.id}
