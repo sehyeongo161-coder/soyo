@@ -776,11 +776,29 @@ function Planner() {
     }
     return null;
   })();
-  const toggleVisitedCity = (cityId) => {
+  const toggleVisitedCity = (cityId, meta) => {
     set((current) => {
       const prev = Array.isArray(current.visitedCities) ? current.visitedCities : [];
-      const next = prev.includes(cityId) ? prev.filter((x) => x !== cityId) : [...prev, cityId];
-      return { ...current, visitedCities: next };
+      const prevMeta = current.visitedCityMeta && typeof current.visitedCityMeta === "object" ? current.visitedCityMeta : {};
+      // meta === null 이거나, meta 없이 이미 체크된 도시를 다시 누르면 체크 해제
+      if (meta === null || (meta === undefined && prev.includes(cityId))) {
+        const nextMeta = { ...prevMeta };
+        delete nextMeta[cityId];
+        return {
+          ...current,
+          visitedCities: prev.filter((x) => x !== cityId),
+          visitedCityMeta: nextMeta,
+        };
+      }
+      const nextList = prev.includes(cityId) ? prev : [...prev, cityId];
+      const nextMeta = { ...prevMeta };
+      if (meta && typeof meta === "object") {
+        const date = typeof meta.date === "string" ? meta.date.trim() : "";
+        const note = typeof meta.note === "string" ? meta.note.trim() : "";
+        if (date || note) nextMeta[cityId] = { ...(date ? { date } : {}), ...(note ? { note } : {}) };
+        else delete nextMeta[cityId];
+      }
+      return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };
     });
   };
   const showMapForMode = isDesktop ? mapVisible : mobileMap;
@@ -869,7 +887,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} backup={<><CloudSyncPanel cloud={cloud}/><BackupPanel data={data} restore={restoreBackup} readPrevious={readPrevious} readSharedOriginal={readSharedOriginal}/></>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}>{homeContent}</MapHome>}
  </View>
  <PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

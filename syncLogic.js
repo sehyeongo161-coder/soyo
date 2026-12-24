@@ -20,9 +20,22 @@ function syncPayload(state) {
   const visitedCities = Array.isArray(state.visitedCities)
     ? [...new Set(state.visitedCities.filter((x) => typeof x === "string" && x.length > 0))]
     : [];
-  const body = visitedCities.length
-    ? { version: 7, destinations: state.destinations, visitedCities }
-    : { version: 7, destinations: state.destinations };
+  const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
+  const visitedCityMeta = {};
+  for (const cid of visitedCities) {
+    const entry = rawMeta[cid];
+    if (entry && typeof entry === "object") {
+      const date = typeof entry.date === "string" ? entry.date.trim() : "";
+      const note = typeof entry.note === "string" ? entry.note.trim() : "";
+      if (date || note) visitedCityMeta[cid] = { ...(date ? { date } : {}), ...(note ? { note } : {}) };
+    }
+  }
+  const body = {
+    version: 7,
+    destinations: state.destinations,
+    ...(visitedCities.length ? { visitedCities } : {}),
+    ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
+  };
   const payload = JSON.stringify(body);
   const size=typeof TextEncoder!=="undefined"?new TextEncoder().encode(payload).length:encodeURIComponent(payload).replace(/%[0-9A-F]{2}/gi,"x").length;
   if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 백업 파일을 이용해 주세요.");

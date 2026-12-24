@@ -610,7 +610,7 @@ function PassportStampPanel({
   );
 }
 
-export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], onToggleVisited }) {
+export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited }) {
   const [homeTab, setHomeTab] = useState("trips");
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
@@ -1133,6 +1133,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
         <KoreaCityMap
           trips={trips.filter((t) => !isOverseasTrip(t))}
           visitedCities={visitedCities}
+          visitedCityMeta={visitedCityMeta}
           onToggleVisited={onToggleVisited}
           onOpenTrip={select}
           onCreateInCity={(prov, city) => add(prov, "domestic", city)}

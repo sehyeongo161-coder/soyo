@@ -497,6 +497,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
 export default function KoreaCityMap({
   trips = [],
   visitedCities = [],
+  visitedCityMeta = {},
   onToggleVisited,
   onOpenTrip,
   onCreateInCity,
@@ -510,6 +511,7 @@ export default function KoreaCityMap({
   const [fullscreen, setFullscreen] = useState(false);
   const [showCityList, setShowCityList] = useState(false);
   const [citySearch, setCitySearch] = useState({ region: "전국", text: "" });
+  const [editingVisit, setEditingVisit] = useState(null);
   const suppressClickRef = useRef(false);
 
   const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
@@ -755,6 +757,18 @@ export default function KoreaCityMap({
     );
   };
 
+  const selectedMeta = selectedCity ? visitedCityMeta[selectedCity.id] || null : null;
+  const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === selectedCity.id);
+
+  const openVisitEditor = (cityObj) => {
+    const existing = visitedCityMeta[cityObj.id] || {};
+    setEditingVisit({
+      cityId: cityObj.id,
+      date: existing.date || "",
+      note: existing.note || "",
+    });
+  };
+
   const renderSelectionCard = (closeOnAction = false) =>
     selectedCity ? (
       <View
@@ -774,9 +788,13 @@ export default function KoreaCityMap({
             </Text>
             <Text style={{ fontSize: 12, color: theme.inkSub }}>
               {isSelectedVisited
-                ? isSelectedTripDone
-                  ? `완료한 여행 ${selectedTripInfo.visited}개`
-                  : "다녀온 곳"
+                ? selectedMeta?.date
+                  ? `${selectedMeta.date} 다녀왔어요${selectedMeta.note ? ` · ${selectedMeta.note}` : ""}`
+                  : isSelectedTripDone
+                    ? `완료한 여행 ${selectedTripInfo.visited}개`
+                    : selectedMeta?.note
+                      ? `다녀온 곳 · ${selectedMeta.note}`
+                      : "다녀온 곳 · 날짜 미기록"
                 : selectedTripInfo?.planned
                   ? `예정된 여행 ${selectedTripInfo.planned}개`
                   : "미방문"}
@@ -784,50 +802,155 @@ export default function KoreaCityMap({
           </View>
           <TossPressable
             accessibilityLabel="선택 해제"
-            onPress={() => setSelectedId(null)}
+            onPress={() => {
+              setSelectedId(null);
+              setEditingVisit(null);
+            }}
             style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: theme.inputBg, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="x" size={14} color={theme.inkSub} />
           </TossPressable>
         </View>
 
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {onToggleVisited && (
-            <TossButton
-              small
-              solid={!isSelectedManual}
-              title={isSelectedManual ? "체크 해제" : "다녀왔어요"}
-              icon={isSelectedManual ? "check-circle" : "check"}
-              onPress={() => onToggleVisited(selectedCity.id)}
-              style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-            />
-          )}
-          {selectedTripInfo?.trips?.length === 1 && onOpenTrip ? (
-            <TossButton
-              small
-              title="여행 열기"
-              icon="arrow-right"
-              onPress={() => {
-                if (closeOnAction) setFullscreen(false);
-                onOpenTrip(selectedTripInfo.trips[0]);
+        {isEditingSelected ? (
+          <View style={{ gap: 8, paddingTop: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
+              언제 다녀왔나요? (선택)
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+              {["2026", "2025", "2024", "2023", "2022"].map((yr) => {
+                const active = editingVisit.date.startsWith(yr);
+                return (
+                  <Pressable
+                    key={yr}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      setEditingVisit((cur) =>
+                        cur ? { ...cur, date: cur.date.startsWith(yr) ? "" : `${yr}-` } : cur,
+                      )
+                    }
+                    style={{
+                      paddingHorizontal: 9,
+                      paddingVertical: 5,
+                      borderRadius: 8,
+                      backgroundColor: active ? theme.greenSoft : theme.surface,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: active ? theme.greenDark : theme.inkSub }}>
+                      {yr}년
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TextInput
+              value={editingVisit.date}
+              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, date: v } : cur))}
+              placeholder="예: 2024-08-15 또는 2023년 여름"
+              placeholderTextColor={theme.gray}
+              style={{
+                backgroundColor: theme.surface,
+                borderRadius: 10,
+                paddingHorizontal: 11,
+                minHeight: 38,
+                fontSize: 13,
+                color: theme.ink,
               }}
-              style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
             />
-          ) : (
-            onCreateInCity && (
+            <TextInput
+              value={editingVisit.note}
+              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v } : cur))}
+              placeholder="짧은 메모 (예: 당일치기, 친구랑)"
+              placeholderTextColor={theme.gray}
+              style={{
+                backgroundColor: theme.surface,
+                borderRadius: 10,
+                paddingHorizontal: 11,
+                minHeight: 38,
+                fontSize: 13,
+                color: theme.ink,
+              }}
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
               <TossButton
                 small
-                title="여행 만들기"
-                icon="plus"
+                title="닫기"
+                onPress={() => setEditingVisit(null)}
+                style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
+              />
+              <TossButton
+                small
+                solid
+                title="저장하기"
+                icon="check"
+                onPress={() => {
+                  onToggleVisited?.(selectedCity.id, {
+                    date: editingVisit.date,
+                    note: editingVisit.note,
+                  });
+                  setEditingVisit(null);
+                }}
+                style={{ flex: 1.4, minHeight: 38, borderRadius: 10 }}
+              />
+            </View>
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {onToggleVisited && (
+              isSelectedManual ? (
+                <>
+                  <TossButton
+                    small
+                    title={selectedMeta?.date ? "날짜 수정" : "날짜 기록"}
+                    icon="calendar"
+                    onPress={() => openVisitEditor(selectedCity)}
+                    style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+                  />
+                  <TossButton
+                    small
+                    title="체크 해제"
+                    onPress={() => onToggleVisited(selectedCity.id, null)}
+                    style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
+                  />
+                </>
+              ) : (
+                <TossButton
+                  small
+                  solid
+                  title="다녀왔어요"
+                  icon="check"
+                  onPress={() => openVisitEditor(selectedCity)}
+                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+                />
+              )
+            )}
+            {!isSelectedManual && (selectedTripInfo?.trips?.length === 1 && onOpenTrip ? (
+              <TossButton
+                small
+                title="여행 열기"
+                icon="arrow-right"
                 onPress={() => {
                   if (closeOnAction) setFullscreen(false);
-                  onCreateInCity(selectedCity.province, selectedCity.city);
+                  onOpenTrip(selectedTripInfo.trips[0]);
                 }}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
               />
-            )
-          )}
-        </View>
+            ) : (
+              onCreateInCity && (
+                <TossButton
+                  small
+                  title="여행 만들기"
+                  icon="plus"
+                  onPress={() => {
+                    if (closeOnAction) setFullscreen(false);
+                    onCreateInCity(selectedCity.province, selectedCity.city);
+                  }}
+                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+                />
+              )
+            ))}
+          </View>
+        )}
       </View>
     ) : (
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
