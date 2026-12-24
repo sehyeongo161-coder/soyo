@@ -58,13 +58,99 @@ export function PageIn({ trigger, skipFirst = false, style, children }) {
 
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
+const HANDLE_ZONE = 72;
+
+// 휴대폰 웹에서 창을 손가락으로 끌어내리는 동작. 닫을 만큼 내렸으면 onDrop(내린 거리)을 부른다.
+function followDrag(panel, backdrop, onDrop) {
+  let start = null;
+  let offset = 0;
+  let speed = 0;
+  let last = null;
+  // 목록을 내려 보던 중이거나 지도처럼 손가락을 직접 쓰는 곳에서는 끌지 않는다.
+  const canDrag = (target, y) => {
+    if (y - panel.getBoundingClientRect().top <= HANDLE_ZONE) return true;
+    // 입력 중인 내용이 실수로 사라지지 않도록, 입력칸이 있는 창은 윗부분으로만 끈다.
+    if (panel.querySelector("input, textarea")) return false;
+    for (let node = target; node && node !== panel; node = node.parentElement) {
+      if (node.scrollTop > 0 || /none|pan/.test(getComputedStyle(node).touchAction)) return false;
+    }
+    return true;
+  };
+  const place = (value) => {
+    offset = value;
+    panel.style.transform = value ? `translateY(${value}px)` : "";
+    backdrop.style.opacity = value ? String(Math.max(0, 1 - value / panel.offsetHeight)) : "";
+  };
+  const goBack = () => {
+    const from = offset;
+    const dim = backdrop.style.opacity;
+    place(0);
+    start = null;
+    if (!from) return;
+    play(panel, [{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], TIME.close);
+    play(backdrop, [{ opacity: dim }, { opacity: 1 }], TIME.close);
+  };
+  const down = (event) => {
+    if (event.touches.length !== 1) return goBack();
+    const { clientX: x, clientY: y } = event.touches[0];
+    start = canDrag(event.target, y) ? { x, y, dragging: false } : null;
+    last = { y, time: event.timeStamp };
+    speed = 0;
+  };
+  const move = (event) => {
+    if (!start) return;
+    const { clientX: x, clientY: y } = event.touches[0];
+    const dy = y - start.y;
+    if (!start.dragging) {
+      if (Math.max(Math.abs(dy), Math.abs(x - start.x)) < 3) return;
+      if (dy <= Math.abs(x - start.x) || !event.cancelable) {
+        start = null;
+        return;
+      }
+      start.dragging = true;
+      for (const node of [panel, backdrop]) node.getAnimations?.().forEach((motion) => motion.cancel());
+    }
+    if (event.cancelable) event.preventDefault();
+    const time = event.timeStamp - last.time;
+    if (time > 0) speed = (y - last.y) / time;
+    last = { y, time: event.timeStamp };
+    place(Math.max(0, dy));
+  };
+  const up = (event) => {
+    if (!start?.dragging) {
+      start = null;
+      return;
+    }
+    const flicked = speed > 0.5 && event.timeStamp - last.time < 80;
+    if (offset > 0 && (flicked || offset > Math.min(160, panel.offsetHeight * 0.3))) {
+      start = null;
+      onDrop(offset);
+    } else goBack();
+  };
+  panel.addEventListener("touchstart", down, { passive: true });
+  panel.addEventListener("touchmove", move, { passive: false });
+  panel.addEventListener("touchend", up);
+  panel.addEventListener("touchcancel", goBack);
+  return () => {
+    panel.removeEventListener("touchstart", down);
+    panel.removeEventListener("touchmove", move);
+    panel.removeEventListener("touchend", up);
+    panel.removeEventListener("touchcancel", goBack);
+  };
+}
+
 function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dismissLabel, onDismiss, children }) {
   const backdrop = useRef(null);
   const panel = useRef(null);
   const [shown] = useState(() => new Animated.Value(web ? 1 : 0));
   // 여는 도중 창 크기가 바뀌어도 처음부터 다시 움직이지 않게 방향은 ref로 읽는다.
   const fromBottom = useRef(bottom);
-  useLayoutEffect(() => { fromBottom.current = bottom; }, [bottom]);
+  const dismiss = useRef(onDismiss);
+  const dropped = useRef(0);
+  useLayoutEffect(() => {
+    fromBottom.current = bottom;
+    dismiss.current = onDismiss;
+  }, [bottom, onDismiss]);
   useLayoutEffect(() => {
     if (web) {
       const away = fromBottom.current
@@ -73,11 +159,21 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
       const here = fromBottom.current
         ? { transform: "translateY(0)" }
         : { opacity: 1, transform: "translateY(0) scale(1)" };
+      const dim = { opacity: 1 };
+      if (closing && dropped.current) {
+        // 손가락을 놓은 자리에서 이어서 내려간다.
+        here.transform = `translateY(${dropped.current}px)`;
+        dim.opacity = backdrop.current.style.opacity || 1;
+      } else {
+        panel.current.style.transform = "";
+        backdrop.current.style.opacity = "";
+      }
+      dropped.current = 0;
       const time = closing ? TIME.close : TIME.open;
       const keep = closing ? "forwards" : "none";
       const motions = [
         play(panel.current, closing ? [here, away] : [away, here], time, keep),
-        play(backdrop.current, closing ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], time, keep),
+        play(backdrop.current, closing ? [dim, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], time, keep),
       ];
       return () => motions.forEach((motion) => motion?.cancel());
     }
@@ -87,6 +183,13 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
     }
     Animated.timing(shown, { toValue: 1, duration: TIME.open, easing: ease, useNativeDriver: true }).start();
   }, [closing, shown]);
+  useEffect(() => {
+    if (!web || !bottom || closing) return;
+    return followDrag(panel.current, backdrop.current, (offset) => {
+      dropped.current = offset;
+      dismiss.current?.();
+    });
+  }, [bottom, closing]);
   const nativeMotion = web ? null : {
     opacity: shown,
     transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [bottom ? 56 : 18, 0] }) }],
@@ -100,7 +203,15 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
         style={[{ flex: 1, alignItems: "center", justifyContent: bottom ? "flex-end" : "center" }, containerStyle]}
       >
         {onDismiss && <Pressable accessibilityLabel={dismissLabel} style={fill} onPress={onDismiss} />}
-        <Animated.View ref={panel} style={[panelStyle, nativeMotion]}>{children}</Animated.View>
+        <Animated.View ref={panel} style={[panelStyle, nativeMotion]}>
+          {children}
+          {bottom && (
+            <View
+              pointerEvents="none"
+              style={{ position: "absolute", top: 8, alignSelf: "center", width: 38, height: 4, borderRadius: 99, backgroundColor: "#D8DDD9" }}
+            />
+          )}
+        </Animated.View>
       </KeyboardAvoidingView>
     </View>
   );

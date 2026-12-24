@@ -174,7 +174,7 @@ export default function PlaceInfoPopup({
     };
   }, [visible]);
 
-  if (!visible || !data) return null;
+  if (!data) return null;
 
   const name = data.place || data.name || "장소";
   const type = data.type || "관광";
@@ -340,19 +340,8 @@ export default function PlaceInfoPopup({
         ...floatShadow,
       }}
     >
-          {/* 모바일 상단 핸들 바 */}
-          {!isDesktop && (
-            <View style={{ alignItems: "center", paddingTop: 10, paddingBottom: 2 }}>
-              <View
-                style={{
-                  width: 38,
-                  height: 4,
-                  borderRadius: 99,
-                  backgroundColor: "#D8DDD9",
-                }}
-              />
-            </View>
-          )}
+          {/* 휴대폰에서는 Sheet가 그리는 손잡이 자리를 비워 둔다. */}
+          {!isDesktop && <View style={{ height: 16 }} />}
 
           {/* 헤더: 카테고리 배지 + 장소명 + 닫기 */}
           <View
