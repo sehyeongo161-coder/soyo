@@ -404,14 +404,11 @@ function mergeLegacyGurye(local, remote) {
     days: Array.from({ length: Math.max(2, rawGurye.days?.length || 2) }, () => createEmptyDay()),
     candidates: normalizeLegacyCandidates(rawGurye.candidates),
   };
-  // 이전에 같이 들어온 빈 legacy 샘플 지역(하동·곡성·무주·진안·순창·남원·정읍)은 정리하고 구례만 갱신
+  // 이전에 일괄 가져오기된 legacy-destination-* 샘플들과, 경비·날짜 없는 기본 시드 구례를 정리해 구례가 딱 1개만 남게 함
   const rest = local.destinations.filter((x) => {
     if (x.id === legacyId) return false;
-    if (String(x.id).startsWith("legacy-destination-")) {
-      const hasLedger = Object.values(x.ledger || {}).flat().length > 0;
-      const hasSaved = savedPlaces(x).length > 0;
-      return hasLedger || hasSaved;
-    }
+    if (String(x.id).startsWith("legacy-destination-")) return false;
+    if (x.name === "구례" && !x.basic?.travelDate && total(x) === 0) return false;
     return true;
   });
   return {
