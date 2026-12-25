@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds}=require("./photos");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf}=require("./photos");
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
 const {validateState,repairState}=require("./backup");
@@ -39,6 +39,18 @@ test("photos follow the trip dates unless a day was chosen by hand",()=>{
 test("groups run in day order with undated photos last",()=>{
  const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
  assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
+});
+test("photos split by owner, and older photos without one stay in the full album",()=>{
+ const t=trip([{id:"s",owner:"세현"},{id:"j",owner:"장금"},{id:"old"},{id:"odd",owner:"x"}]);
+ const ids=owner=>groupPhotos(t,owner).flatMap(g=>g.photos.map(p=>p.id)).sort();
+ assert.deepEqual(ids("세현"),["s"]);assert.deepEqual(ids("장금"),["j"]);
+ assert.deepEqual(ids(),["j","odd","old","s"]);
+ assert.equal(photosOf(t).length,4);assert.equal(photoOwner({owner:"x"}),"");
+});
+test("changing the owner on one device and the day on the other keeps both",()=>{
+ const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"a"}];
+ const l=copy(base),r=copy(base);l.destinations[0].photos[0].owner="장금";r.destinations[0].photos[0].day=2;
+ assert.deepEqual(mergeStates(base,l,r).state.destinations[0].photos,[{id:"a",day:2,owner:"장금"}]);
 });
 test("resizing keeps the ratio and never enlarges",()=>{
  assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});

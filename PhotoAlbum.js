@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { loadPhoto, savePhoto } from "./photoStore";
-const { groupPhotos, photoDay, dayLabel } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
@@ -32,7 +32,7 @@ function usePhotoUrl(id, kind, canDownload) {
   return loaded.id === id ? loaded : { id, url: "", missing: false };
 }
 
-const Tile = React.memo(function Tile({ id, label, size, canDownload, onOpen }) {
+const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
   return (
     <TossPressable
@@ -43,6 +43,11 @@ const Tile = React.memo(function Tile({ id, label, size, canDownload, onOpen }) 
     >
       {url ? <Image source={{ uri: url }} resizeMode="cover" style={{ width: size, height: size }} />
         : missing ? <Icon name="cloud-offline-outline" size={20} color={theme.gray} /> : null}
+      {!!badge && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 5, bottom: 5, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+          <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#FFFFFF" }}>{badge}</Text>
+        </View>
+      )}
     </TossPressable>
   );
 });
@@ -73,7 +78,20 @@ function RoundButton({ label, icon, onPress, disabled, style }) {
   );
 }
 
-function Viewer({ trip, photos, startId, canDownload, onClose, onMove, onRemove }) {
+function ChipRow({ values, selected, labelOf, hintOf, onPick }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
+      {values.map((value) => (
+        <TossPressable key={value} accessibilityLabel={hintOf(value)} accessibilityState={{ selected: value === selected }} onPress={() => onPick(value)}
+          style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 14, borderRadius: 99, backgroundColor: value === selected ? theme.green : "rgba(255,255,255,0.16)" }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>{labelOf(value)}</Text>
+        </TossPressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemove }) {
   const { width, height } = useWindowDimensions();
   const list = useRef(null);
   const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
@@ -95,7 +113,8 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onMove, onRemove 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [at, photos.length, width]);
-  const day = photoDay(trip, photo);
+  const day = photoDay(trip, photo), owner = photoOwner(photo);
+  const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
   const save = async () => {
@@ -145,23 +164,17 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onMove, onRemove 
                 <TossButton danger title="삭제하기" onPress={() => { setPanel(""); onRemove(photo.id); }} style={{ flex: 1 }} />
               </View>
             </> : <>
-              {panel === "day" && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
-                  {[...trip.days.map((_, i) => i + 1), 0].map((value) => (
-                    <TossPressable key={value} accessibilityLabel={dayLabel(trip, value) + "로 옮기기"} accessibilityState={{ selected: value === day }}
-                      onPress={() => { setPanel(""); if (value !== day) onMove(photo.id, value); }}
-                      style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 14, borderRadius: 99, backgroundColor: value === day ? theme.green : "rgba(255,255,255,0.16)" }}>
-                      <Text style={white(13, "700")}>{dayLabel(trip, value)}</Text>
-                    </TossPressable>
-                  ))}
-                </ScrollView>
-              )}
+              {panel === "info" && <>
+                <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
+                <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value)} hintOf={(value) => dayLabel(trip, value) + "로 옮기기"}
+                  onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
+              </>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TossPressable accessibilityLabel="사진 날짜 바꾸기" accessibilityState={{ expanded: panel === "day" }} onPress={() => setPanel(panel === "day" ? "" : "day")} hoverBg="rgba(255,255,255,0.1)"
+                <TossPressable accessibilityLabel="사진 주인과 날짜 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
                   <Icon name="calendar" size={16} color="#FFFFFF" />
-                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
-                  <Icon name={panel === "day" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
+                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
+                  <Icon name={panel === "info" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
                 </TossPressable>
                 <RoundButton label="사진 저장" icon="download-outline" onPress={save} />
                 <RoundButton label="사진 삭제" icon="trash-outline" onPress={() => setPanel("delete")} />
@@ -174,21 +187,22 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onMove, onRemove 
   );
 }
 
-export default function PhotoAlbum({ trip, canDownload, onMove, onRemove }) {
+export default function PhotoAlbum({ trip, owner, canDownload, onChange, onRemove }) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
-  const groups = useMemo(() => groupPhotos(trip), [trip]);
-  const byId = useMemo(() => new Map(groups.flatMap((g) => g.photos).map((p) => [p.id, p])), [groups]);
+  const groups = useMemo(() => groupPhotos(trip, owner), [trip, owner]);
+  // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
+  const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
   const columns = width >= 700 ? 5 : width >= 520 ? 4 : 3;
   const size = Math.floor((width - GAP * (columns - 1)) / columns);
-  const open = (id) => setViewing({ id, order: [...byId.keys()] });
+  const open = (id) => setViewing({ id, order: groups.flatMap((g) => g.photos.map((p) => p.id)) });
 
   const empty = (
     <View style={{ backgroundColor: "white", borderRadius: 22, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
       <Icon name="images-outline" size={30} color={theme.gray} />
-      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>이 여행의 사진을 모아 보세요</Text>
+      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{owner === ALL_PHOTOS ? "이 여행의 사진을 모아 보세요" : `아직 ${owner} 사진이 없어요`}</Text>
       <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요.</Text>
     </View>
   );
@@ -203,11 +217,11 @@ export default function PhotoAlbum({ trip, canDownload, onMove, onRemove }) {
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-            {group.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} 사진 ${i + 1}`} size={size} canDownload={canDownload} onOpen={open} />)}
+            {group.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} 사진 ${i + 1}`} badge={owner === ALL_PHOTOS ? photoOwner(photo) : ""} size={size} canDownload={canDownload} onOpen={open} />)}
           </View>
         </View>
       ))}
-      {shown.length > 0 && <Viewer trip={trip} photos={shown} startId={viewing.id} canDownload={canDownload} onClose={() => setViewing(null)} onMove={onMove} onRemove={onRemove} />}
+      {shown.length > 0 && <Viewer trip={trip} photos={shown} startId={viewing.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} />}
     </View>
   );
 }

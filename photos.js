@@ -5,9 +5,14 @@ const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 // 사진 정보도 공동 여행 문서(70만 바이트)에 함께 들어가므로 전체 장수를 제한한다.
 const MAX_PHOTOS = 2000;
 const GRACE = 7 * DAY;
+// 둘이 같은 계정을 쓰므로, 누구 사진인지는 올릴 때 고른 이름으로 남긴다.
+const PHOTO_OWNERS = ["세현", "장금"];
+const ALL_PHOTOS = "전체";
 
 const isPhoto = x => x !== null && typeof x === "object" && typeof x.id === "string" && x.id.length > 0;
 const tripPhotos = trip => Array.isArray(trip?.photos) ? trip.photos.filter(isPhoto) : [];
+const photoOwner = photo => PHOTO_OWNERS.includes(photo?.owner) ? photo.owner : "";
+const photosOf = (trip, owner = ALL_PHOTOS) => tripPhotos(trip).filter(p => owner === ALL_PHOTOS || photoOwner(p) === owner);
 const photoIds = state => new Set((state?.destinations || []).flatMap(t => tripPhotos(t).map(p => p.id)));
 
 // 사진 파일 앞부분에서 촬영 시각을 읽는다. 카메라가 적은 현지 시각이라 시간대를 바꾸지 않는다.
@@ -63,9 +68,9 @@ function dayLabel(trip, day) {
   const d = new Date(Date.parse(start) + (day - 1) * DAY);
   return `${day}일차 · ${d.getUTCMonth() + 1}.${d.getUTCDate()} ${WEEKDAYS[d.getUTCDay()]}`;
 }
-function groupPhotos(trip) {
+function groupPhotos(trip, owner = ALL_PHOTOS) {
   const groups = new Map();
-  for (const photo of tripPhotos(trip)) {
+  for (const photo of photosOf(trip, owner)) {
     const day = photoDay(trip, photo);
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(photo);
@@ -91,4 +96,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, fitSize, nextStep};
+module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, fitSize, nextStep};

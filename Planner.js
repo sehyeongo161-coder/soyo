@@ -21,7 +21,7 @@ import { StatusBar } from "expo-status-bar";
 import { initializeApp, getApps } from "firebase/app";
 import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 const {
   createInitialState,
@@ -51,7 +51,7 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, tripPhotos, photoIds } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds } = require("./photos");
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
@@ -193,6 +193,7 @@ function Planner() {
   const queue = useRef(Promise.resolve());
   const cloud = useCloudSync(data,restoreCloud,isEditing);
   const [photoJob, setPhotoJob] = useState(null);
+  const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const [uploads, setUploads] = useState(NO_UPLOADS);
   const photosOnline = cloud.supported && cloud.ready && cloud.access === "open";
   const photoCloud = useRef({ shared: false, canUpload: false, settled: false });
@@ -747,7 +748,7 @@ function Planner() {
     ? placeGroups
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
-  const addPhotos = async () => {
+  const addPhotos = async owner => {
     const files = await pickPhotos();
     if (!files.length) return;
     const room = MAX_PHOTOS - photoIds(latestData.current).size;
@@ -760,7 +761,7 @@ function Planner() {
     for (let i = 0; i < files.length && !full; i++) {
       setPhotoJob({ done: i, total: files.length });
       try {
-        const photo = await addPhoto(files[i]);
+        const photo = { ...await addPhoto(files[i]), owner };
         patch(x => ({ photos: [...tripPhotos(x), photo] }));
       } catch (error) {
         if (error?.name === "QuotaExceededError") full = true; else skipped++;
@@ -775,8 +776,8 @@ function Planner() {
     removePhotos([id]).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} canDownload={photosOnline} onRemove={removePhoto}
-    onMove={(id, value) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, day: value } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} canDownload={photosOnline} onRemove={removePhoto}
+    onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:"white",borderRadius:22,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
       <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
@@ -1006,8 +1007,9 @@ function Planner() {
         {(isDesktop || width>=410) && <Text style={txt(12,"700",showMapForMode ? theme.greenDark : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>}
       </TossPressable>}
     </View>
-    {mode === "사진" ? <View style={{gap:4}}>
-      <Text style={txt(13,"600",theme.inkSub)}>사진 {tripPhotos(t).length}장{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
+    {mode === "사진" ? <View style={{gap:8}}>
+      <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
+      <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
@@ -1036,7 +1038,10 @@ function Planner() {
       </View>
     </View>}
   </View>;
-  const homeFooter = mode === "사진" ? <TossButton solid disabled={!!photoJob} icon="camera" title={photoJob ? `${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중` : "사진 추가하기"} onPress={addPhotos} style={{ minHeight: 48, borderRadius: 14 }} /> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
+  const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
+    {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
+      : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
+  </View> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,
     borderRadius: 14
   }} />;
