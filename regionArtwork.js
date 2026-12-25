@@ -40,6 +40,7 @@ const outlines = {
   onion: "M9 3L10 7C10 9 4 10 4 15S9 21 12 21S20 20 20 15S14 9 14 7L15 3M12 9Q6 15 12 21Q18 15 12 9Z",
   butterfly: "M12 11C3 0 0 8 6 13C1 19 9 23 12 15C15 23 23 19 18 13C24 8 21 0 12 11V15M12 10L10 5M12 10L14 5",
   fish: "M3 12Q10 3 17 11L21 7V17L17 13Q10 21 3 12ZM10 8Q13 12 10 16M7 12H7.4",
+  sole: "M1.5 12C1.5 9 4 8 7.5 8.2C13 8.5 18 10.5 22.5 12C18 13.5 13 15.5 7.5 15.8C4 16 1.5 15 1.5 12ZM5 11.5H5.2M9 10.5Q10 12 9 13.5",
   tide: "M3 8Q5 6 8 8T14 8T21 8M3 13H9L4 20M21 13H15L20 20M12 13V15M12 19V21",
   tulip: "M5 4L9 7L12 3L15 7L19 4V9A7 6 0 0 1 5 9ZM12 15V21Q17 21 19 17M12 21L6 17",
   lantern: "M12 2V5M8 5H16Q24 11 16 17H8Q0 11 8 5ZM12 5Q6 11 12 17Q18 11 12 5ZM9 20H15M12 17V22",
@@ -98,7 +99,7 @@ const regions = {
 const cities = {
   // 전북
   "전주": { d: outlines.bowl, label: "비빔밥", color: "#CD5140" },
-  "군산": { d: outlines.bread, label: "빵", color: "#996338" },
+  "군산": { d: outlines.sole, label: "박대", color: "#B98B5E" },
   "익산": { d: outlines.stoneTower, label: "미륵사지석탑", color: "#866443" },
   "정읍": { d: outlines.maple, label: "내장산단풍", color: "#C1482B" },
   "남원": { d: outlines.pavilion, label: "광한루", color: "#AF456A" },
