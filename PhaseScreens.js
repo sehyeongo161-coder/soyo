@@ -454,7 +454,6 @@ function extractDatedMapVisits(visitedCityMeta, trips = []) {
       out.push({
         isMapVisit: true,
         id: visitTripId(cityId, v),
-        record: v,
         cityId,
         name,
         province,
@@ -469,7 +468,7 @@ function extractDatedMapVisits(visitedCityMeta, trips = []) {
   return out;
 }
 
-function MapVisitRow({ visit, onPress, onPhotos, last }) {
+function MapVisitRow({ visit, onPress, last }) {
   const spotPreview = Array.isArray(visit.spots) && visit.spots.length ? visit.spots.join(", ") : "";
   const detail = [visit.province, visit.duration, spotPreview || visit.note || "발자취 기록"]
     .filter(Boolean)
@@ -477,7 +476,6 @@ function MapVisitRow({ visit, onPress, onPhotos, last }) {
   // 기간은 detail에 있으므로, 좁은 화면에서 이름이 잘리지 않게 시작일만 보여 준다.
   const dateHint = visit.date.replaceAll("-", ".");
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: last ? 0 : 1, borderColor: theme.line }}>
     <TossPressable
       accessibilityLabel={`${visit.name} 발자취 기록 보기`}
       onPress={onPress}
@@ -485,14 +483,14 @@ function MapVisitRow({ visit, onPress, onPhotos, last }) {
       pressBg="#F2F4F6"
       scaleTo={0.98}
       style={{
-        flex: 1,
-        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: 13,
         minHeight: 74,
         paddingVertical: 14,
         paddingHorizontal: 6,
+        borderBottomWidth: last ? 0 : 1,
+        borderColor: theme.line,
       }}
     >
       <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={44} />
@@ -545,13 +543,6 @@ function MapVisitRow({ visit, onPress, onPhotos, last }) {
         </Text>
       </View>
     </TossPressable>
-    {onPhotos && !!visit.record && (
-      <TossPressable accessibilityLabel={`${visit.name} 발자취에 사진 담기`} onPress={() => onPhotos(visit.cityId, visit.record)} hoverBg={theme.greenSoftHover}
-        style={{ width: 44, height: 44, marginLeft: 4, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}>
-        <Icon name="camera" size={18} color={theme.greenDark} />
-      </TossPressable>
-    )}
-    </View>
   );
 }
 
@@ -567,7 +558,6 @@ function PassportStampPanel({
   selectedProvince,
   onSelectProvince,
   onSelectMapVisit,
-  onVisitPhotos,
   onOpenTrip,
   onCreateInProvince,
   embedded = false,
@@ -773,7 +763,6 @@ function PassportStampPanel({
                     key={t.id}
                     visit={t}
                     onPress={() => onSelectMapVisit?.(t.cityId)}
-                    onPhotos={onVisitPhotos}
                     last={idx === selectedRecords.length - 1}
                   />
                 ) : (
@@ -1292,7 +1281,6 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                       key={t.id}
                       visit={t}
                       onPress={() => focusCityOnMap(t.cityId)}
-                      onPhotos={onVisitPhotos}
                       last={idx === group.items.length - 1}
                     />
                   ) : (
@@ -1380,7 +1368,6 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
         selectedProvince={selectedProvince}
         onSelectProvince={setSelectedProvince}
         onSelectMapVisit={(cityId) => focusCityOnMap(cityId)}
-        onVisitPhotos={onVisitPhotos}
         onOpenTrip={select}
         onCreateInProvince={addForScope}
         embedded
