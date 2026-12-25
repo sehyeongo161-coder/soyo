@@ -122,21 +122,20 @@ export default function MapHome({
             <TossPressable
               accessibilityLabel="목록으로 돌아가기"
               onPress={onCloseMap}
+              hoverBg={theme.bg}
+              pressBg={theme.line}
+              scaleTo={0.92}
               style={{
-                backgroundColor: "#247A50",
-                borderRadius: 14,
-                paddingHorizontal: 14,
-                paddingVertical: 12,
-                gap: 6,
-                flexDirection: "row",
+                width: 42,
+                height: 42,
+                borderRadius: 21,
+                backgroundColor: "white",
                 alignItems: "center",
+                justifyContent: "center",
                 ...floatShadow,
               }}
             >
-              <Icon name="chevron-left" size={16} color="#FFFFFF" />
-              <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>
-                목록
-              </Text>
+              <Icon name="arrow-left" size={20} color={theme.ink} />
             </TossPressable>
           )}
           <TossPressable

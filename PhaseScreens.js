@@ -1880,23 +1880,21 @@ export function SettingsPanel({ download, downloadKitakyushu, busy, sync }) {
       <View style={box}>
         <Text style={title}>기존 여행 가져오기</Text>
         <Text style={muted}>
-          예전 여행 앱(구례 등 국내 여행 앱 · 기타큐슈 앱)에 저장한 기록을
-          이 기기로 복사해요. 이미 가져온 여행은 중복으로 추가하지 않아요.
+          예전 국내·기타큐슈 여행 앱 기록을 가져와요. 이미 있는 여행은 건너뛰어요.
         </Text>
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: 8 }}>
           <TossButton
-            title={busy ? "가져오는 중…" : "국내 여행 앱(구례 등) 가져오기"}
+            title={busy ? "가져오는 중…" : "국내 여행 앱 기록 가져오기"}
             icon="download"
-            solid
             onPress={busy ? undefined : download}
-            style={{ minHeight: 50, borderRadius: 14 }}
+            style={{ minHeight: 46, borderRadius: 14 }}
           />
           {downloadKitakyushu && (
             <TossButton
-              title={busy ? "가져오는 중…" : "기타큐슈 여행 가져오기"}
+              title={busy ? "가져오는 중…" : "기타큐슈 여행 기록 가져오기"}
               icon="globe"
               onPress={busy ? undefined : downloadKitakyushu}
-              style={{ minHeight: 50, borderRadius: 14 }}
+              style={{ minHeight: 46, borderRadius: 14 }}
             />
           )}
         </View>
