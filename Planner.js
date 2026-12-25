@@ -957,7 +957,6 @@ function Planner() {
     const found = findVisitTrip(all, cityId, visit), target = found || createVisitTrip(cityId, visit);
     if (!found) set(current => current.destinations.some(x => x.id === target.id) ? current : { ...current, destinations: [target, ...current.destinations] });
     select(target, "사진");
-    if (!found) N(`${target.name} 발자취로 ${target.basic.travelDate ? target.days.length + "일 일정" : "여행"}을 만들었어요. 이제 사진을 담을 수 있어요.`);
   };
   const toggleVisitedCity = (cityId, meta) => {
     set((current) => {
