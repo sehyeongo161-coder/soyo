@@ -1,0 +1,72 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {Buffer}=require("node:buffer");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds}=require("./photos");
+const {createInitialState}=require("./seed");
+const {syncStatePlaces}=require("./model");
+const {validateState,repairState}=require("./backup");
+const {syncPayload,readPayload}=require("./syncLogic");
+const {mergeStates}=require("./mergeState");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const trip=(photos,travelDate="2026-05-03")=>({basic:{travelDate},days:[{items:[]},{items:[]}],photos});
+// 촬영 시각 하나만 든 최소 EXIF. 앞에 다른 바이트를 붙여 위치를 찾는지도 본다.
+function exif(little,date){
+ const b=Buffer.alloc(100),t=16;
+ const u16=(v,o)=>little?b.writeUInt16LE(v,t+o):b.writeUInt16BE(v,t+o),u32=(v,o)=>little?b.writeUInt32LE(v,t+o):b.writeUInt32BE(v,t+o);
+ b.write("Exif\0\0",10,"latin1");b.write(little?"II":"MM",t,"latin1");u16(42,2);u32(8,4);
+ u16(1,8);u16(0x8769,10);u16(4,12);u32(1,14);u32(26,18);
+ u16(1,26);u16(0x9003,28);u16(2,30);u32(20,32);u32(44,36);
+ b.write(date+"\0",t+44,"latin1");
+ return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);
+}
+test("capture time is read from both byte orders without a timezone shift",()=>{
+ for(const little of [true,false])assert.equal(readTakenAt(exif(little,"2026:05:03 23:59:01")),"2026-05-03T23:59:01");
+});
+test("missing, blank or truncated capture times are ignored",()=>{
+ assert.equal(readTakenAt(new ArrayBuffer(0)),"");
+ assert.equal(readTakenAt(exif(true,"0000:00:00 00:00:00")),"");
+ assert.equal(readTakenAt(exif(true,"2026:05:03 23:59:01").slice(0,50)),"");
+});
+test("photos follow the trip dates unless a day was chosen by hand",()=>{
+ const p={id:"a",takenAt:"2026-05-04T01:00:00"};
+ assert.equal(photoDay(trip([]),p),2);
+ assert.equal(photoDay(trip([],"2026-05-04"),p),1);
+ assert.equal(photoDay(trip([],""),p),0);
+ assert.equal(photoDay(trip([],"2026-05-01"),p),0);
+ assert.equal(photoDay(trip([]),{...p,day:1}),1);
+ assert.equal(photoDay(trip([]),{...p,day:0}),0);
+ assert.equal(photoDay(trip([]),{...p,day:9}),0);
+});
+test("groups run in day order with undated photos last",()=>{
+ const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
+ assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
+});
+test("resizing keeps the ratio and never enlarges",()=>{
+ assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});
+ assert.deepEqual(fitSize(300,200,1600),{width:300,height:200});
+});
+test("photos added on two devices are both kept through sync, and a delete carries over",()=>{
+ const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"old"}];
+ const l=copy(base),r=copy(base);
+ l.destinations[0].photos.push({id:"phone"});r.destinations[0].photos=[{id:"pc"}];
+ l.destinations[1].photos=[{id:"l1"}];r.destinations[1].photos=[{id:"r1"}];
+ const {state,clashes}=mergeStates(base,l,r);
+ assert.equal(clashes,0);
+ assert.deepEqual([...photoIds(readPayload(syncPayload(validateState(state))))].sort(),["l1","pc","phone","r1"]);
+});
+test("broken photo lists are repaired and good ones are untouched",()=>{
+ const s=syncStatePlaces(createInitialState());
+ s.destinations[0].photos=[{id:"a",takenAt:"2026-05-03T08:00:00"}];
+ assert.equal(repairState(s),s);
+ s.destinations[0].photos=[null,{},{id:"a"},{id:"a"}];s.destinations[1].photos="x";
+ const fixed=repairState(s);
+ assert.deepEqual(fixed.destinations[0].photos,[{id:"a"}]);assert.deepEqual(fixed.destinations[1].photos,[]);
+});
+test("files upload when allowed and are erased only after the grace period",()=>{
+ const at=1000,now=at+GRACE,all={used:true,canUpload:true,settled:true,now};
+ assert.equal(nextStep({op:"put",at},{...all,now:at}),"upload");
+ assert.equal(nextStep({op:"put",at},{...all,canUpload:false}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false,now:now-1}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false,settled:false}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false}),"erase");
+ assert.equal(nextStep({op:"delete",at},all),"forget");
+});

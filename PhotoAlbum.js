@@ -1,0 +1,213 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { theme, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { loadPhoto, savePhoto } from "./photoStore";
+const { groupPhotos, photoDay, dayLabel } = require("./photos");
+
+const GAP = 3;
+const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
+
+// 다른 기기가 아직 올리는 중인 사진은 간격을 늘려 가며 다시 확인한다.
+function usePhotoUrl(id, kind, canDownload) {
+  const [loaded, setLoaded] = useState({ id: "", url: "", missing: false });
+  useEffect(() => {
+    let alive = true, url = "", timer, wait = 10000;
+    const load = async () => {
+      const blob = await loadPhoto(id, kind, canDownload).catch(() => null);
+      if (!alive) return;
+      if (blob) url = URL.createObjectURL(blob);
+      else {
+        timer = setTimeout(load, wait);
+        wait = Math.min(wait * 2, 300000);
+      }
+      setLoaded({ id, url, missing: !blob });
+    };
+    load();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, kind, canDownload]);
+  return loaded.id === id ? loaded : { id, url: "", missing: false };
+}
+
+const Tile = React.memo(function Tile({ id, label, size, canDownload, onOpen }) {
+  const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
+  return (
+    <TossPressable
+      accessibilityLabel={label + " 크게 보기"}
+      onPress={() => onOpen(id)}
+      scaleTo={0.97}
+      style={{ width: size, height: size, borderRadius: 6, overflow: "hidden", backgroundColor: theme.line, alignItems: "center", justifyContent: "center" }}
+    >
+      {url ? <Image source={{ uri: url }} resizeMode="cover" style={{ width: size, height: size }} />
+        : missing ? <Icon name="cloud-offline-outline" size={20} color={theme.gray} /> : null}
+    </TossPressable>
+  );
+});
+
+function Page({ id, label, width, height, canDownload }) {
+  const thumb = usePhotoUrl(id, "thumb", canDownload);
+  const full = usePhotoUrl(id, "full", canDownload);
+  return (
+    <View style={{ width, height, alignItems: "center", justifyContent: "center" }}>
+      {!!thumb.url && <Image source={{ uri: thumb.url }} resizeMode="contain" style={fill} />}
+      {!!full.url && <Image accessibilityLabel={label} source={{ uri: full.url }} resizeMode="contain" style={fill} />}
+      {!full.url && !full.missing && <ActivityIndicator color="#FFFFFF" />}
+      {!full.url && full.missing && (
+        <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "600", textAlign: "center", lineHeight: 20, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+          아직 사진을 가져오지 못했어요.{"\n"}올린 기기에서 앱을 열어 두면 곧 보여요.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function RoundButton({ label, icon, onPress, disabled, style }) {
+  return (
+    <TossPressable accessibilityLabel={label} onPress={onPress} disabled={disabled} hoverBg="rgba(255,255,255,0.22)" scaleTo={0.92}
+      style={[{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", opacity: disabled ? 0.3 : 1 }, style]}>
+      <Icon name={icon} size={20} color="#FFFFFF" />
+    </TossPressable>
+  );
+}
+
+function Viewer({ trip, photos, startId, canDownload, onClose, onMove, onRemove }) {
+  const { width, height } = useWindowDimensions();
+  const list = useRef(null);
+  const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
+  const [panel, setPanel] = useState("");
+  const [message, setMessage] = useState("");
+  const at = Math.min(index, photos.length - 1);
+  const photo = photos[at];
+  const go = (next) => {
+    if (next >= 0 && next < photos.length) list.current?.scrollToOffset({ offset: next * width, animated: true });
+  };
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const onKey = (event) => {
+      const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      if (at + step >= 0 && at + step < photos.length) list.current?.scrollToOffset({ offset: (at + step) * width, animated: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [at, photos.length, width]);
+  const day = photoDay(trip, photo);
+  const time = String(photo.takenAt || "").slice(11, 16);
+  const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
+  const save = async () => {
+    setMessage("");
+    try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload); }
+    catch { setMessage("사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
+  };
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
+        <FlatList
+          key={width}
+          ref={list}
+          data={photos}
+          keyExtractor={(p) => p.id}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          initialScrollIndex={at}
+          initialNumToRender={1}
+          windowSize={3}
+          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            const next = Math.round(e.nativeEvent.contentOffset.x / width);
+            if (next !== index && next >= 0 && next < photos.length) { setIndex(next); setPanel(""); setMessage(""); }
+          }}
+          renderItem={({ item, index: i }) => <Page id={item.id} label={`사진 ${i + 1}`} width={width} height={height} canDownload={canDownload} />}
+          style={{ flex: 1 }}
+        />
+        <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, padding: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <RoundButton label="사진 닫기" icon="x" onPress={onClose} style={{ backgroundColor: "rgba(0,0,0,0.45)" }} />
+          <Text style={{ ...white(14, "700"), fontVariant: ["tabular-nums"], backgroundColor: "rgba(0,0,0,0.45)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, overflow: "hidden" }}>{at + 1} / {photos.length}</Text>
+          <View style={{ width: 44 }} />
+        </View>
+        {width >= 700 && photos.length > 1 && <>
+          <RoundButton label="이전 사진" icon="chevron-left" disabled={at === 0} onPress={() => go(at - 1)} style={{ position: "absolute", left: 16, top: height / 2 - 22 }} />
+          <RoundButton label="다음 사진" icon="chevron-right" disabled={at === photos.length - 1} onPress={() => go(at + 1)} style={{ position: "absolute", right: 16, top: height / 2 - 22 }} />
+        </>}
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, alignItems: "center" }}>
+          <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
+            {!!message && <Text accessibilityRole="alert" style={white(13)}>{message}</Text>}
+            {panel === "delete" ? <>
+              <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TossButton title="취소" onPress={() => setPanel("")} style={{ flex: 1 }} />
+                <TossButton danger title="삭제하기" onPress={() => { setPanel(""); onRemove(photo.id); }} style={{ flex: 1 }} />
+              </View>
+            </> : <>
+              {panel === "day" && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
+                  {[...trip.days.map((_, i) => i + 1), 0].map((value) => (
+                    <TossPressable key={value} accessibilityLabel={dayLabel(trip, value) + "로 옮기기"} accessibilityState={{ selected: value === day }}
+                      onPress={() => { setPanel(""); if (value !== day) onMove(photo.id, value); }}
+                      style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 14, borderRadius: 99, backgroundColor: value === day ? theme.green : "rgba(255,255,255,0.16)" }}>
+                      <Text style={white(13, "700")}>{dayLabel(trip, value)}</Text>
+                    </TossPressable>
+                  ))}
+                </ScrollView>
+              )}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TossPressable accessibilityLabel="사진 날짜 바꾸기" accessibilityState={{ expanded: panel === "day" }} onPress={() => setPanel(panel === "day" ? "" : "day")} hoverBg="rgba(255,255,255,0.1)"
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
+                  <Icon name="calendar" size={16} color="#FFFFFF" />
+                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
+                  <Icon name={panel === "day" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
+                </TossPressable>
+                <RoundButton label="사진 저장" icon="download-outline" onPress={save} />
+                <RoundButton label="사진 삭제" icon="trash-outline" onPress={() => setPanel("delete")} />
+              </View>
+            </>}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export default function PhotoAlbum({ trip, canDownload, onMove, onRemove }) {
+  const [width, setWidth] = useState(0);
+  // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
+  const [viewing, setViewing] = useState(null);
+  const groups = useMemo(() => groupPhotos(trip), [trip]);
+  const byId = useMemo(() => new Map(groups.flatMap((g) => g.photos).map((p) => [p.id, p])), [groups]);
+  const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
+  const columns = width >= 700 ? 5 : width >= 520 ? 4 : 3;
+  const size = Math.floor((width - GAP * (columns - 1)) / columns);
+  const open = (id) => setViewing({ id, order: [...byId.keys()] });
+
+  const empty = (
+    <View style={{ backgroundColor: "white", borderRadius: 22, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
+      <Icon name="images-outline" size={30} color={theme.gray} />
+      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>이 여행의 사진을 모아 보세요</Text>
+      <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요.</Text>
+    </View>
+  );
+  // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
+      {!groups.length && empty}
+      {width > 0 && groups.map((group) => (
+        <View key={group.day} style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
+            <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+            {group.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} 사진 ${i + 1}`} size={size} canDownload={canDownload} onOpen={open} />)}
+          </View>
+        </View>
+      ))}
+      {shown.length > 0 && <Viewer trip={trip} photos={shown} startId={viewing.id} canDownload={canDownload} onClose={() => setViewing(null)} onMove={onMove} onRemove={onRemove} />}
+    </View>
+  );
+}

@@ -1,0 +1,27 @@
+// INSERT inside the existing match /databases/{database}/documents. Keep every other match unchanged.
+// Only the shared password account can read or write shared photos (one document per photo).
+// Replace SHARED_ACCOUNT_UID with the UID already used in the soyo_shared_v1 rule.
+// Do not commit the real rules: this repository is public.
+// schema:int=1, data:bytes (compressed JPEG), updatedAt:timestamp.
+function isSoyoPhotoAccount() {
+  return request.auth != null && request.auth.uid == 'SHARED_ACCOUNT_UID';
+}
+function validSoyoPhoto(photoId, limit) {
+  let data = request.resource.data;
+  return photoId.matches('^[0-9a-z]{8,40}$')
+    && data.keys().hasAll(['schema','data','updatedAt'])
+    && data.keys().hasOnly(['schema','data','updatedAt'])
+    && data.schema == 1
+    && data.data is bytes && data.data.size() > 0 && data.data.size() <= limit
+    && data.updatedAt == request.time;
+}
+match /soyo_photos_v1/{photoId} {
+  allow get, delete: if isSoyoPhotoAccount();
+  allow list: if false;
+  allow create, update: if isSoyoPhotoAccount() && validSoyoPhoto(photoId, 600000);
+}
+match /soyo_photo_thumbs_v1/{photoId} {
+  allow get, delete: if isSoyoPhotoAccount();
+  allow list: if false;
+  allow create, update: if isSoyoPhotoAccount() && validSoyoPhoto(photoId, 90000);
+}

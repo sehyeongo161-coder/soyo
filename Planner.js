@@ -5,6 +5,8 @@ import PlaceInfoPopup from "./PlaceInfoPopup";
 import RecoveryScreen from "./RecoveryScreen";
 import PasswordScreen from "./PasswordScreen";
 import CloudSyncPanel, {useCloudSync, META_KEY} from "./CloudSync";
+import PhotoAlbum from "./PhotoAlbum";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, removePhotos, runUploads } from "./photoStore";
 const {syncPayload}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
@@ -49,6 +51,7 @@ const {
 const {
   tint, valid
 } = require("./route");
+const { MAX_PHOTOS, tripPhotos, photoIds } = require("./photos");
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
@@ -189,6 +192,23 @@ function Planner() {
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const cloud = useCloudSync(data,restoreCloud,isEditing);
+  const [photoJob, setPhotoJob] = useState(null);
+  const [uploads, setUploads] = useState(NO_UPLOADS);
+  const photosOnline = cloud.supported && cloud.ready && cloud.access === "open";
+  const photoCloud = useRef({ shared: false, canUpload: false, settled: false });
+  useEffect(() => {
+    photoCloud.current = { shared: cloud.supported, canUpload: photosOnline, settled: cloud.status.kind === "linked" };
+  }, [cloud.supported, photosOnline, cloud.status.kind]);
+  const hasData = !!data;
+  const photoKey = data ? [...photoIds(data)].join() : "";
+  useEffect(() => {
+    if (!PHOTOS_SUPPORTED || !hasData) return;
+    const run = () => { runUploads(() => ({ ...photoCloud.current, ids: photoIds(latestData.current) }), setUploads); };
+    run();
+    const timer = setInterval(run, 60000);
+    window.addEventListener("online", run);
+    return () => { clearInterval(timer); window.removeEventListener("online", run); };
+  }, [hasData, photoKey, photosOnline]);
   useEffect(() => {
     injectWebStyles();
     (async () => {
@@ -406,6 +426,7 @@ function Planner() {
       }
     }, edit && all.length > 1 ? () => {
       const targetId = t.id;
+      removePhotos(tripPhotos(t).map(p => p.id)).catch(() => {});
       focusOn(null);
       setMobileMap(false);
       D(0);
@@ -726,7 +747,36 @@ function Planner() {
     ? placeGroups
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
-  const homeContent = mode === "장소" ? <View style={{gap:14}}>
+  const addPhotos = async () => {
+    const files = await pickPhotos();
+    if (!files.length) return;
+    const room = MAX_PHOTOS - photoIds(latestData.current).size;
+    if (files.length > room) {
+      N(room > 0 ? `사진은 모두 합쳐 ${MAX_PHOTOS.toLocaleString("ko-KR")}장까지 담을 수 있어요. 지금은 ${room}장까지 고를 수 있어요.` : `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
+      return;
+    }
+    N("");
+    let skipped = 0, full = false;
+    for (let i = 0; i < files.length && !full; i++) {
+      setPhotoJob({ done: i, total: files.length });
+      try {
+        const photo = await addPhoto(files[i]);
+        patch(x => ({ photos: [...tripPhotos(x), photo] }));
+      } catch (error) {
+        if (error?.name === "QuotaExceededError") full = true; else skipped++;
+      }
+    }
+    setPhotoJob(null);
+    if (full) N("이 기기의 저장 공간이 부족해 일부 사진을 담지 못했어요.");
+    else if (skipped) N(`사진 ${skipped}장은 열 수 없어 건너뛰었어요. JPG나 PNG로 바꿔 다시 추가해 보세요.`);
+  };
+  const removePhoto = id => {
+    patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
+    removePhotos([id]).catch(() => {});
+  };
+
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} canDownload={photosOnline} onRemove={removePhoto}
+    onMove={(id, value) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, day: value } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:"white",borderRadius:22,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
       <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
@@ -940,22 +990,26 @@ function Planner() {
       return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };
     });
   };
-  const showMapForMode = isDesktop ? mapVisible : mobileMap;
+  // 사진은 넓게 보도록 지도를 함께 두지 않는다.
+  const showMapForMode = mode !== "사진" && (isDesktop ? mapVisible : mobileMap);
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <View style={{flexDirection:"row",gap:isDesktop?16:width<380?8:12}}>
-      {["일정","장소","준비물","경비"].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
+      {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
       </View>
-      <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
+      {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg={showMapForMode ? theme.greenSoftHover : "#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
         <Icon name="map" size={15} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
         {(isDesktop || width>=410) && <Text style={txt(12,"700",showMapForMode ? theme.greenDark : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>}
-      </TossPressable>
+      </TossPressable>}
     </View>
-    {mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
+    {mode === "사진" ? <View style={{gap:4}}>
+      <Text style={txt(13,"600",theme.inkSub)}>사진 {tripPhotos(t).length}장{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
+      {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
+    </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
       {t.checklist.length > 0 && <TossPressable accessibilityLabel={editingChecklist ? "준비물 수정 완료" : "준비물 순서 및 삭제 수정"} onPress={() => setEditingChecklist(v => !v)}
         hoverBg={editingChecklist ? theme.greenSoftHover : "#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?theme.greenSoft:theme.inputBg}}>
@@ -982,7 +1036,7 @@ function Planner() {
       </View>
     </View>}
   </View>;
-  const homeFooter = <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
+  const homeFooter = mode === "사진" ? <TossButton solid disabled={!!photoJob} icon="camera" title={photoJob ? `${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중` : "사진 추가하기"} onPress={addPhotos} style={{ minHeight: 48, borderRadius: 14 }} /> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,
     borderRadius: 14
   }} />;

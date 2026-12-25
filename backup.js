@@ -39,6 +39,10 @@ function repairTrip(t, i) {
   out.checklist = repairList(t.checklist, "text");
   out.ledger = repairGroups(t.ledger, list => repairList(list).map(x => Number.isFinite(Number(x.amount)) ? x : {...x, amount:0}));
   out.candidates = repairGroups(t.candidates, list => repairList(list));
+  if (t.photos !== undefined) {
+    const seen = new Set();
+    out.photos = (Array.isArray(t.photos) ? t.photos : []).filter(x => hasId(x) && !seen.has(x.id) && seen.add(x.id));
+  }
   return out;
 }
 // 일부가 손상된 저장본도 읽을 수 있는 내용은 살린다.
