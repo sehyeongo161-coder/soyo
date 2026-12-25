@@ -41,6 +41,7 @@ const ICON_MAP = {
   "external-link": "open-outline",
   "arrow-up-right": "arrow-up",
   "arrow-right": "arrow-forward",
+  "arrow-left": "arrow-back",
   maximize: "expand",
   x: "close",
   "chevron-right": "chevron-forward",

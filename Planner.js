@@ -1000,14 +1000,18 @@ function Planner() {
     }}>
  <View style={{
         ...row,
+        gap: page === 2 ? 0 : 8,
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요<Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}> 逍遙</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "내 여행으로" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} style={{
-          ...row,
-          gap: 6,
-          paddingVertical: 10
-        }}><Icon name="chevron-left" size={20} color={theme.inkSub} /><Text style={txt(13, "600", theme.inkSub)}>{page === 0 ? "내 여행" : "뒤로"}</Text></TossPressable>}
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요<Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}> 逍遙</Text></Text></View> : <TossPressable accessibilityLabel={page === 0 ? "뒤로가기" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={6} style={{
+          width: 38,
+          height: 38,
+          borderRadius: 19,
+          marginLeft: -8,
+          alignItems: "center",
+          justifyContent: "center"
+        }}><Icon name="arrow-left" size={22} color={theme.ink} /></TossPressable>}
  {page === 0 && <View style={{
           flex: 1,
           minWidth: 0,
