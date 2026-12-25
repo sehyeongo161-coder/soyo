@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf}=require("./photos");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf,addedMessage}=require("./photos");
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
 const {validateState,repairState}=require("./backup");
@@ -51,6 +51,12 @@ test("changing the owner on one device and the day on the other keeps both",()=>
  const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"a"}];
  const l=copy(base),r=copy(base);l.destinations[0].photos[0].owner="장금";r.destinations[0].photos[0].day=2;
  assert.deepEqual(mergeStates(base,l,r).state.destinations[0].photos,[{id:"a",day:2,owner:"장금"}]);
+});
+test("adding always reports where photos went and why any failed",()=>{
+ const t=trip([]),s=(id,takenAt)=>({id,takenAt,owner:"세현"});
+ assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 · 5.3 일 1장, 날짜 미정 1장)");
+ assert.match(addedMessage(t,[],["open"]),/^1장은 담지 못했어요. .*JPG/);
+ assert.match(addedMessage(t,[s("a")],["?","store"]),/1장을 담았어요[^]*2장은 담지 못했어요/);
 });
 test("resizing keeps the ratio and never enlarges",()=>{
  assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});

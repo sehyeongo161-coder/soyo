@@ -48,26 +48,48 @@ const finishJob = (job) => withDb("readwrite", (files, jobs) => {
 });
 
 // ---- 사진 고르기와 줄이기 ----
+// 일부 휴대폰은 사진을 준비하는 동안 cancel을 먼저 보낸다. 취소로 보고 정리하면 뒤따라온 사진을 잃으므로
+// cancel은 듣지 않고, 입력칸은 다음에 고를 때까지 남겨 둔다. 정말 취소했으면 아무 일도 일어나지 않는다.
+let lastInput = null;
 export function pickPhotos() {
   return new Promise((resolve) => {
+    lastInput?.remove();
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
     input.multiple = true;
-    input.style.display = "none";
-    const done = () => { const files = [...input.files]; input.remove(); resolve(files); };
-    input.addEventListener("change", done);
-    input.addEventListener("cancel", done);
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+    input.addEventListener("change", () => resolve([...input.files]));
+    lastInput = input;
     document.body.appendChild(input);
     input.click();
   });
+}
+// 어느 단계에서 실패하거나 멈췄는지 화면에 알릴 수 있게 표시한다.
+async function step(name, seconds, work) {
+  let timer;
+  try {
+    return await Promise.race([work(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error("timeout")), seconds * 1000);
+    })]);
+  } catch (error) {
+    if (error?.name === "QuotaExceededError") throw error;
+    throw Object.assign(Error(name), { step: name, cause: error });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function decode(file) {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
-    image.src = url;
-    await image.decode();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(Error("decode failed"));
+      image.src = url;
+    });
     if (!image.naturalWidth || !image.naturalHeight) throw Error("empty image");
     return image;
   } finally {
@@ -99,18 +121,18 @@ async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
 }
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
 export async function addPhoto(file) {
-  const takenAt = readTakenAt(await file.slice(0, 524288).arrayBuffer());
-  const image = await decode(file);
-  const full = await shrink(image, image.naturalWidth, image.naturalHeight, FULL_EDGE, MAX_FULL_BYTES);
-  const thumb = await shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES);
+  const takenAt = readTakenAt(await step("read", 60, () => file.slice(0, 524288).arrayBuffer()));
+  const image = await step("open", 60, () => decode(file));
+  const full = await step("shrink", 60, () => shrink(image, image.naturalWidth, image.naturalHeight, FULL_EDGE, MAX_FULL_BYTES));
+  const thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
   // 여러 장을 이어서 처리해도 휴대폰 메모리가 넘치지 않게 바로 비운다.
   for (const { canvas } of [full, thumb]) canvas.width = canvas.height = 0;
   const id = makeId(), at = Date.now();
-  await withDb("readwrite", (files, jobs) => {
+  await step("store", 20, () => withDb("readwrite", (files, jobs) => {
     files.put(full.bytes, id + ":full");
     files.put(thumb.bytes, id + ":thumb");
     jobs.put({ id, op: "put", at });
-  });
+  }));
   return { id, width: full.width, height: full.height, addedAt: at, ...(takenAt ? { takenAt } : {}) };
 }
 export async function removePhotos(ids) {

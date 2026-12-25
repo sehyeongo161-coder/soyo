@@ -51,7 +51,7 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, addedMessage } = require("./photos");
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
@@ -750,26 +750,29 @@ function Planner() {
 
   const addPhotos = async owner => {
     const files = await pickPhotos();
-    if (!files.length) return;
+    if (!files.length) { N("고른 사진을 받지 못했어요. 다시 골라 주세요."); return; }
     const room = MAX_PHOTOS - photoIds(latestData.current).size;
     if (files.length > room) {
       N(room > 0 ? `사진은 모두 합쳐 ${MAX_PHOTOS.toLocaleString("ko-KR")}장까지 담을 수 있어요. 지금은 ${room}장까지 고를 수 있어요.` : `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
       return;
     }
     N("");
-    let skipped = 0, full = false;
-    for (let i = 0; i < files.length && !full; i++) {
+    const added = [], failures = [];
+    for (let i = 0; i < files.length; i++) {
       setPhotoJob({ done: i, total: files.length });
       try {
         const photo = { ...await addPhoto(files[i]), owner };
         patch(x => ({ photos: [...tripPhotos(x), photo] }));
+        added.push(photo);
       } catch (error) {
-        if (error?.name === "QuotaExceededError") full = true; else skipped++;
+        console.warn("photo", error?.step || error?.name, error?.cause || error);
+        // 저장 공간이 없으면 나머지도 담을 수 없다.
+        if (error?.name === "QuotaExceededError") { failures.push(...files.slice(i).map(() => "full")); break; }
+        failures.push(error?.step || "");
       }
     }
     setPhotoJob(null);
-    if (full) N("이 기기의 저장 공간이 부족해 일부 사진을 담지 못했어요.");
-    else if (skipped) N(`사진 ${skipped}장은 열 수 없어 건너뛰었어요. JPG나 PNG로 바꿔 다시 추가해 보세요.`);
+    N(addedMessage(t, added, failures));
   };
   const removePhoto = id => {
     patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));

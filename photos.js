@@ -84,6 +84,25 @@ function groupPhotos(trip, owner = ALL_PHOTOS) {
       photos: photos.sort((a, b) => order(a).localeCompare(order(b)) || (a.addedAt || 0) - (b.addedAt || 0) || a.id.localeCompare(b.id)),
     }));
 }
+// 새 사진이 목록 아래쪽에 들어가도 어디에 담겼는지 알 수 있게 알려 준다.
+function addedMessage(trip, added, failures) {
+  const lines = [];
+  if (added.length) {
+    const places = groupPhotos({...trip, photos: added}).map(g => `${g.label} ${g.photos.length}장`);
+    lines.push(`${photoOwner(added[0])} 사진 ${added.length}장을 담았어요. (${places.join(", ")})`);
+  }
+  if (failures.length) {
+    const reason = {
+      read: "휴대폰에서 사진을 읽지 못했어요. 클라우드에만 있는 사진이면 먼저 휴대폰에 내려받아 주세요.",
+      open: "이 브라우저에서 열 수 없는 사진이에요. JPG나 PNG로 바꿔 다시 추가해 주세요.",
+      shrink: "사진 크기를 줄이지 못했어요. 한 번에 몇 장씩만 골라 주세요.",
+      store: "이 기기에 저장하지 못했어요. 시크릿 모드나 카카오톡 안이라면 Safari나 Chrome에서 열어 주세요.",
+      full: "이 기기의 저장 공간이 부족해요.",
+    }[failures[0]] || "잠시 뒤 다시 시도해 주세요.";
+    lines.push(`${failures.length}장은 담지 못했어요. ${reason}`);
+  }
+  return lines.join("\n");
+}
 // 긴 변을 줄인 크기. 원본보다 키우지 않는다.
 function fitSize(width, height, longest) {
   const scale = Math.min(1, longest / Math.max(width, height));
@@ -96,4 +115,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, fitSize, nextStep};
+module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, addedMessage, fitSize, nextStep};
