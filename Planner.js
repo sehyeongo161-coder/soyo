@@ -36,6 +36,8 @@ const {
   create,
   decodeFirestoreDoc,
   mergeLegacyGurye,
+  createVisitTrip,
+  findVisitTrip,
   mergeKitakyushu,
   reorderDay,
   resolveTripMunicipality,
@@ -950,6 +952,13 @@ function Planner() {
     }
     return null;
   })();
+  // 발자취 기록의 날짜로 여행을 만들어(이미 있으면 그대로) 사진첩을 연다.
+  const openVisitPhotos = (cityId, visit) => {
+    const found = findVisitTrip(all, cityId, visit), target = found || createVisitTrip(cityId, visit);
+    if (!found) set(current => current.destinations.some(x => x.id === target.id) ? current : { ...current, destinations: [target, ...current.destinations] });
+    select(target, "사진");
+    if (!found) N(`${target.name} 발자취로 ${target.basic.travelDate ? target.days.length + "일 일정" : "여행"}을 만들었어요. 이제 사진을 담을 수 있어요.`);
+  };
   const toggleVisitedCity = (cityId, meta) => {
     set((current) => {
       const prev = Array.isArray(current.visitedCities) ? current.visitedCities : [];
@@ -1145,7 +1154,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} sync={<CloudSyncPanel cloud={cloud}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsPanel download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} sync={<CloudSyncPanel cloud={cloud}/>}/> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

@@ -5,7 +5,7 @@ import { Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
-const { isTripCompleted } = require("./model");
+const { isTripCompleted, visitTripId } = require("./model");
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -284,6 +284,7 @@ export default function TravelCalendarPanel({
   visitedCityMeta = {},
   onOpenTrip,
   onOpenFootprints,
+  onVisitPhotos,
 }) {
   const todayYmd = useMemo(() => {
     const now = new Date();
@@ -318,6 +319,8 @@ export default function TravelCalendarPanel({
       });
     }
 
+    // 사진을 담으려고 여행으로 만든 기록은 위에서 이미 보여 준다.
+    const tripIds = new Set(trips.map((t) => t.id));
     if (visitedCityMeta && typeof visitedCityMeta === "object") {
       for (const [cityId, entry] of Object.entries(visitedCityMeta)) {
         if (!entry || typeof entry !== "object") continue;
@@ -330,7 +333,7 @@ export default function TravelCalendarPanel({
             : [];
         for (const v of visits) {
           const start = String(v?.date || "").trim();
-          if (!parseYmd(start)) continue;
+          if (!parseYmd(start) || tripIds.has(visitTripId(cityId, v))) continue;
           const rawEnd = String(v?.endDate || "").trim();
           const end = parseYmd(rawEnd) && rawEnd > start ? rawEnd : start;
           const diff = diffDaysYmd(start, end);
@@ -343,6 +346,7 @@ export default function TravelCalendarPanel({
           list.push({
             id: `visit-${cityId}-${v.id || start}`,
             kind: "visit",
+            record: v,
             cityId,
             name,
             province,
@@ -618,6 +622,14 @@ export default function TravelCalendarPanel({
                 </View>
               )}
 
+              {onVisitPhotos && (
+                <TossButton solid title="이 날짜에 사진 담기" icon="camera" style={{ minHeight: 48, borderRadius: 14 }}
+                  onPress={() => {
+                    const { cityId, record } = activeVisit;
+                    setActiveVisit(null);
+                    onVisitPhotos(cityId, record);
+                  }} />
+              )}
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <TossButton
                   small
@@ -628,7 +640,6 @@ export default function TravelCalendarPanel({
                 {onOpenFootprints && (
                   <TossButton
                     small
-                    solid
                     title="발자취 지도에서 수정"
                     icon="map"
                     onPress={() => {

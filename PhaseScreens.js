@@ -10,7 +10,7 @@ import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
 const maps = require("./maps.json");
-const { offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
+const { visitTripId, isVisitTrip, offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
 
 const MAP_ID_TO_PROVINCE = {
   서울특별시: "서울",
@@ -427,7 +427,9 @@ function MinimalTripRow({ trip, onPress, last }) {
   );
 }
 
-function extractDatedMapVisits(visitedCityMeta) {
+// 사진을 담으려고 여행으로 만든 기록은 그 여행으로 보여 주므로 뺀다.
+function extractDatedMapVisits(visitedCityMeta, trips = []) {
+  const tripIds = new Set(trips.map((t) => t.id));
   if (!visitedCityMeta || typeof visitedCityMeta !== "object") return [];
   const out = [];
   for (const [cityId, entry] of Object.entries(visitedCityMeta)) {
@@ -441,7 +443,7 @@ function extractDatedMapVisits(visitedCityMeta) {
         : [];
     for (const v of list) {
       const date = String(v?.date || "").trim();
-      if (!date) continue;
+      if (!date || tripIds.has(visitTripId(cityId, v))) continue;
       const endDate = String(v?.endDate || "").trim();
       let duration = "당일치기";
       if (endDate && endDate > date) {
@@ -451,7 +453,8 @@ function extractDatedMapVisits(visitedCityMeta) {
       const spots = Array.isArray(v?.spots) ? v.spots.map((s) => String(s || "").trim()).filter(Boolean) : [];
       out.push({
         isMapVisit: true,
-        id: `visit-${cityId}-${v.id || date}`,
+        id: visitTripId(cityId, v),
+        record: v,
         cityId,
         name,
         province,
@@ -466,15 +469,15 @@ function extractDatedMapVisits(visitedCityMeta) {
   return out;
 }
 
-function MapVisitRow({ visit, onPress, last }) {
+function MapVisitRow({ visit, onPress, onPhotos, last }) {
   const spotPreview = Array.isArray(visit.spots) && visit.spots.length ? visit.spots.join(", ") : "";
   const detail = [visit.province, visit.duration, spotPreview || visit.note || "발자취 기록"]
     .filter(Boolean)
     .join(" · ");
-  const dateHint = visit.endDate
-    ? `${visit.date.replaceAll("-", ".")} ~ ${visit.endDate.slice(5).replaceAll("-", ".")}`
-    : visit.date.replaceAll("-", ".");
+  // 기간은 detail에 있으므로, 좁은 화면에서 이름이 잘리지 않게 시작일만 보여 준다.
+  const dateHint = visit.date.replaceAll("-", ".");
   return (
+    <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: last ? 0 : 1, borderColor: theme.line }}>
     <TossPressable
       accessibilityLabel={`${visit.name} 발자취 기록 보기`}
       onPress={onPress}
@@ -482,14 +485,14 @@ function MapVisitRow({ visit, onPress, last }) {
       pressBg="#F2F4F6"
       scaleTo={0.98}
       style={{
+        flex: 1,
+        minWidth: 0,
         flexDirection: "row",
         alignItems: "center",
         gap: 13,
         minHeight: 74,
         paddingVertical: 14,
         paddingHorizontal: 6,
-        borderBottomWidth: last ? 0 : 1,
-        borderColor: theme.line,
       }}
     >
       <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={44} />
@@ -542,6 +545,13 @@ function MapVisitRow({ visit, onPress, last }) {
         </Text>
       </View>
     </TossPressable>
+    {onPhotos && !!visit.record && (
+      <TossPressable accessibilityLabel={`${visit.name} 발자취에 사진 담기`} onPress={() => onPhotos(visit.cityId, visit.record)} hoverBg={theme.greenSoftHover}
+        style={{ width: 44, height: 44, marginLeft: 4, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}>
+        <Icon name="camera" size={18} color={theme.greenDark} />
+      </TossPressable>
+    )}
+    </View>
   );
 }
 
@@ -557,6 +567,7 @@ function PassportStampPanel({
   selectedProvince,
   onSelectProvince,
   onSelectMapVisit,
+  onVisitPhotos,
   onOpenTrip,
   onCreateInProvince,
   embedded = false,
@@ -564,8 +575,9 @@ function PassportStampPanel({
 }) {
   const mapVisitsByProv = useMemo(() => {
     const out = {};
-    const dated = extractDatedMapVisits(visitedCityMeta);
-    const seenCities = new Set();
+    const dated = extractDatedMapVisits(visitedCityMeta, trips);
+    // 여행으로 만든 기록만 있는 도시를 '날짜 미기록'으로 다시 세지 않는다.
+    const seenCities = new Set(extractDatedMapVisits(visitedCityMeta).map((v) => v.cityId));
     for (const v of dated) {
       if (!v.province) continue;
       if (!out[v.province]) out[v.province] = [];
@@ -591,7 +603,7 @@ function PassportStampPanel({
       });
     }
     return out;
-  }, [visitedCities, visitedCityMeta]);
+  }, [visitedCities, visitedCityMeta, trips]);
 
   const counts = useMemo(() => {
     const map = {};
@@ -761,6 +773,7 @@ function PassportStampPanel({
                     key={t.id}
                     visit={t}
                     onPress={() => onSelectMapVisit?.(t.cityId)}
+                    onPhotos={onVisitPhotos}
                     last={idx === selectedRecords.length - 1}
                   />
                 ) : (
@@ -793,7 +806,7 @@ function PassportStampPanel({
   );
 }
 
-export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited }) {
+export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
   const [homeTab, setHomeTab] = useState("trips");
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
@@ -857,21 +870,21 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
   );
 
   const visibleList =
-    showAll || query.trim() || filter !== "전체" ? list : list.slice(0, PREVIEW_LIMIT);
+    showAll || query.trim() || filter !== "전체" ? list : list.filter((t, i) => i < PREVIEW_LIMIT || isVisitTrip(t));
 
   // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온 + 지도 발자취 날짜 기록)
   const datedMapVisits = useMemo(() => {
     if (isOverseas) return [];
     if (filter !== "전체" && filter !== "다녀온 여행") return [];
     const q = query.trim().toLowerCase();
-    return extractDatedMapVisits(visitedCityMeta).filter(
+    return extractDatedMapVisits(visitedCityMeta, trips).filter(
       (v) =>
         !q ||
         v.name.toLowerCase().includes(q) ||
         v.province.toLowerCase().includes(q) ||
         v.note.toLowerCase().includes(q),
     );
-  }, [visitedCityMeta, isOverseas, filter, query]);
+  }, [visitedCityMeta, trips, isOverseas, filter, query]);
 
   const timelineGroups = useMemo(() => {
     const upcoming = [];
@@ -1279,6 +1292,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                       key={t.id}
                       visit={t}
                       onPress={() => focusCityOnMap(t.cityId)}
+                      onPhotos={onVisitPhotos}
                       last={idx === group.items.length - 1}
                     />
                   ) : (
@@ -1345,6 +1359,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
       visitedCityMeta={visitedCityMeta}
       onOpenTrip={select}
       onOpenFootprints={(cityId) => focusCityOnMap(cityId)}
+      onVisitPhotos={onVisitPhotos}
     />
   );
 
@@ -1365,6 +1380,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
         selectedProvince={selectedProvince}
         onSelectProvince={setSelectedProvince}
         onSelectMapVisit={(cityId) => focusCityOnMap(cityId)}
+        onVisitPhotos={onVisitPhotos}
         onOpenTrip={select}
         onCreateInProvince={addForScope}
         embedded
@@ -1376,6 +1392,7 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
           visitedCities={visitedCities}
           visitedCityMeta={visitedCityMeta}
           onToggleVisited={onToggleVisited}
+          onVisitPhotos={onVisitPhotos}
           onOpenTrip={select}
           onCreateInCity={(prov, city) => add(prov, "domestic", city)}
           focusedProvince={selectedProvince}

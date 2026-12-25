@@ -2,7 +2,7 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
 const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews}=require("./photos");
 const {createInitialState}=require("./seed");
-const {syncStatePlaces,mergeLegacyGurye,mergeKitakyushu}=require("./model");
+const {syncStatePlaces,mergeLegacyGurye,mergeKitakyushu,createVisitTrip,findVisitTrip}=require("./model");
 const {validateState,repairState}=require("./backup");
 const {syncPayload,readPayload}=require("./syncLogic");
 const {mergeStates}=require("./mergeState");
@@ -129,4 +129,19 @@ test("files upload when allowed and are erased only after the grace period",()=>
  assert.equal(nextStep({op:"delete",at},{...all,used:false,settled:false}),"wait");
  assert.equal(nextStep({op:"delete",at},{...all,used:false}),"erase");
  assert.equal(nextStep({op:"delete",at},all),"forget");
+});
+test("a footprint visit becomes a dated trip that can hold photos",()=>{
+ const visit={id:"v1",date:"2026-05-03",endDate:"2026-05-05",spots:["죽녹원"],note:"좋았다"},t=createVisitTrip("전남:담양군",visit);
+ assert.deepEqual([t.name,t.province,t.municipality,t.days.length,t.basic.travelDate,t.basic.status],["담양","전남","담양군",3,"2026-05-03","여행 완료"]);
+ assert.equal(t.basic.memo,"다녀온 곳: 죽녹원\n좋았다");
+ assert.equal(photoDay(t,{id:"a",takenAt:"2026-05-04T10:00:00"}),2);
+ const state={...createInitialState(),visitedCities:["전남:담양군"],visitedCityMeta:{"전남:담양군":{visits:[visit]}}};
+ const add=p=>({...copy(state),destinations:[{...createVisitTrip("전남:담양군",visit),photos:[{id:p}]},...copy(state).destinations]});
+ const l=add("l"),r=add("r"),both=validateState(mergeStates(copy(state),l,r).state).destinations.filter(x=>x.id===t.id);
+ assert.equal(both.length,1);assert.deepEqual(both[0].photos.map(p=>p.id).sort(),["l","r"]);
+ assert.equal(findVisitTrip([t],"전남:담양군",visit),t);
+ assert.equal(findVisitTrip([],"전남:담양군",visit),undefined);
+ const own={id:"mine",name:"봄 여행",province:"전남",municipality:"담양군",basic:{travelDate:"2026-05-03"}};
+ assert.equal(findVisitTrip([own],"전남:담양군",visit),own);
+ assert.deepEqual([createVisitTrip("서울:서울",{id:"x",note:"m"})].map(x=>[x.name,x.days.length,x.basic.travelDate]),[["서울",1,""]]);
 });

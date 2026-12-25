@@ -208,6 +208,36 @@ function create(name, province, count, municipality) {
   t.ledger = Object.fromEntries(t.days.map((_, i) => ["day" + (i + 1), []]));
   return t;
 }
+// 발자취 방문 기록에 사진을 담을 때 쓰는 여행. 두 기기에서 따로 만들어도 하나로 합쳐지게 번호를 기록에서 정한다.
+const visitTripId = (cityId, visit) => `visit-${cityId}-${visit.id || visit.date}`;
+const isVisitTrip = (trip) => String(trip?.id).startsWith("visit-");
+function createVisitTrip(cityId, visit) {
+  const [province = "", city = ""] = String(cityId).split(":");
+  const date = dated(visit.date || "") ? visit.date : "";
+  const nights = date && dated(visit.endDate || "") ? (Date.parse(visit.endDate) - Date.parse(date)) / 86400000 : 0;
+  const count = Math.min(31, Math.max(1, nights + 1));
+  const trip = create(city.replace(/(시|군)$/, "") || province, province, count, city === province ? "" : city);
+  const spots = (Array.isArray(visit.spots) ? visit.spots : []).filter(Boolean);
+  return {
+    ...trip,
+    id: visitTripId(cityId, visit),
+    scope: "domestic",
+    basic: {
+      ...trip.basic,
+      status: "여행 완료",
+      travelDate: date,
+      memo: [spots.length ? "다녀온 곳: " + spots.join(", ") : "", visit.note || ""].filter(Boolean).join("\n"),
+    },
+    checklist: [],
+  };
+}
+// 이미 같은 날 같은 곳의 여행이 있으면 새로 만들지 않고 그 여행을 쓴다.
+function findVisitTrip(trips, cityId, visit) {
+  const wanted = createVisitTrip(cityId, visit);
+  return trips.find((t) => t.id === wanted.id) || trips.find((t) =>
+    wanted.basic.travelDate && t.basic?.travelDate === wanted.basic.travelDate && t.province === wanted.province &&
+    (t.name === wanted.name || (!!wanted.municipality && t.municipality === wanted.municipality)));
+}
 function merge(local, remote) {
   if (!remote?.destinations?.length || remote.version !== 7)
     throw Error("기존 앱의 버전 7 데이터가 필요해요.");
@@ -583,4 +613,4 @@ function mergeKitakyushu(local, raw) {
   };
 }
 
-module.exports = { samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, decodeFirestoreDoc, convertKitakyushuTrip, mergeLegacyGurye, mergeKitakyushu, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

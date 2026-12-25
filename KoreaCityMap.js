@@ -5,7 +5,7 @@ import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "
 import { Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");
-const { isTripCompleted } = require("./model");
+const { isTripCompleted, visitTripId } = require("./model");
 
 const METRO_PROVINCES = new Set([
   "서울",
@@ -729,6 +729,7 @@ export default function KoreaCityMap({
   trips = [],
   visitedCities = [],
   visitedCityMeta = {},
+  onVisitPhotos,
   onToggleVisited,
   onOpenTrip,
   onCreateInCity,
@@ -1054,7 +1055,9 @@ export default function KoreaCityMap({
     );
   };
 
-  const selectedVisits = selectedCity ? getCityVisits(visitedCityMeta[selectedCity.id]) : [];
+  const recordedVisits = selectedCity ? getCityVisits(visitedCityMeta[selectedCity.id]) : [];
+  // 사진을 담으려고 여행으로 만든 기록은 여행 목록에 이미 있다.
+  const selectedVisits = recordedVisits.filter((v) => !trips.some((t) => t.id === visitTripId(selectedCity.id, v)));
   const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === selectedCity.id);
 
   const openVisitEditor = (cityObj, targetVisit = null) => {
@@ -1293,6 +1296,20 @@ export default function KoreaCityMap({
                   )}
                 </View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  {onVisitPhotos && (
+                    <TossPressable
+                      accessibilityLabel="방문 기록에 사진 담기"
+                      onPress={() => {
+                        if (closeOnAction) setFullscreen(false);
+                        onVisitPhotos(selectedCity.id, v);
+                      }}
+                      hoverBg={theme.greenSoftHover}
+                      style={{ flexDirection: "row", gap: 4, height: 32, paddingHorizontal: 9, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}
+                    >
+                      <Icon name="camera" size={13} color={theme.greenDark} />
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>사진</Text>
+                    </TossPressable>
+                  )}
                   <TossPressable
                     accessibilityLabel="방문 기록 수정"
                     onPress={() => openVisitEditor(selectedCity, v)}
@@ -1422,7 +1439,7 @@ export default function KoreaCityMap({
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
               />
             )}
-            {isSelectedManual && selectedVisits.length === 0 && onToggleVisited && (
+            {isSelectedManual && recordedVisits.length === 0 && onToggleVisited && (
               <TossButton
                 small
                 title="해제"
