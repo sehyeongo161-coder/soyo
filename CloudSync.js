@@ -1,9 +1,8 @@
-import React,{useEffect,useRef,useState,useCallback} from "react";
-import {View,Text,Platform} from "react-native";
+import {useEffect,useRef,useState,useCallback} from "react";
+import {Platform} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore/lite";
-import {TossButton,TossPressable,theme,cardShadow} from "./ui";
 import {startAuth,signIn,signOutDevice} from "./syncAuth";
 const {FIREBASE_CONFIG}=require("./seed");
 const {syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
@@ -216,47 +215,4 @@ export function useCloudSync(data,applyCloud,isEditing) {
   await signIn(password);signedInRef.current=true;if(mounted.current)setAccess("open");sync();
  },[sync]);
  return {supported,ready,status,sync,access,login,logout:signOutDevice};
-}
-const muted={fontSize:13,color:theme.inkSub,lineHeight:20};
-const box={backgroundColor:theme.surface,borderRadius:24,padding:22,gap:12,...cardShadow};
-export default function CloudSyncPanel({cloud}){
- const [confirm,C]=useState(null);
- const {supported,status,sync}=cloud;
- const [prevKind,setPrevKind]=useState(status.kind);
- if(status.kind!==prevKind){setPrevKind(status.kind);C(null);}
- const isLinked=status.kind==="linked";
- const needsAction=["start","choose","conflict","error"].includes(status.kind);
- return <View style={box}>
-  <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}>
-   <Text style={{fontSize:18,fontWeight:"800",color:theme.ink}}>PC · 휴대폰 동기화</Text>
-   {supported&&<View style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:9,paddingVertical:4,borderRadius:99,backgroundColor:isLinked?theme.greenSoft:needsAction?theme.warnSoft:theme.inputBg}}>
-    <View style={{width:7,height:7,borderRadius:99,backgroundColor:isLinked?theme.green:needsAction?theme.warn:theme.gray}}/>
-    <Text style={{fontSize:11.5,fontWeight:"700",color:isLinked?theme.greenDark:needsAction?theme.warn:theme.inkSub}}>
-     {isLinked?"연동됨":needsAction?"확인 필요":"확인 중"}
-    </Text>
-   </View>}
-  </View>
-  <Text style={muted}>한 기기에서 &apos;이 기기 내용으로 클라우드 저장&apos;을 누르고, 다른 기기에서 &apos;클라우드 최신본 가져오기&apos;를 누르면 이후부터 자동으로 동기화돼요.</Text>
-  {!supported?<Text style={muted}>동기화 서버가 설정되지 않았어요. 이 기기의 여행은 그대로 유지돼요.</Text>:<>
-   {confirm==="push-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
-    <Text style={muted}>현재 이 기기의 여행·발자취·경비 전체로 클라우드를 덮어쓸까요? 이후 다른 기기도 이 내용으로 맞춰져요.</Text>
-    <TossButton solid title="네, 이 기기 내용으로 덮어쓰기" onPress={()=>{C(null);sync("push-force");}}/>
-    <TossButton title="취소" onPress={()=>C(null)}/>
-   </View>:confirm==="pull-force"?<View style={{gap:8,backgroundColor:theme.surfaceTint,padding:12,borderRadius:14}}>
-    <Text style={muted}>클라우드에 저장된 최신 여행으로 이 기기를 맞출까요? 이 기기에서 아직 동기화되지 않은 수정은 사라져요.</Text>
-    <TossButton solid title="네, 클라우드 최신본 가져오기" onPress={()=>{C(null);sync("pull-force");}}/>
-    <TossButton title="취소" onPress={()=>C(null)}/>
-   </View>:<View style={{gap:8}}>
-    <TossButton solid title="이 기기 내용으로 클라우드 저장" icon="upload" onPress={()=>C("push-force")}/>
-    <TossButton title="클라우드 최신본 가져오기" icon="download" onPress={()=>C("pull-force")}/>
-    <TossButton title="지금 동기화 확인" onPress={()=>sync()}/>
-    <View style={{paddingTop:6,borderTopWidth:1,borderColor:theme.line,marginTop:2}}>
-     <TossPressable accessibilityLabel="이 기기 잠그기" onPress={()=>cloud.logout().catch(()=>{})} hoverBg={theme.bg} pressBg={theme.line} style={{minHeight:42,borderRadius:12,alignItems:"center",justifyContent:"center"}}>
-      <Text style={{fontSize:13.5,fontWeight:"600",color:theme.gray}}>이 기기 잠그기</Text>
-     </TossPressable>
-    </View>
-   </View>}
-  </>}
-  {supported&&<Text accessibilityRole="alert" style={muted}>{status.text}</Text>}
- </View>;
 }

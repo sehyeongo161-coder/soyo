@@ -1858,62 +1858,6 @@ export function ExpensePanel({
   );
 }
 
-export function SettingsPanel({ download, downloadKitakyushu, busy, sync }) {
-  return (
-    <ScrollView
-      contentContainerStyle={{
-        padding: 24,
-        paddingBottom: 40,
-        maxWidth: 720,
-        width: "100%",
-        alignSelf: "center",
-        gap: 18,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 26,
-          fontWeight: "800",
-          color: theme.ink,
-          letterSpacing: -0.6,
-        }}
-      >
-        설정
-      </Text>
-      {sync}
-      <View style={box}>
-        <Text style={title}>기존 여행 가져오기</Text>
-        <Text style={muted}>
-          예전 국내·기타큐슈 여행 앱 기록을 가져와요. 이미 있는 여행은 건너뛰어요.
-        </Text>
-        <View style={{ gap: 8 }}>
-          <TossButton
-            title={busy ? "가져오는 중…" : "국내 여행 앱 기록 가져오기"}
-            icon="download"
-            onPress={busy ? undefined : download}
-            style={{ minHeight: 46, borderRadius: 14 }}
-          />
-          {downloadKitakyushu && (
-            <TossButton
-              title={busy ? "가져오는 중…" : "기타큐슈 여행 기록 가져오기"}
-              icon="globe"
-              onPress={busy ? undefined : downloadKitakyushu}
-              style={{ minHeight: 46, borderRadius: 14 }}
-            />
-          )}
-        </View>
-      </View>
-      <View style={box}>
-        <Text style={title}>저장 방식 안내</Text>
-        <Text style={muted}>
-          편집한 여행은 이 기기에 바로 저장되고, 인터넷이 연결되면 다른 기기와
-          자동으로 맞춰져요.
-        </Text>
-      </View>
-    </ScrollView>
-  );
-}
-
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const TRIP_STATUSES = ["후보", "계획 중", "확정", "여행 완료"];
 const QUICK_DAYS = [
