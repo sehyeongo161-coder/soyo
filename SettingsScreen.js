@@ -53,7 +53,7 @@ function Row({ icon, label, detail, value, tone, trailing = "chevron-right", onP
   );
 }
 
-export default function SettingsScreen({ cloud, download, downloadKitakyushu, busy }) {
+export default function SettingsScreen({ cloud }) {
   const { supported, status, sync } = cloud;
   const [confirm, setConfirm] = useState("");
   const [fixOpen, setFixOpen] = useState(false);
@@ -92,11 +92,6 @@ export default function SettingsScreen({ cloud, download, downloadKitakyushu, bu
           <Row icon="sync" label="동기화" value="사용 안 함" trailing="" disabled />
         </Group>
       )}
-
-      <Group title="예전 앱에서 가져오기" note="이미 있는 여행은 그대로 둬요.">
-        <Row icon="download-outline" label="구례 여행" value={busy ? "가져오는 중…" : ""} disabled={busy} onPress={download} />
-        <Row icon="download-outline" label="기타큐슈 여행" value={busy ? "가져오는 중…" : ""} disabled={busy} onPress={downloadKitakyushu} />
-      </Group>
 
       {(supported || Platform.OS === "web") && (
         <Group title="앱">

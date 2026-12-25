@@ -795,7 +795,7 @@ function PassportStampPanel({
   );
 }
 
-export function TripList({ trips, selectedId, select, add, openSettings, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
+export function TripList({ trips, selectedId, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
   const [homeTab, setHomeTab] = useState("trips");
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
@@ -1332,9 +1332,6 @@ export function TripList({ trips, selectedId, select, add, openSettings, width, 
                 F("전체");
               }}
             />
-          )}
-          {trips.length === 0 && openSettings && (
-            <TossButton small title="기존 여행 가져오기" icon="download" onPress={openSettings} />
           )}
         </View>
       )}

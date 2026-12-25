@@ -19,27 +19,21 @@ import { View, Text, Pressable, ScrollView, TextInput, Platform, ActivityIndicat
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
-import { initializeApp, getApps } from "firebase/app";
-import { getFirestore, doc, getDoc } from "firebase/firestore/lite";
 import MapHome, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 const {
   createInitialState,
   makeId,
-  REGIONS,
-  FIREBASE_CONFIG
+  REGIONS
 } = require("./seed");
 const {
   dated,
   offset,
   total,
   create,
-  decodeFirestoreDoc,
-  mergeLegacyGurye,
   createVisitTrip,
   findVisitTrip,
-  mergeKitakyushu,
   reorderDay,
   resolveTripMunicipality,
   isOverseasTrip,
@@ -187,7 +181,6 @@ function Planner() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, N] = useState("");
   const [err, E] = useState("");
-  const [busy, B] = useState(false);
   const [focus, focusOn] = useState(null);
   const [placeInfo, setPlaceInfo] = useState(null);
   const scroll = useRef();
@@ -601,51 +594,6 @@ function Planner() {
       patch({ candidates: saveCandidate(t, v, original) });
     }, original && savedPlaceDays(t,original).length === 0 ? () => patch({ candidates: removeCandidate(t, original) }) : null,
     { kind: "candidate", manualPlace: !!values.manualPlace, submitLabel: original ? "저장하기" : "장소 저장하기" });
-  }
-  async function fetchPublicFirestore(path) {
-    const res = await fetch(`https://firestore.googleapis.com/v1/projects/kitakyushu-trip/databases/(default)/documents/${path}`);
-    if (!res.ok) throw Error("Firestore read failed");
-    return decodeFirestoreDoc(await res.json());
-  }
-  async function download() {
-    B(true);
-    try {
-      let raw = null;
-      if (FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId) {
-        try {
-          const app = getApps()[0] || initializeApp(FIREBASE_CONFIG);
-          const snap = await getDoc(doc(getFirestore(app), "domestic-travel", "planner-state"));
-          raw = snap.data();
-        } catch {
-          raw = null;
-        }
-      }
-      if (!raw) raw = await fetchPublicFirestore("domestic-travel/planner-state");
-      const before = latestData.current, kept = mergeLegacyGurye(before, raw).destinations === before.destinations;
-      set(current => mergeLegacyGurye(current, raw));
-      D(0);
-      P(2);
-      N(kept ? "구례 여행은 이미 있어서 그대로 두었어요." : "구례 여행 기록(장소 22곳·경비·준비물)을 깔끔하게 가져왔어요.");
-    } catch {
-      N("가져오지 못했어요. 인터넷 연결을 확인해 주세요.");
-    } finally {
-      B(false);
-    }
-  }
-  async function downloadKitakyushu() {
-    B(true);
-    try {
-      const raw = await fetchPublicFirestore("trips/kitakyushu");
-      const before = latestData.current, kept = mergeKitakyushu(before, raw).destinations === before.destinations;
-      set(current => mergeKitakyushu(current, raw));
-      D(0);
-      P(2);
-      N(kept ? "기타큐슈 여행은 이미 있어서 그대로 두었어요." : "기타큐슈 여행(일정·장소·준비물·경비)을 가져왔어요.");
-    } catch {
-      N("기타큐슈 여행을 가져오지 못했어요. 인터넷 연결을 확인해 주세요.");
-    } finally {
-      B(false);
-    }
   }
   const changeDay = i => {
     focusOn(null);
@@ -1155,7 +1103,7 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} openSettings={() => P(4)} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} download={download} downloadKitakyushu={downloadKitakyushu} busy={busy} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+ {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
