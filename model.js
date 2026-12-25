@@ -539,6 +539,8 @@ function mergeLegacyGurye(local, remote) {
   const rawGurye = remote.destinations.find((d) => d.name === "구례");
   if (!rawGurye) throw Error("기존 앱에서 구례 여행을 찾지 못했어요.");
   const legacyId = "legacy-" + rawGurye.id;
+  // 이미 가져온 여행에는 그 뒤에 고친 일정과 사진이 있으므로 덮어쓰지 않는다.
+  if (local.destinations.some((x) => x.id === legacyId)) return { ...local, selectedId: legacyId };
   const cleaned = {
     ...rawGurye,
     id: legacyId,
@@ -559,7 +561,7 @@ function mergeLegacyGurye(local, remote) {
   };
   // 이전에 일괄 가져오기된 legacy-destination-* 샘플들과, 경비·날짜 없는 기본 시드 구례를 정리해 구례가 딱 1개만 남게 함
   const rest = local.destinations.filter((x) => {
-    if (x.id === legacyId) return false;
+    if (x.photos?.length) return true;
     if (String(x.id).startsWith("legacy-destination-")) return false;
     if (x.name === "구례" && !x.basic?.travelDate && total(x) === 0) return false;
     return true;
@@ -573,11 +575,11 @@ function mergeLegacyGurye(local, remote) {
 
 function mergeKitakyushu(local, raw) {
   const trip = convertKitakyushuTrip(raw);
-  const rest = local.destinations.filter((x) => x.id !== trip.id);
+  if (local.destinations.some((x) => x.id === trip.id)) return { ...local, selectedId: trip.id };
   return {
     ...local,
     selectedId: trip.id,
-    destinations: [trip, ...rest],
+    destinations: [trip, ...local.destinations],
   };
 }
 

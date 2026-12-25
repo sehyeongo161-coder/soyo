@@ -1,8 +1,8 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews}=require("./photos");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews}=require("./photos");
 const {createInitialState}=require("./seed");
-const {syncStatePlaces}=require("./model");
+const {syncStatePlaces,mergeLegacyGurye,mergeKitakyushu}=require("./model");
 const {validateState,repairState}=require("./backup");
 const {syncPayload,readPayload}=require("./syncLogic");
 const {mergeStates}=require("./mergeState");
@@ -76,6 +76,29 @@ test("adding always reports where photos went and why any failed",()=>{
  assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 · 5.3 일 1장, 날짜 미정 1장)");
  assert.match(addedMessage(t,[],["open"]),/^1장은 담지 못했어요. .*JPG/);
  assert.match(addedMessage(t,[s("a")],["?","store"]),/1장을 담았어요[^]*2장은 담지 못했어요/);
+});
+test("the added notice matches where the album really puts photos without a trip date",()=>{
+ const added=[{id:"a",owner:"세현",takenAt:"2026-05-03T10:00:00"},{id:"b",owner:"세현",savedAt:"2026-05-03T12:00:00"}],t=trip([],"");
+ assert.match(addedMessage(t,added,[]),/1일차 · 5\.3 일 1장, 날짜 미정 1장/);
+ assert.deepEqual(groupPhotos({...t,photos:added}).map(g=>g.photos.length),[1,1]);
+});
+test("a photo deleted before upload is uploaded if a merge brings it back, else erased",()=>{
+ const job=removalJob("a",{id:"a",op:"put",at:1},1000),at=used=>nextStep(job,{used,canUpload:true,settled:true,now:1000+GRACE});
+ assert.equal(at(true),"upload");assert.equal(at(false),"erase");
+ assert.equal(nextStep(job,{used:false,canUpload:true,settled:true,now:2000}),"wait");
+ assert.equal(removalJob("a",undefined,1).op,"delete");
+ assert.equal(removalJob("a",{op:"delete",at:0},1).op,"delete");
+});
+test("importing an old trip again leaves the existing trip and its photos alone",()=>{
+ const photos=[{id:"p"}],old={version:7,destinations:[{id:"destination-1",name:"구례",days:[],basic:{}}]};
+ const base=createInitialState(),first=mergeLegacyGurye(base,old);
+ first.destinations[0].photos=photos;
+ const again=mergeLegacyGurye(first,old);
+ assert.equal(again.destinations,first.destinations);assert.equal(again.selectedId,"legacy-destination-1");
+ const local={...base,destinations:[{id:"legacy-destination-9",name:"x",photos},...base.destinations]};
+ assert.ok(mergeLegacyGurye(local,old).destinations.some(t=>t.photos===photos));
+ const raw={tripData:[{activities:[]}]},k=mergeKitakyushu(base,raw);k.destinations[0].photos=photos;
+ assert.equal(mergeKitakyushu(k,raw).destinations,k.destinations);
 });
 test("resizing keeps the ratio and never enlarges",()=>{
  assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});

@@ -97,6 +97,7 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
   const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
   const [panel, setPanel] = useState("");
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const at = Math.min(index, photos.length - 1);
   const photo = photos[at];
   const go = (next) => {
@@ -119,8 +120,10 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
   const save = async () => {
     setMessage("");
+    setSaving(true);
     try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload); }
-    catch { setMessage("사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
+    catch (error) { setMessage(error?.message === "tap-again" ? "사진을 받아 두었어요. 저장 버튼을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
+    setSaving(false);
   };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -176,7 +179,7 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
                   <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
                   <Icon name={panel === "info" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
                 </TossPressable>
-                <RoundButton label="사진 저장" icon="download-outline" onPress={save} />
+                <RoundButton label="사진 저장" icon="download-outline" disabled={saving} onPress={save} />
                 <RoundButton label="사진 삭제" icon="trash-outline" onPress={() => setPanel("delete")} />
               </View>
             </>}

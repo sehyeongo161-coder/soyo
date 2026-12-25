@@ -6,7 +6,7 @@ import RecoveryScreen from "./RecoveryScreen";
 import PasswordScreen from "./PasswordScreen";
 import CloudSyncPanel, {useCloudSync, META_KEY} from "./CloudSync";
 import PhotoAlbum from "./PhotoAlbum";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
 const {syncPayload}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
@@ -618,11 +618,11 @@ function Planner() {
         }
       }
       if (!raw) raw = await fetchPublicFirestore("domestic-travel/planner-state");
-      mergeLegacyGurye(data, raw);
+      const before = latestData.current, kept = mergeLegacyGurye(before, raw).destinations === before.destinations;
       set(current => mergeLegacyGurye(current, raw));
       D(0);
       P(2);
-      N("구례 여행 기록(장소 22곳·경비·준비물)을 깔끔하게 가져왔어요.");
+      N(kept ? "구례 여행은 이미 있어서 그대로 두었어요." : "구례 여행 기록(장소 22곳·경비·준비물)을 깔끔하게 가져왔어요.");
     } catch {
       N("가져오지 못했어요. 인터넷 연결을 확인해 주세요.");
     } finally {
@@ -633,11 +633,11 @@ function Planner() {
     B(true);
     try {
       const raw = await fetchPublicFirestore("trips/kitakyushu");
-      mergeKitakyushu(data, raw);
+      const before = latestData.current, kept = mergeKitakyushu(before, raw).destinations === before.destinations;
       set(current => mergeKitakyushu(current, raw));
       D(0);
       P(2);
-      N("기타큐슈 여행(일정·장소·준비물·경비)을 가져왔어요.");
+      N(kept ? "기타큐슈 여행은 이미 있어서 그대로 두었어요." : "기타큐슈 여행(일정·장소·준비물·경비)을 가져왔어요.");
     } catch {
       N("기타큐슈 여행을 가져오지 못했어요. 인터넷 연결을 확인해 주세요.");
     } finally {
@@ -757,6 +757,10 @@ function Planner() {
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
   const addPhotos = async owner => {
     const files = await pickPhotos(setPhotoWait);
+    if (!files.length) return;
+    // 담는 동안 여행이 지워지거나 다른 여행으로 옮겨 갈 수 있어 그때그때 다시 찾는다.
+    const findTrip = () => latestData.current.destinations.find(x => x.id === t.id);
+    let tripGone = !findTrip();
     const room = MAX_PHOTOS - photoIds(latestData.current).size;
     if (files.length > room) {
       N(room > 0 ? `사진은 모두 합쳐 ${MAX_PHOTOS.toLocaleString("ko-KR")}장까지 담을 수 있어요. 지금은 ${room}장까지 고를 수 있어요.` : `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
@@ -764,11 +768,13 @@ function Planner() {
     }
     N("");
     const added = [], failures = [];
-    for (let i = 0; i < files.length; i++) {
+    for (let i = 0; i < files.length && !tripGone; i++) {
       setPhotoJob({ done: i, total: files.length });
       markProgress({ done: i, total: files.length });
       try {
         const photo = { ...await addPhoto(files[i]), owner, ...(albumDay !== "all" && albumDay > 0 ? { day: albumDay } : {}) };
+        // 넣을 여행이 없으면 멈춘다. 방금 저장한 파일은 7일 뒤 스스로 지워진다.
+        if (!findTrip()) { tripGone = true; break; }
         patch(x => ({ photos: [...tripPhotos(x), photo] }));
         added.push(photo);
       } catch (error) {
@@ -782,7 +788,9 @@ function Planner() {
     }
     markProgress(null);
     setPhotoJob(null);
-    N(addedMessage(t, added, failures));
+    const target = findTrip();
+    if (tripGone || !target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
+    N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
   };
   const removePhoto = id => {
     patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
@@ -1061,6 +1069,7 @@ function Planner() {
   </View>;
   const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
     {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
+      : photoWait !== "idle" ? <TossButton icon="x" title="그만 기다리고 다시 고르기" onPress={cancelPicking} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
   </View> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,

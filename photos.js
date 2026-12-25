@@ -75,8 +75,8 @@ function dayLabel(trip, day, start = albumStart(trip)) {
   return start ? `${day}일차 · ${shortDate(Date.parse(start) + (day - 1) * DAY)}` : `${day}일차`;
 }
 // view는 "all", 일차 번호, 0(날짜 미정과 여행 기간 밖) 중 하나다.
-function groupPhotos(trip, owner = ALL_PHOTOS, view = "all") {
-  const groups = new Map(), start = albumStart(trip);
+function groupPhotos(trip, owner = ALL_PHOTOS, view = "all", start = albumStart(trip)) {
+  const groups = new Map();
   for (const photo of photosOf(trip, owner)) {
     const day = photoDay(trip, photo, start);
     if (view !== "all" && view !== day) continue;
@@ -108,7 +108,7 @@ function dayViews(trip, owner = ALL_PHOTOS) {
 function addedMessage(trip, added, failures) {
   const lines = [];
   if (added.length) {
-    const places = groupPhotos({...trip, basic: {...trip.basic, travelDate: albumStart({...trip, photos: [...tripPhotos(trip), ...added]})}, photos: added}).map(g => `${g.label} ${g.photos.length}장`);
+    const places = groupPhotos({...trip, photos: added}, ALL_PHOTOS, "all", albumStart({...trip, photos: [...tripPhotos(trip), ...added]})).map(g => `${g.label} ${g.photos.length}장`);
     lines.push(`${photoOwner(added[0])} 사진 ${added.length}장을 담았어요. (${places.join(", ")})`);
   }
   if (failures.length) {
@@ -123,6 +123,9 @@ function addedMessage(trip, added, failures) {
   }
   return lines.join("\n");
 }
+// 지운 사진에 남겨 둘 할 일. 아직 올리지 못한 사진은 올릴 일을 그대로 두어, 합쳐지며 되살아나면 이어서 올린다.
+// 되살아나지 않으면 nextStep이 7일 뒤에 똑같이 없앤다.
+const removalJob = (id, previous, at) => ({id, op: previous?.op === "put" ? "put" : "delete", at});
 // 긴 변을 줄인 크기. 원본보다 키우지 않는다.
 function fitSize(width, height, longest) {
   const scale = Math.min(1, longest / Math.max(width, height));
@@ -135,4 +138,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, nextStep};
+module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};

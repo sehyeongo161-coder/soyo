@@ -1,6 +1,6 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDoc, writeBatch, serverTimestamp, Bytes } from "firebase/firestore/lite";
-const { readTakenAt, fitSize, nextStep } = require("./photos");
+const { readTakenAt, fitSize, removalJob, nextStep } = require("./photos");
 const { makeId } = require("./seed");
 
 export const PHOTOS_SUPPORTED = true;
@@ -22,7 +22,8 @@ function openDb() {
     };
     request.onsuccess = () => {
       const db = request.result;
-      db.onversionchange = () => db.close();
+      // 직접 닫으면 onclose가 오지 않으므로 다음에 다시 열게 한다.
+      db.onversionchange = () => { opening = null; db.close(); };
       db.onclose = () => { opening = null; };
       resolve(db);
     };
@@ -31,12 +32,19 @@ function openDb() {
   return opening;
 }
 async function withDb(mode, work) {
-  const db = await openDb();
+  const start = async () => (await openDb()).transaction(["files", "jobs"], mode);
+  // 휴대폰이 쉬는 동안 보관함 연결을 끊었으면 한 번 다시 연다.
+  const tx = await start().catch((error) => {
+    if (error?.name !== "InvalidStateError") throw error;
+    opening = null;
+    return start();
+  });
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["files", "jobs"], mode);
     let result;
     tx.oncomplete = () => resolve(result?.result);
-    tx.onerror = tx.onabort = () => reject(tx.error);
+    // 요청이 실패한 순간에는 tx.error가 비어 있어, 저장 공간 부족을 알아보려면 요청의 오류를 봐야 한다.
+    tx.onerror = (event) => reject(event.target?.error || tx.error);
+    tx.onabort = () => reject(tx.error);
     result = work(tx.objectStore("files"), tx.objectStore("jobs"));
   });
 }
@@ -52,6 +60,7 @@ const finishJob = (job) => withDb("readwrite", (files, jobs) => {
 // 그사이 cancel을 먼저 보내거나 change를 빠뜨리는 경우가 있어, 돌아온 뒤에는 입력칸을 직접 확인한다.
 // onState: "waiting"(기다리는 중) → "idle"(취소했거나 받음) 또는 "late"(오래 걸림)
 let stopPicking = null;
+export const cancelPicking = () => stopPicking?.();
 export function pickPhotos(onState) {
   stopPicking?.();
   return new Promise((resolve) => {
@@ -64,20 +73,17 @@ export function pickPhotos(onState) {
     input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
     let poll = null, returnedAt = 0, cancelled = false, told = "idle";
     const tell = (state) => { if (state !== told) { told = state; onState(state); } };
-    const stop = () => {
+    const stop = (files = []) => {
       clearInterval(poll);
+      clearPicking();
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
       input.remove();
       stopPicking = null;
       tell("idle");
-    };
-    const take = () => {
-      if (!input.files.length) return;
-      const files = [...input.files];
-      stop();
       resolve(files);
     };
+    const take = () => { if (input.isConnected && input.files.length) stop([...input.files]); };
     const check = () => {
       take();
       if (!input.isConnected) return;
@@ -126,14 +132,20 @@ export function interruptedPhotos() {
 }
 // 어느 단계에서 실패하거나 멈췄는지 화면에 알릴 수 있게 표시한다.
 async function step(name, seconds, work) {
-  let timer;
   try {
-    return await Promise.race([work(), new Promise((_, reject) => {
-      timer = setTimeout(() => reject(Error("timeout")), seconds * 1000);
-    })]);
+    return await withTimeout(seconds, work);
   } catch (error) {
     if (error?.name === "QuotaExceededError") throw error;
     throw Object.assign(Error(name), { step: name, cause: error });
+  }
+}
+// 응답 없이 멈춘 작업이 뒤의 사진까지 막지 않게 한다. code는 연결 문제로 다루도록 Firestore와 맞춘다.
+async function withTimeout(seconds, work) {
+  let timer;
+  try {
+    return await Promise.race([work(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(Error("timeout"), { code: "unavailable" })), seconds * 1000);
+    })]);
   } finally {
     clearTimeout(timer);
   }
@@ -210,23 +222,33 @@ export async function addPhoto(file) {
 export async function removePhotos(ids) {
   if (!ids.length) return;
   const at = Date.now();
-  await withDb("readwrite", (files, jobs) => { for (const id of ids) jobs.put({ id, op: "delete", at }); });
+  await withDb("readwrite", (files, jobs) => { for (const id of ids) {
+      const request = jobs.get(id);
+      request.onsuccess = () => jobs.put(removalJob(id, request.result, at));
+    }
+  });
 }
 
 // ---- 공동 저장소(Firestore) ----
 const cloudDb = () => getFirestore(getApps()[0]);
 let running = 0;
 const waiting = [];
-async function limited(work) {
-  if (running >= 6) await new Promise((resolve) => waiting.push(resolve));
-  running++;
-  try { return await work(); } finally { running--; waiting.shift()?.(); }
+// 크게 보거나 저장하려는 사진(urgent)은 줄 서 있는 작은 사진들보다 먼저 받는다.
+async function limited(urgent, work) {
+  if (running < 6) running++;
+  else await new Promise((resolve) => urgent ? waiting.unshift(resolve) : waiting.push(resolve));
+  try { return await withTimeout(45, work); }
+  finally {
+    // 기다리던 작업이 있으면 자리를 그대로 넘긴다.
+    const next = waiting.shift();
+    if (next) next(); else running--;
+  }
 }
 // 기기에 없으면 공동 저장소에서 받아 기기에 남긴다. 다른 기기가 아직 올리지 못한 사진은 null이다.
 export async function loadPhoto(id, kind, canDownload) {
   let bytes = await readFile(id, kind).catch(() => null);
   if (!bytes && canDownload) {
-    bytes = await limited(async () => {
+    bytes = await limited(kind === "full", async () => {
       const snap = await getDoc(doc(cloudDb(), COLLECTIONS[kind], id));
       return snap.exists() ? new Uint8Array(snap.data().data.toUint8Array()).buffer : null;
     });
@@ -235,18 +257,25 @@ export async function loadPhoto(id, kind, canDownload) {
   return bytes ? new Blob([bytes], { type: "image/jpeg" }) : null;
 }
 export async function savePhoto(id, name, canDownload) {
+  const onDevice = !!await readFile(id, "full").catch(() => null);
   const blob = await loadPhoto(id, "full", canDownload);
   if (!blob) throw Error("missing");
   const file = new File([blob], name, { type: "image/jpeg" });
   // 휴대폰에서는 공유 창의 '이미지 저장'이 사진 앱으로 바로 들어간다.
   if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; }
-    catch (error) { if (error?.name === "AbortError") return; }
+    catch (error) {
+      if (error?.name === "AbortError") return;
+      // 내려받는 사이 누른 지 오래됐다고 보고 공유 창을 막은 경우다. 이제 기기에 있으니 다시 누르면 바로 열린다.
+      if (error?.name === "NotAllowedError" && !onDevice) throw Error("tap-again");
+    }
   }
   const url = URL.createObjectURL(blob), link = document.createElement("a");
   link.href = url;
   link.download = name;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 async function upload(id) {
@@ -257,13 +286,13 @@ async function upload(id) {
   for (const [kind, bytes] of [["full", full], ["thumb", thumb]]) {
     batch.set(doc(db, COLLECTIONS[kind], id), { schema: 1, data: Bytes.fromUint8Array(new Uint8Array(bytes)), updatedAt: serverTimestamp() });
   }
-  await batch.commit();
+  await withTimeout(90, () => batch.commit());
 }
 async function erase(id, inCloud) {
   if (inCloud) {
     const db = cloudDb(), batch = writeBatch(db);
     for (const name of Object.values(COLLECTIONS)) batch.delete(doc(db, name, id));
-    await batch.commit();
+    await withTimeout(90, () => batch.commit());
   }
   await withDb("readwrite", (files) => { files.delete(id + ":full"); files.delete(id + ":thumb"); });
 }
@@ -297,7 +326,7 @@ export function runUploads(getContext, onChange) {
           continue;
         }
         await finishJob(job);
-        if (step === "upload") onChange({ pending: --pending, error });
+        if (step === "upload") onChange({ pending: pending = Math.max(0, pending - 1), error });
       }
     } catch (failure) {
       error = uploadMessage(failure);
