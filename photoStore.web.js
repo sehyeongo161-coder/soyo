@@ -48,12 +48,13 @@ const finishJob = (job) => withDb("readwrite", (files, jobs) => {
 });
 
 // ---- 사진 고르기와 줄이기 ----
-// 일부 휴대폰은 사진을 준비하는 동안 cancel을 먼저 보낸다. 취소로 보고 정리하면 뒤따라온 사진을 잃으므로
-// cancel은 듣지 않고, 입력칸은 다음에 고를 때까지 남겨 둔다. 정말 취소했으면 아무 일도 일어나지 않는다.
-let lastInput = null;
-export function pickPhotos() {
+// 여러 장을 고르면 휴대폰이 사진을 변환하고 내려받느라 창이 닫힌 뒤 한참 있다가 넘겨주기도 한다.
+// 그사이 cancel을 먼저 보내거나 change를 빠뜨리는 경우가 있어, 돌아온 뒤에는 입력칸을 직접 확인한다.
+// onState: "waiting"(기다리는 중) → "idle"(취소했거나 받음) 또는 "late"(오래 걸림)
+let stopPicking = null;
+export function pickPhotos(onState) {
+  stopPicking?.();
   return new Promise((resolve) => {
-    lastInput?.remove();
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
@@ -61,11 +62,67 @@ export function pickPhotos() {
     input.tabIndex = -1;
     input.setAttribute("aria-hidden", "true");
     input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
-    input.addEventListener("change", () => resolve([...input.files]));
-    lastInput = input;
+    let poll = null, returnedAt = 0, cancelled = false, told = "idle";
+    const tell = (state) => { if (state !== told) { told = state; onState(state); } };
+    const stop = () => {
+      clearInterval(poll);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+      input.remove();
+      stopPicking = null;
+      tell("idle");
+    };
+    const take = () => {
+      if (!input.files.length) return;
+      const files = [...input.files];
+      stop();
+      resolve(files);
+    };
+    const check = () => {
+      take();
+      if (!input.isConnected) return;
+      const seconds = (Date.now() - returnedAt) / 1000;
+      if (seconds > 300) stop();
+      else if (cancelled) tell("idle");
+      else if (seconds > 60) tell("late");
+      else if (seconds > 1.5) tell("waiting");
+    };
+    const back = () => {
+      if (document.visibilityState === "hidden" || poll) return;
+      clearPicking();
+      returnedAt = Date.now();
+      poll = setInterval(check, 500);
+    };
+    input.addEventListener("change", take);
+    input.addEventListener("input", take);
+    input.addEventListener("cancel", () => { cancelled = true; clearPicking(); tell("idle"); });
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    stopPicking = stop;
     document.body.appendChild(input);
+    markProgress({ picking: true });
     input.click();
   });
+}
+// 사진이 많아 브라우저가 앱을 다시 시작시키면 화면의 안내도 사라진다. 어디까지 했는지 남겨 다음에 알려 준다.
+const PROGRESS_KEY = "soyo.photos.progress.v1";
+export function markProgress(value) {
+  try {
+    if (value) sessionStorage.setItem(PROGRESS_KEY, JSON.stringify(value));
+    else sessionStorage.removeItem(PROGRESS_KEY);
+  } catch {}
+}
+function clearPicking() {
+  try { if (JSON.parse(sessionStorage.getItem(PROGRESS_KEY) || "null")?.picking) markProgress(null); } catch {}
+}
+export function interruptedPhotos() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(PROGRESS_KEY) || "null");
+    markProgress(null);
+    if (value?.picking) return "사진을 고르는 동안 앱이 다시 시작됐어요. 휴대폰 메모리가 부족하면 생겨요. 다른 앱을 닫고 조금씩 나눠 골라 주세요.";
+    if (value?.total) return `사진 ${value.total}장 중 ${value.done}장을 담은 뒤 앱이 다시 시작됐어요. 나머지는 조금씩 나눠 골라 주세요.`;
+  } catch {}
+  return "";
 }
 // 어느 단계에서 실패하거나 멈췄는지 화면에 알릴 수 있게 표시한다.
 async function step(name, seconds, work) {
@@ -96,6 +153,14 @@ async function decode(file) {
     URL.revokeObjectURL(url);
   }
 }
+// toBlob은 화면이 바쁘면 한 장에 몇 초씩 미뤄져 여러 장을 담을 때 멈춘 것처럼 보인다. toDataURL은 바로 끝난다.
+function encodeJpeg(canvas, quality) {
+  const url = canvas.toDataURL("image/jpeg", quality);
+  if (!url.startsWith("data:image/jpeg")) throw Error("encode failed");
+  const text = atob(url.slice(url.indexOf(",") + 1)), bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes.buffer;
+}
 // 다시 그려 저장하므로 원본에 있던 위치 정보는 남지 않는다.
 async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
   let longest = edge;
@@ -110,30 +175,37 @@ async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
     pen.imageSmoothingQuality = "high";
     pen.drawImage(source, 0, 0, width, height);
     for (const quality of [0.82, 0.7, 0.55]) {
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-      if (!blob) throw Error("encode failed");
-      if (blob.size <= limit) return { canvas, width, height, bytes: await blob.arrayBuffer() };
+      const bytes = encodeJpeg(canvas, quality);
+      if (bytes.byteLength <= limit) return { canvas, width, height, bytes };
     }
     canvas.width = canvas.height = 0;
     longest = Math.round(longest * 0.75);
   }
   throw Error("too large");
 }
+// 촬영 시각과 같은 형식의 이 기기 현지 시각.
+function localTime(ms) {
+  const d = new Date(ms || Date.now());
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
 export async function addPhoto(file) {
-  const takenAt = readTakenAt(await step("read", 60, () => file.slice(0, 524288).arrayBuffer()));
+  let takenAt = readTakenAt(await step("read", 60, () => file.slice(0, 524288).arrayBuffer()));
+  // HEIC는 촬영 정보가 파일 뒤쪽에 있을 수 있다.
+  if (!takenAt && /hei[cf]/i.test(file.type + file.name)) takenAt = readTakenAt(await step("read", 60, () => file.arrayBuffer()));
   const image = await step("open", 60, () => decode(file));
   const full = await step("shrink", 60, () => shrink(image, image.naturalWidth, image.naturalHeight, FULL_EDGE, MAX_FULL_BYTES));
   const thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
   // 여러 장을 이어서 처리해도 휴대폰 메모리가 넘치지 않게 바로 비운다.
   for (const { canvas } of [full, thumb]) canvas.width = canvas.height = 0;
+  image.src = "";
   const id = makeId(), at = Date.now();
   await step("store", 20, () => withDb("readwrite", (files, jobs) => {
     files.put(full.bytes, id + ":full");
     files.put(thumb.bytes, id + ":thumb");
     jobs.put({ id, op: "put", at });
   }));
-  return { id, width: full.width, height: full.height, addedAt: at, ...(takenAt ? { takenAt } : {}) };
+  return { id, width: full.width, height: full.height, addedAt: at, ...(takenAt ? { takenAt } : { savedAt: localTime(file.lastModified) }) };
 }
 export async function removePhotos(ids) {
   if (!ids.length) return;
@@ -215,8 +287,15 @@ export function runUploads(getContext, onChange) {
         const { ids, shared, canUpload, settled } = getContext();
         const step = nextStep(job, { used: ids.has(job.id), canUpload: shared && canUpload, settled: !shared || (canUpload && settled), now: Date.now() });
         if (step === "wait") continue;
-        if (step === "upload") await upload(job.id);
-        if (step === "erase") await erase(job.id, shared);
+        try {
+          if (step === "upload") await upload(job.id);
+          if (step === "erase") await erase(job.id, shared);
+        } catch (failure) {
+          // 권한·한도·연결 문제는 모두 똑같이 실패하므로 멈추고, 한 장만의 문제면 다음 사진을 이어서 올린다.
+          if (!navigator.onLine || ["permission-denied", "resource-exhausted", "unavailable", "unauthenticated"].includes(failure?.code)) throw failure;
+          error = uploadMessage(failure);
+          continue;
+        }
         await finishJob(job);
         if (step === "upload") onChange({ pending: --pending, error });
       }

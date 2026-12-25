@@ -3,6 +3,8 @@ export const PHOTOS_SUPPORTED = false;
 export const NO_UPLOADS = { pending: 0, error: "" };
 const unavailable = async () => { throw Error("사진첩은 웹에서만 쓸 수 있어요."); };
 export const pickPhotos = async () => [];
+export const markProgress = () => {};
+export const interruptedPhotos = () => "";
 export const addPhoto = unavailable;
 export const removePhotos = async () => {};
 export const loadPhoto = async () => null;

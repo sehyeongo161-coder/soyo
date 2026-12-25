@@ -6,7 +6,7 @@ import RecoveryScreen from "./RecoveryScreen";
 import PasswordScreen from "./PasswordScreen";
 import CloudSyncPanel, {useCloudSync, META_KEY} from "./CloudSync";
 import PhotoAlbum from "./PhotoAlbum";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, removePhotos, runUploads } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
 const {syncPayload}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
@@ -51,7 +51,7 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, addedMessage } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, addedMessage, dayViews } = require("./photos");
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
@@ -194,6 +194,8 @@ function Planner() {
   const cloud = useCloudSync(data,restoreCloud,isEditing);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
+  const [photoDayView, setPhotoDayView] = useState("all");
+  const [photoWait, setPhotoWait] = useState("idle");
   const [uploads, setUploads] = useState(NO_UPLOADS);
   const photosOnline = cloud.supported && cloud.ready && cloud.access === "open";
   const photoCloud = useRef({ shared: false, canUpload: false, settled: false });
@@ -213,6 +215,8 @@ function Planner() {
   useEffect(() => {
     injectWebStyles();
     (async () => {
+      const interrupted = interruptedPhotos();
+      if (interrupted) N(interrupted);
       try {
         const v2 = await AsyncStorage.getItem(key);
         const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
@@ -344,6 +348,7 @@ function Planner() {
     setMobileMap(false);
     setEditingChecklist(false);
     setExpenseScope("day");
+    setPhotoDayView("all");
     D(0);
     P(0);
     M(initialMode);
@@ -748,9 +753,10 @@ function Planner() {
     ? placeGroups
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
+  const photoDays = dayViews(t, photoView);
+  const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
   const addPhotos = async owner => {
-    const files = await pickPhotos();
-    if (!files.length) { N("고른 사진을 받지 못했어요. 다시 골라 주세요."); return; }
+    const files = await pickPhotos(setPhotoWait);
     const room = MAX_PHOTOS - photoIds(latestData.current).size;
     if (files.length > room) {
       N(room > 0 ? `사진은 모두 합쳐 ${MAX_PHOTOS.toLocaleString("ko-KR")}장까지 담을 수 있어요. 지금은 ${room}장까지 고를 수 있어요.` : `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
@@ -760,8 +766,9 @@ function Planner() {
     const added = [], failures = [];
     for (let i = 0; i < files.length; i++) {
       setPhotoJob({ done: i, total: files.length });
+      markProgress({ done: i, total: files.length });
       try {
-        const photo = { ...await addPhoto(files[i]), owner };
+        const photo = { ...await addPhoto(files[i]), owner, ...(albumDay !== "all" && albumDay > 0 ? { day: albumDay } : {}) };
         patch(x => ({ photos: [...tripPhotos(x), photo] }));
         added.push(photo);
       } catch (error) {
@@ -770,7 +777,10 @@ function Planner() {
         if (error?.name === "QuotaExceededError") { failures.push(...files.slice(i).map(() => "full")); break; }
         failures.push(error?.step || "");
       }
+      // 다음 사진을 열기 전에 화면을 그리고 메모리를 비울 틈을 준다.
+      await new Promise(done => setTimeout(done, 30));
     }
+    markProgress(null);
     setPhotoJob(null);
     N(addedMessage(t, added, failures));
   };
@@ -779,7 +789,7 @@ function Planner() {
     removePhotos([id]).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} canDownload={photosOnline} onRemove={removePhoto}
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removePhoto}
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:"white",borderRadius:22,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
@@ -1012,7 +1022,15 @@ function Planner() {
     </View>
     {mode === "사진" ? <View style={{gap:8}}>
       <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
-      <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
+        {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
+          hoverBg={view===albumDay?theme.greenSoftHover:"#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
+          <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
+          <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
+        </TossPressable>)}
+      </ScrollView>
+      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "사진이 아직 오지 않았어요. 취소했다면 그냥 두고, 아니라면 5장씩 나눠 골라 보세요." : "휴대폰이 고른 사진을 준비하고 있어요. 여러 장이면 조금 걸려요."}</Text>}
+      <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>

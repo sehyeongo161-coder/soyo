@@ -187,11 +187,11 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
   );
 }
 
-export default function PhotoAlbum({ trip, owner, canDownload, onChange, onRemove }) {
+export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove }) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
-  const groups = useMemo(() => groupPhotos(trip, owner), [trip, owner]);
+  const groups = useMemo(() => groupPhotos(trip, owner, view), [trip, owner, view]);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
@@ -202,8 +202,8 @@ export default function PhotoAlbum({ trip, owner, canDownload, onChange, onRemov
   const empty = (
     <View style={{ backgroundColor: "white", borderRadius: 22, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
       <Icon name="images-outline" size={30} color={theme.gray} />
-      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{owner === ALL_PHOTOS ? "이 여행의 사진을 모아 보세요" : `아직 ${owner} 사진이 없어요`}</Text>
-      <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요.</Text>
+      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{view !== "all" ? `${view}일차 사진이 아직 없어요` : owner === ALL_PHOTOS ? "이 여행의 사진을 모아 보세요" : `아직 ${owner} 사진이 없어요`}</Text>
+      <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>{view !== "all" ? `지금 추가하면 ${view}일차에 바로 담겨요.` : "여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요."}</Text>
     </View>
   );
   // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.
@@ -211,7 +211,7 @@ export default function PhotoAlbum({ trip, owner, canDownload, onChange, onRemov
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
       {!groups.length && empty}
       {width > 0 && groups.map((group) => (
-        <View key={group.day} style={{ gap: 10 }}>
+        <View key={group.key} style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>

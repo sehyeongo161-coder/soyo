@@ -52,43 +52,63 @@ function readTiff(view, start) {
   return (exif && text(find(u32(exif + 8), 0x9003))) || text(find(root, 0x0132));
 }
 
+const dateOf = time => { const date = String(time || "").slice(0, 10); return dated(date) ? date : ""; };
+// 여행 시작일을 정하지 않았으면 가장 먼저 찍은 날을 1일차로 본다.
+function albumStart(trip) {
+  const start = trip.basic?.travelDate || "";
+  if (dated(start)) return start;
+  return tripPhotos(trip).map(p => dateOf(p.takenAt)).filter(Boolean).sort()[0] || "";
+}
 // 0은 날짜 미정. 직접 고른 일차가 없으면 촬영일로 계산하므로 여행 날짜를 바꿔도 따라간다.
-function photoDay(trip, photo) {
+function photoDay(trip, photo, start = albumStart(trip)) {
   const count = trip.days.length;
   if (Number.isInteger(photo.day)) return photo.day >= 1 && photo.day <= count ? photo.day : 0;
-  const start = trip.basic?.travelDate || "", taken = String(photo.takenAt || "").slice(0, 10);
-  if (!dated(start) || !dated(taken)) return 0;
+  // 파일 저장 시각(savedAt)은 촬영일이 아닐 수 있어, 정해 둔 여행 기간 안일 때만 쓴다.
+  const taken = dateOf(photo.takenAt) || (dated(trip.basic?.travelDate || "") ? dateOf(photo.savedAt) : "");
+  if (!start || !taken) return 0;
   const day = (Date.parse(taken) - Date.parse(start)) / DAY + 1;
   return day >= 1 && day <= count ? day : 0;
 }
-function dayLabel(trip, day) {
+const shortDate = ms => { const d = new Date(ms); return `${d.getUTCMonth() + 1}.${d.getUTCDate()} ${WEEKDAYS[d.getUTCDay()]}`; };
+function dayLabel(trip, day, start = albumStart(trip)) {
   if (!day) return "날짜 미정";
-  const start = trip.basic?.travelDate || "";
-  if (!dated(start)) return `${day}일차`;
-  const d = new Date(Date.parse(start) + (day - 1) * DAY);
-  return `${day}일차 · ${d.getUTCMonth() + 1}.${d.getUTCDate()} ${WEEKDAYS[d.getUTCDay()]}`;
+  return start ? `${day}일차 · ${shortDate(Date.parse(start) + (day - 1) * DAY)}` : `${day}일차`;
 }
-function groupPhotos(trip, owner = ALL_PHOTOS) {
-  const groups = new Map();
+// view는 "all", 일차 번호, 0(날짜 미정과 여행 기간 밖) 중 하나다.
+function groupPhotos(trip, owner = ALL_PHOTOS, view = "all") {
+  const groups = new Map(), start = albumStart(trip);
   for (const photo of photosOf(trip, owner)) {
-    const day = photoDay(trip, photo);
-    if (!groups.has(day)) groups.set(day, []);
-    groups.get(day).push(photo);
+    const day = photoDay(trip, photo, start);
+    if (view !== "all" && view !== day) continue;
+    // 여행 기간 밖에서 찍은 사진도 찍은 날짜끼리 묶는다.
+    const outside = day || Number.isInteger(photo.day) ? "" : dateOf(photo.takenAt);
+    const key = day ? "day" + day : outside || "none";
+    if (!groups.has(key)) groups.set(key, {
+      key, day, photos: [], order: day ? "1" + String(day).padStart(4, "0") : outside ? "2" + outside : "3",
+      label: outside ? `${shortDate(Date.parse(outside))} · 여행 기간 밖` : dayLabel(trip, day, start),
+    });
+    groups.get(key).photos.push(photo);
   }
   // 촬영 시각이 없는 사진은 같은 날의 맨 뒤에 추가한 순서대로 둔다.
   const order = p => String(p.takenAt || "9999");
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a || Infinity) - (b || Infinity))
-    .map(([day, photos]) => ({
-      day, label: dayLabel(trip, day),
-      photos: photos.sort((a, b) => order(a).localeCompare(order(b)) || (a.addedAt || 0) - (b.addedAt || 0) || a.id.localeCompare(b.id)),
-    }));
+  return [...groups.values()].sort((a, b) => a.order.localeCompare(b.order)).map(({key, day, label, photos}) => ({
+    key, day, label,
+    photos: photos.sort((a, b) => order(a).localeCompare(order(b)) || (a.addedAt || 0) - (b.addedAt || 0) || a.id.localeCompare(b.id)),
+  }));
+}
+// 일차 고르기에 보여 줄 칸과 장수. 비어 있는 일차도 바로 담을 수 있게 보여 준다.
+function dayViews(trip, owner = ALL_PHOTOS) {
+  const start = albumStart(trip), counts = new Map(), photos = photosOf(trip, owner);
+  for (const p of photos) { const day = photoDay(trip, p, start); counts.set(day, (counts.get(day) || 0) + 1); }
+  const views = [{view: "all", label: "모든 날", count: photos.length}, ...trip.days.map((_, i) => ({view: i + 1, label: `${i + 1}일차`, count: counts.get(i + 1) || 0}))];
+  if (counts.get(0)) views.push({view: 0, label: "그 외", count: counts.get(0)});
+  return views;
 }
 // 새 사진이 목록 아래쪽에 들어가도 어디에 담겼는지 알 수 있게 알려 준다.
 function addedMessage(trip, added, failures) {
   const lines = [];
   if (added.length) {
-    const places = groupPhotos({...trip, photos: added}).map(g => `${g.label} ${g.photos.length}장`);
+    const places = groupPhotos({...trip, basic: {...trip.basic, travelDate: albumStart({...trip, photos: [...tripPhotos(trip), ...added]})}, photos: added}).map(g => `${g.label} ${g.photos.length}장`);
     lines.push(`${photoOwner(added[0])} 사진 ${added.length}장을 담았어요. (${places.join(", ")})`);
   }
   if (failures.length) {
@@ -115,4 +135,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, addedMessage, fitSize, nextStep};
+module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, nextStep};

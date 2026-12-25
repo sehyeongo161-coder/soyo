@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf,addedMessage}=require("./photos");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews}=require("./photos");
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
 const {validateState,repairState}=require("./backup");
@@ -39,6 +39,25 @@ test("photos follow the trip dates unless a day was chosen by hand",()=>{
 test("groups run in day order with undated photos last",()=>{
  const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
  assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
+});
+test("without a trip date the first shot is day 1, and out-of-range dates get their own group",()=>{
+ const shots=[{id:"b",takenAt:"2026-05-04T09:00:00"},{id:"a",takenAt:"2026-05-03T09:00:00"},{id:"far",takenAt:"2026-05-09T09:00:00"},{id:"n"},{id:"by-hand",takenAt:"2026-05-09T09:00:00",day:0}];
+ const shape=t=>groupPhotos(t).map(g=>[g.label,g.photos.map(p=>p.id)]);
+ assert.deepEqual(shape(trip(shots,"")),[["1일차 · 5.3 일",["a"]],["2일차 · 5.4 월",["b"]],["5.9 토 · 여행 기간 밖",["far"]],["날짜 미정",["by-hand","n"]]]);
+ assert.deepEqual(shape(trip(shots,"2026-05-04")).map(x=>x[0]),["1일차 · 5.4 월","5.3 일 · 여행 기간 밖","5.9 토 · 여행 기간 밖","날짜 미정"]);
+});
+test("a file date is used only inside a fixed trip period",()=>{
+ const p={id:"a",savedAt:"2026-05-04T10:00:00"};
+ assert.equal(photoDay(trip([p]),p),2);
+ assert.equal(photoDay(trip([p],"2026-04-01"),p),0);
+ assert.equal(photoDay(trip([p],""),p),0);
+});
+test("day views show every day, count by owner and filter the album",()=>{
+ const t=trip([{id:"a",day:1,owner:"세현"},{id:"b",day:2,owner:"장금"},{id:"c",owner:"세현"}]);
+ assert.deepEqual(dayViews(t).map(v=>[v.view,v.count]),[["all",3],[1,1],[2,1],[0,1]]);
+ assert.deepEqual(dayViews(t,"장금").map(v=>[v.view,v.count]),[["all",1],[1,0],[2,1]]);
+ assert.deepEqual(groupPhotos(t,undefined,2).flatMap(g=>g.photos.map(p=>p.id)),["b"]);
+ assert.deepEqual(groupPhotos(t,"세현",0).flatMap(g=>g.photos.map(p=>p.id)),["c"]);
 });
 test("photos split by owner, and older photos without one stay in the full album",()=>{
  const t=trip([{id:"s",owner:"세현"},{id:"j",owner:"장금"},{id:"old"},{id:"odd",owner:"x"}]);
