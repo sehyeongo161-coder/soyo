@@ -1,4 +1,6 @@
 {
+  "model": "opus",
+  "effortLevel": "medium",
   "enabledPlugins": {
     "expo@claude-plugins-official": true
   }

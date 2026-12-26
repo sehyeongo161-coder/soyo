@@ -25,7 +25,7 @@
 
 ```bash
 d=$(mktemp -d); w=$(cygpath -m "$d"); git diff master...HEAD > "$d/review.diff"
-"$HOME/.gemini/bin/agy.exe" --model gemini-4-neon-high --mode plan --sandbox --add-dir "$w" --print-timeout 5m --print "$w/review.diff 파일의 git diff를 리뷰해줘. 터미널 명령은 실행하지 말고 파일 읽기만 해. 파일을 수정하거나 만들지 말고 .env로 시작하는 파일은 읽지 마. 바뀐 파일 이름을 먼저 적고, 실제 버그만 심각한 순서로 파일, 줄 번호, 재현 상황과 함께 적어줘. 스타일 지적은 빼고, 없으면 없다고 해."
+"$HOME/.gemini/bin/agy.exe" --model gemini-4-neon-medium --mode plan --sandbox --add-dir "$w" --print-timeout 5m --print "$w/review.diff 파일의 git diff를 리뷰해줘. 터미널 명령은 실행하지 말고 파일 읽기만 해. 파일을 수정하거나 만들지 말고 .env로 시작하는 파일은 읽지 마. 바뀐 파일 이름을 먼저 적고, 실제 버그만 심각한 순서로 파일, 줄 번호, 재현 상황과 함께 적어줘. 스타일 지적은 빼고, 없으면 없다고 해."
 ```
 
 ## Codex 호출
@@ -37,7 +37,7 @@ ChatGPT 사용량을 아끼기 위해 다음 경우에만 부르고, 작업당 1
 한글이 깨지지 않도록 PowerShell 파이프가 아니라 Bash에서 실행한다.
 
 ```bash
-cat <<'PROMPT' | codex exec -s read-only --ephemeral --no-subagents -C "$(pwd -W)" -
+cat <<'PROMPT' | codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium -s read-only --ephemeral --no-subagents -C "$(pwd -W)" -
 (목적, 관련 파일, 제약 조건, 원하는 결과. 읽기 전용이며 .env로 시작하는 파일은 읽지 말 것)
 PROMPT
 ```
