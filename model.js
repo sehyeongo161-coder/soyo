@@ -27,7 +27,7 @@ function tripCurrency(trip) {
   if (!isOverseasTrip(trip)) return null;
   const base = OVERSEAS_CURRENCIES[trip?.province] || OVERSEAS_CURRENCIES["기타 해외"];
   const custom = Number(trip?.basic?.exchangeRate);
-  const rate = Number.isFinite(custom) && custom > 0 ? custom : base.defaultRate;
+  const rate = (!trip?.basic?.exchangeRateCurrency || trip?.basic?.exchangeRateCurrency === base.code) && Number.isFinite(custom) && custom > 0 ? custom : base.defaultRate;
   return { ...base, rate };
 }
 function krwToForeign(krw, currency) {
@@ -373,7 +373,7 @@ function syncScheduledPlaces(trip) {
       const match = {name: item.place, address: item.address, position};
       const matches = places.filter(c => samePlace(c, match));
       let candidate = places.find(c => c.savedPlaceKey === item.savedPlaceKey) ||
-        (matches.length === 1 ? matches[0] : undefined);
+        (matches.length >= 1 ? matches[0] : undefined);
       if (!candidate) {
         candidates = saveCandidate({candidates}, {...item, position, type: PLACE_KINDS.includes(item.type) ? item.type : "기타"});
         places = savedPlaces({candidates});

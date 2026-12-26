@@ -281,7 +281,7 @@ export async function savePhoto(id, name, canDownload) {
 async function upload(id) {
   const full = await readFile(id, "full"), thumb = await readFile(id, "thumb");
   // 브라우저가 파일을 지웠다면 올릴 것이 없다.
-  if (!full || !thumb) return;
+  if (!full || !thumb) throw Object.assign(Error("사진 원본 또는 미리보기 파일이 없어요. 사진을 다시 추가해 주세요."), { code: "missing-photo" });
   const db = cloudDb(), batch = writeBatch(db);
   for (const [kind, bytes] of [["full", full], ["thumb", thumb]]) {
     batch.set(doc(db, COLLECTIONS[kind], id), { schema: 1, data: Bytes.fromUint8Array(new Uint8Array(bytes)), updatedAt: serverTimestamp() });
@@ -297,6 +297,7 @@ async function erase(id, inCloud) {
   await withDb("readwrite", (files) => { files.delete(id + ":full"); files.delete(id + ":thumb"); });
 }
 function uploadMessage(error) {
+  if (error?.code === "missing-photo") return error.message;
   if (error?.code === "permission-denied") return "사진 공동 저장 권한이 아직 없어요. 사진은 이 기기에 저장되어 있어요.";
   if (error?.code === "resource-exhausted") return "오늘 쓸 수 있는 무료 저장 한도를 넘었어요. 나중에 이어서 올릴게요.";
   return "사진을 올리지 못했어요. 인터넷이 연결되면 다시 올릴게요.";

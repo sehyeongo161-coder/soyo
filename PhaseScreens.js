@@ -1511,7 +1511,7 @@ export function ExpensePanel({
     setRateLoading(true);
     setRateNotice("");
     try {
-      const res = await fetch("https://open.er-api.com/v6/latest/KRW");
+      const res = await fetch("https://open.er-api.com/v6/latest/KRW", { signal: AbortSignal.timeout(10000) });
       const json = await res.json();
       const perKrw = Number(json?.rates?.[currency.code]);
       if (!Number.isFinite(perKrw) || perKrw <= 0) throw Error("환율 정보를 읽지 못했어요.");

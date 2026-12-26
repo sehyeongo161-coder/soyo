@@ -17,3 +17,12 @@ test("reject malformed data before replacing local state and restore valid selec
  assert.throws(()=>validateState(invalid));
  assert.equal(validateState({...state,selectedId:"missing"}).selectedId,state.destinations[0].id);
 });
+
+test("recovery accepts full snapshots and footprints but rejects corrupt backups",()=>{
+ const {recoveryState}=require('./backup');
+ const initial=require('./seed').createInitialState();
+ assert.deepEqual(recoveryState(JSON.stringify(initial),initial),initial);
+ const restored=recoveryState(JSON.stringify({visitedCities:['서울']}),initial);
+ assert.deepEqual(restored.visitedCities,['서울']);
+ for(const raw of ['null','{}','broken','{"destinations":[]}', '{"visitedCities":[]}'])assert.throws(()=>recoveryState(raw,initial));
+});

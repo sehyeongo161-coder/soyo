@@ -71,3 +71,20 @@ test("repair leaves healthy data untouched and salvages damaged data",()=>{
  syncStatePlaces(fixed);
  assert.throws(()=>validateState(repairState({version:7,destinations:[]})));
 });
+
+test("mutual final deletions report a conflict and preserve the viewing trip",()=>{
+ const b=start();b.destinations=b.destinations.slice(0,2);
+ const l=copy(b),r=copy(b);
+ l.destinations=b.destinations.slice(0,1);r.destinations=b.destinations.slice(1);
+ l.selectedId=l.destinations[0].id;
+ const result=mergeStates(b,l,r);
+ assert.ok(result.clashes>0);assert.deepEqual(result.state.destinations,l.destinations);
+ assert.equal(result.state.selectedId,l.selectedId);
+});
+test("tab merge retains concurrent photos and current selection",()=>{
+ const [b,l,r]=three();l.destinations[0].photos=[{id:'new-photo'}];
+ r.destinations[0].name='renamed';r.selectedId=r.destinations[1].id;
+ const {state}=mergeStates(b,l,r);
+ assert.equal(state.selectedId,l.selectedId);assert.equal(state.destinations[0].name,'renamed');
+ assert.deepEqual(state.destinations[0].photos,[{id:'new-photo'}]);
+});

@@ -28,13 +28,15 @@ const server = http.createServer((req, res) => {
     res.writeHead(404);
     return res.end();
   }
-  const requestUrl=new URL(req.url||"/","http://"+req.headers.host);
+  let requestUrl;
+  try { requestUrl=new URL(req.url||"/","http://"+req.headers.host); }
+  catch { res.writeHead(400); return res.end(); }
   const urlPath=requestUrl.pathname;
   if(urlPath==="/api/places/search")return searchPlaces(req,res,requestUrl);
   const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
   let file = path.resolve(web, rel);
   if(!path.extname(rel)&&!fs.existsSync(file))file=path.join(web,"index.html");
-  if (!file.startsWith(web) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+  if ((file !== web && !file.startsWith(web + path.sep)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
     res.writeHead(404);
     return res.end();
   }

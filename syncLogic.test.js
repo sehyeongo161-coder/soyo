@@ -52,3 +52,37 @@ test("sign-in errors explain what to do and never leak details",()=>{
  assert.match(signInMessage({code:"auth/too-many-requests"}),/잠시 막혔어요/);
  assert.equal(signInMessage({code:"x",message:"secret"}).includes("secret"),false);
 });
+
+test("storage events merge behind pending writes without changing the active trip",async()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
+ const {mergeStates}=require('./mergeState'),{validateState,repairState}=require('./backup');
+ const {syncStatePlaces}=require('./model');
+ const base=syncStatePlaces(require('./seed').createInitialState());
+ const local=structuredClone(base),remote=structuredClone(base);
+ local.destinations[0].photos=[{id:'async-photo'}];remote.destinations[0].name='remote name';
+ remote.selectedId=remote.destinations[1].id;
+ let release,saved;
+ const queue={current:new Promise(resolve=>{release=resolve})},latestData={current:local};
+ const build=new Function('key','queue','commonStored','latestData','formRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
+ source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
+ const handler=build('key',queue,{current:base},latestData,{current:null},{current:null},()=>{},
+ {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeStates,{current:null},syncPayload);
+ handler({key:'key',newValue:JSON.stringify(remote)});
+ assert.equal(saved,undefined);release();await queue.current;
+ assert.equal(saved.selectedId,local.selectedId);
+ assert.equal(saved.destinations[0].name,'remote name');
+ assert.deepEqual(saved.destinations[0].photos,[{id:'async-photo'}]);
+});
+test("cloud restore rolls storage back if a form opens during the write",async()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
+ const {validateState}=require('./backup'),{syncStatePlaces}=require('./model');
+ const local=syncStatePlaces(require('./seed').createInitialState()),remote=structuredClone(local);
+ remote.destinations[0].name='cloud';
+ const formRef={current:null},writes=[];
+ const storage={setItem:async(k,v)=>{writes.push([k,JSON.parse(v)]);if(k==='key'&&writes.length===2)formRef.current={};}};
+ const body=source.slice(source.indexOf('  async function restoreCloud('),source.indexOf('  if (loadFailed)'));
+ const restore=new Function('queue','formRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N',body+';return restoreCloud')(
+ {current:Promise.resolve()},formRef,{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{});
+ await assert.rejects(restore(remote,syncPayload(local)),/local-changed/);
+ assert.deepEqual(writes.at(-1),['key',local]);
+});

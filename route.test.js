@@ -66,3 +66,15 @@ test("candidate badge is the same category glyph but has no visit number",()=>{
  assert(!html.includes("번 "));
  assert(candidateMarkerMarkup("카페",true).includes("3px solid #ffbf60"));
 });
+
+test("native WebView preserves its source only for matching camera-only updates",()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./RouteView.js'),'utf8');
+ const ref={current:null};
+ const render=new Function('html','keepCamera','nonCameraKey','useRef',source.slice(source.indexOf(' const cached='),source.indexOf(' return <WebView'))+';return source');
+ const first=render('first',false,'a',()=>ref);
+ assert.equal(render('camera',true,'a',()=>ref),first);
+ const changed=render('content',true,'b',()=>ref);assert.notEqual(changed,first);
+ assert.equal(changed.html,'content');
+ assert.equal(render('content',false,'b',()=>ref),changed);
+ assert.notEqual(render('camera2',false,'b',()=>ref),changed);
+});

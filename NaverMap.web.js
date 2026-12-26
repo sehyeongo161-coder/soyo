@@ -5,14 +5,15 @@ let loading,unavailable=false
 function sdk(){
  if(!loading)loading=new Promise((resolve,reject)=>{
   const script=document.createElement('script')
+  const fail=error=>{if(!unavailable){loading=null;script.remove()}reject(error)}
   window.navermap_authFailure=()=>{
     unavailable=true
     window.dispatchEvent(new Event('soyo-map-error'))
     reject(new Error('NAVER authorization failed'))
   }
   script.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+encodeURIComponent(client)
-  script.onload=()=>window.naver?.maps?resolve(window.naver.maps):reject(new Error('SDK missing'))
-  script.onerror=()=>reject(new Error('SDK unavailable'))
+  script.onload=()=>window.naver?.maps?resolve(window.naver.maps):fail(new Error('SDK missing'))
+  script.onerror=()=>fail(new Error('SDK unavailable'))
   document.head.appendChild(script)
  })
  return loading

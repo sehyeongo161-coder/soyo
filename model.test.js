@@ -246,3 +246,40 @@ test("sortItemsByTime and appendItineraryItem keep timed items in chronological 
  const next=appendItineraryItem(days,0,{id:"c",place:"타오위안 공항",time:"03:20"});
  assert.deepEqual(next[0].items.map(x=>x.id),["c","a"]);
 });
+
+test("rates belong to their currency and legacy rates remain readable", () => {
+ const {tripCurrency}=require('./model');
+ const trip={scope:'overseas',province:'미국',basic:{exchangeRate:9,exchangeRateCurrency:'JPY'}};
+ assert.equal(tripCurrency(trip).rate,1420);
+ trip.basic.exchangeRateCurrency='USD';assert.equal(tripCurrency(trip).rate,9);
+ delete trip.basic.exchangeRateCurrency;assert.equal(tripCurrency(trip).rate,9);
+});
+test("duplicate saved places reuse the first candidate repeatedly",()=>{
+ const {syncScheduledPlaces,savedPlaces}=require('./model');
+ const t=create('test','서울',1);
+ t.candidates={places:[{id:'a',name:'장소'},{id:'b',name:'장소'}]};
+ t.days[0].items=[{id:'i',place:'장소'}];
+ const next=syncScheduledPlaces(t);
+ assert.equal(savedPlaces(next).length,2);
+ assert.equal(savedPlaces(syncScheduledPlaces(next)).length,2);
+});
+test("trip form updates preserve asynchronous photos and reset a changed currency",()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
+ const {tripCurrency}=require('./model');
+ const current={scope:'overseas',province:'일본',basic:{exchangeRate:9,exchangeRateCurrency:'JPY',other:'keep'},photos:[{id:'new'}],days:[{items:[]}]};
+ const next={name:'US',province:'미국',scope:'overseas',municipality:''};
+ let result;
+ const body=source.slice(source.indexOf('if (edit) patch(current =>'),source.indexOf('));else {',source.indexOf('if (edit) patch(current =>'))+2);
+ new Function('edit','patch','next','v','tripCurrency',body)(true,fn=>{result={...current,...fn(current)}},next,{date:'',budget:'1',people:'2'},tripCurrency);
+ assert.deepEqual(result.photos,current.photos);assert.deepEqual(result.days,current.days);
+ assert.equal(result.basic.other,'keep');assert.equal(result.basic.exchangeRate,undefined);
+});
+
+test("memo-only foreign expense edits retain the original KRW amount",()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
+ const expression=source.match(/amount: (isLocalInput &&[^\n]+),/)[1];
+ const compute=new Function('isLocalInput','x','currency','rawAmount','foreignToKrw','return '+expression);
+ const x={amount:900,originalAmount:100,originalCurrency:'JPY'},currency={code:'JPY',rate:10};
+ assert.equal(compute(true,x,currency,100,require('./model').foreignToKrw),900);
+ assert.equal(compute(true,x,currency,200,require('./model').foreignToKrw),2000);
+});

@@ -37,13 +37,13 @@ function categoryType(category) {
   if (/숙박|호텔|펜션|리조트|모텔|hotel|lodging|resort|hostel/i.test(category))
     return "숙소";
   if (
-    /음식|한식|중식|일식|양식|식당|분식|restaurant|food|bar|dining|ramen|sushi/i.test(
+    /음식|한식|중식|일식|양식|식당|분식|\b(?:restaurant|food|bar|dining|ramen|sushi)\b/i.test(
       category,
     )
   )
     return "식사";
   if (/쇼핑|백화점|마트|shop|store|mall|market/i.test(category)) return "쇼핑";
-  if (/airport|station|transit|subway|train|bus|공항|역|터미널/i.test(category))
+  if (/\b(?:airport|station|transit|subway|train|bus|KTX|SRT)\b|공항|기차역|지하철역|전철역|터미널/i.test(category))
     return "이동";
   return "관광";
 }

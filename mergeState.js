@@ -85,6 +85,7 @@ function mergeArray(base, local, remote, stats) {
 function mergeStates(base, local, remote) {
   const stats = { clashes: 0 };
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
+  if (!destinations.length) stats.clashes++;
   const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
   for (const k of ["visitedCities", "visitedCityMeta"]) {
     const value = merge3(base[k], local[k], remote[k], stats);

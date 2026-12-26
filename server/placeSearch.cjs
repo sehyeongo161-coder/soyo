@@ -204,8 +204,8 @@ function createPlaceSearch({
         const lat = Number(url.searchParams.get("lat"));
         const lng = Number(url.searchParams.get("lng"));
         const hasCoords =
-          url.searchParams.has("lat") &&
-          url.searchParams.has("lng") &&
+          !!url.searchParams.get("lat")?.trim() &&
+          !!url.searchParams.get("lng")?.trim() &&
           Number.isFinite(lat) &&
           Number.isFinite(lng) &&
           Math.abs(lat) < 85 &&

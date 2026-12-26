@@ -81,9 +81,9 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
     try {
       const host = new URL(url).hostname.toLowerCase();
       if (isGoogle) {
-        return host.includes("google.") || host === "goo.gl" || host === "maps.app.goo.gl";
+        return (host === "google.com" || host.endsWith(".google.com") || host === "google.co.kr" || host.endsWith(".google.co.kr")) || host === "goo.gl" || host === "maps.app.goo.gl";
       }
-      return host.endsWith("map.naver.com") || host.endsWith("place.naver.com") || host === "naver.me";
+      return (host === "map.naver.com" || host.endsWith(".map.naver.com")) || (host === "place.naver.com" || host.endsWith(".place.naver.com")) || host === "naver.me";
     } catch {
       return false;
     }
@@ -207,6 +207,7 @@ export default function PlaceInfoPopup({
     ) {
       // 동기 클릭 시점에 새 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
       const pending = window.open("", "_blank");
+      if (pending) pending.opener = null;
       let settled = false;
       const finish = (pos) => {
         if (settled) return;

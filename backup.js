@@ -80,4 +80,12 @@ function validateState(state) {
   }
   return {...state, selectedId:ids.has(state.selectedId) ? state.selectedId : state.destinations[0].id};
 }
-module.exports={validateState,repairState};
+const RECOVERY_KEYS = ["soyo.local.before-import.v1", "soyo.local.before-shared.v1", "soyo.footprints.backup.v1"];
+function recoveryState(raw, initial) {
+  const value = JSON.parse(raw);
+  if (value?.destinations) return validateState(repairState(value));
+  if (!isObject(value) || (!Array.isArray(value.visitedCities) && !isObject(value.visitedCityMeta))) throw Error("Invalid backup");
+  if (!(value.visitedCities?.length || Object.keys(value.visitedCityMeta || {}).length)) throw Error("Empty backup");
+  return validateState(repairState({ ...initial, visitedCities: value.visitedCities || [], visitedCityMeta: value.visitedCityMeta || {} }));
+}
+module.exports={validateState,repairState,recoveryState,RECOVERY_KEYS};

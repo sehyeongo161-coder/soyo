@@ -239,3 +239,27 @@ test("deployed search only accepts the app itself and the listed Pages origin",a
  const other=await call({origin:"https://evil.github.io","sec-fetch-site":"cross-site"});
  assert.equal(other.status,403);assert.equal(other.sent["Access-Control-Allow-Origin"],undefined);
 });
+
+test("category matching excludes history, regions and barber shops",()=>{
+ for(const category of ['역사','지역','barber_shop'])assert.notEqual(normalizePlace({category}).type,'이동');
+ assert.notEqual(normalizePlace({category:'barber_shop'}).type,'식사');
+ for(const category of ['기차역','지하철역','전철역','KTX','SRT'])assert.equal(normalizePlace({category}).type,'이동');
+ assert.equal(normalizePlace({category:'bar'}).type,'식사');
+});
+test("empty Google coordinates never introduce a zero location bias",async()=>{
+ for(const coords of ['lat=&lng=','lat=%20&lng=%20','lat=0&lng=0']){
+  let request;
+  const f=fixture({googleApiKey:'key',fetchImpl:async(u,o)=>{request=JSON.parse(o.body);return {ok:true,json:async()=>({places:[]})}}});
+  const res={setHeader(){},writeHead(){},end(){}};
+  await f.handler({method:'GET',headers:{host:'localhost:8190'}},res,new URL('http://localhost:8190/api/places/search?q=test&provider=google&'+coords));
+  assert.equal(!!request.locationBias,coords==='lat=0&lng=0');
+ }
+});
+test("official map links reject lookalike domains",()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./PlaceInfoPopup.js'),'utf8');
+ const build=new Function('isGoogle',source.slice(source.indexOf('  const isOfficialMapLink ='),source.indexOf('  const officialLink ='))+';return isOfficialMapLink');
+ const google=build(true),naver=build(false);
+ for(const url of ['https://google.evil.com','https://evilgoogle.com','https://maps.google.com.evil.com'])assert.equal(google(url),false);
+ for(const url of ['https://evilmap.naver.com','https://place.naver.com.evil.com'])assert.equal(naver(url),false);
+ assert.equal(google('https://maps.google.com'),true);assert.equal(naver('https://map.naver.com'),true);
+});

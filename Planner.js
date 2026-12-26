@@ -187,6 +187,7 @@ function Planner() {
   const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
+  const commonStored = useRef(null);
   const cloud = useCloudSync(data,restoreCloud,isEditing);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
@@ -216,15 +217,16 @@ function Planner() {
       try {
         const v2 = await AsyncStorage.getItem(key);
         const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
-        if (v2) { set(read(v2)); return; }
+        if (v2) { const initial = read(v2); commonStored.current = initial; set(initial); return; }
         const v1 = await AsyncStorage.getItem(legacyKey);
         if (v1) {
           const state = read(v1);
           await AsyncStorage.setItem(key, v1);
+          commonStored.current = state;
           set(state);
           return;
         }
-        set(createInitialState());
+        const initial = createInitialState(); commonStored.current = initial; set(initial);
       } catch {
         setLoadFailed(true);
       }
@@ -235,6 +237,7 @@ function Planner() {
     if (externalRef.current === data) return;
     queue.current = queue.current.then(async () => {
       await AsyncStorage.setItem(key, JSON.stringify(data));
+      commonStored.current = data;
       if ((data.visitedCities && data.visitedCities.length > 0) || (data.visitedCityMeta && Object.keys(data.visitedCityMeta).length > 0)) {
         // 기존 영구 발자취 백업과 합쳐서 저장(축소/덮어쓰기 방지)
         let prevFp = {};
@@ -260,12 +263,26 @@ function Planner() {
         const parsed = syncStatePlaces(validateState(repairState(JSON.parse(e.newValue))));
         if (formRef.current) {
           // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
-          pendingExternal.current = { base: pendingExternal.current?.base || latestData.current, value: parsed };
+          pendingExternal.current = { base: pendingExternal.current?.base || commonStored.current || latestData.current, value: parsed };
           return;
         }
-        externalRef.current = parsed;
-        latestData.current = parsed;
-        setData(parsed);
+        queue.current = queue.current.then(async () => {
+          const base = commonStored.current || latestData.current;
+          if (formRef.current) {
+            pendingExternal.current = { base, value: parsed };
+            return;
+          }
+          const merged = mergeStates(base, latestData.current, parsed).state;
+          latestData.current = merged;
+          externalRef.current = merged;
+          setData(merged);
+          if (syncPayload(merged) !== syncPayload(parsed)) {
+            await AsyncStorage.setItem(key, JSON.stringify(merged));
+            commonStored.current = merged;
+          } else {
+            commonStored.current = parsed;
+          }
+        }).catch(() => N("다른 탭의 변경을 저장하지 못했어요."));
       } catch {}
     };
     window.addEventListener("storage", onStorage);
@@ -300,13 +317,13 @@ function Planner() {
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
       if(formRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(key,JSON.stringify(next));
-      if(syncPayload(latestData.current)!==expected){
+      if(formRef.current||syncPayload(latestData.current)!==expected){
         await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
       }
       // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
       const viewing=latestData.current.selectedId,keep=next.destinations.some(x=>x.id===viewing);
       if(keep)next={...next,selectedId:viewing};
-      latestData.current=next;set(next);
+      latestData.current=next;commonStored.current=next;set(next);
       if(!keep){D(0);focusOn(null);setMobileMap(false);}
       if(message)N(message);
     });
@@ -414,7 +431,11 @@ function Planner() {
           status: v.status
         }
       };
-      if (edit) patch(next);else {
+      if (edit) patch(current => ({
+        name: next.name, province: next.province, municipality: next.municipality, scope: next.scope,
+        basic: { ...current.basic, travelDate: v.date, departure: v.departure, budget: +v.budget, people: +v.people, status: v.status,
+          ...(tripCurrency(current)?.code !== tripCurrency(next)?.code ? { exchangeRate: undefined, exchangeRateCurrency: undefined } : {}) }
+      }));else {
         set(current => ({
           ...current,
           selectedId: x.id,
@@ -560,7 +581,7 @@ function Planner() {
         ...cleanValues,
         id: x?.id || makeId(),
         ...(cost ? {
-          amount: isLocalInput ? foreignToKrw(rawAmount, currency) : Math.round(rawAmount),
+          amount: isLocalInput && x?.originalCurrency === currency.code && Number(x.originalAmount) === rawAmount ? x.amount : isLocalInput ? foreignToKrw(rawAmount, currency) : Math.round(rawAmount),
           ...(isLocalInput
             ? { originalAmount: rawAmount, originalCurrency: currency.code }
             : { originalAmount: undefined, originalCurrency: undefined }),
@@ -831,7 +852,7 @@ function Planner() {
         </View>
       ))}
     </>}
-  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch({ basic: { ...t.basic, exchangeRate: rate } })} /> : mode === "준비물" ? <View style={{
+  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
     backgroundColor: "white",
     borderRadius: 24,
     padding: 20,

@@ -54,3 +54,17 @@ test('sheet resize expands a map whose SDK root retains its old pixel size',asyn
  dispose()
  assert.equal(disconnected,true)
 })
+
+test("SDK transient load failures remove scripts and permit retry",async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const source=fs.readFileSync(require.resolve('./NaverMap.web.js'),'utf8');
+ const scripts=[];
+ const context={window:{},client:'key',key:'key',Event:class {},document:{
+  createElement:()=>({remove(){this.removed=true}}),head:{appendChild(script){scripts.push(script)}}}};
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf('let loading'),source.indexOf('export default')),context);
+ const first=context.sdk();scripts[0].onerror();await assert.rejects(first);
+ assert.equal(scripts[0].removed,true);
+ const second=context.sdk();assert.equal(scripts.length,2);
+ scripts[1].onerror();await assert.rejects(second);
+});

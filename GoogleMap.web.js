@@ -5,12 +5,13 @@ const approved=process.env.EXPO_PUBLIC_GOOGLE_MAPS_QUOTA_VERIFIED==="true";
 let loading,unavailable=false;
 function sdk(){
  if(!loading)loading=new Promise((resolve,reject)=>{
-   const finish=()=>{if(window.google?.maps?.marker)resolve(window.google.maps);else reject(Error("SDK unavailable"))};
+   const finish=()=>{if(window.google?.maps?.marker)resolve(window.google.maps);else fail(Error("SDK unavailable"))};
    window.gm_authFailure=()=>{unavailable=true;window.dispatchEvent(new Event("soyo-google-error"));reject(Error("Google authorization failed"))};
    window.__soyoGoogleReady=finish;
    const script=document.createElement("script");
+   const fail=error=>{if(!unavailable){loading=null;script.remove()}reject(error)};
    script.src="https://maps.googleapis.com/maps/api/js?key="+encodeURIComponent(key)+"&libraries=marker&loading=async&callback=__soyoGoogleReady&v=weekly&language=ko";
-   script.onerror=()=>reject(Error("SDK unavailable"));document.head.appendChild(script);
+   script.onerror=()=>fail(Error("SDK unavailable"));document.head.appendChild(script);
  });return loading;
 }
 export default function GoogleMap({children,onPick,onSelect,...options}){

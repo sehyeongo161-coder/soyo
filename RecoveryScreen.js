@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { View, Text, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { TossButton, theme } from "./ui";
+
+const { recoveryState, RECOVERY_KEYS } = require("./backup");
+const { createInitialState } = require("./seed");
 
 export default function RecoveryScreen({ storageKeys, onRetry }) {
   const [confirm, setConfirm] = useState(false);
@@ -12,8 +15,36 @@ export default function RecoveryScreen({ storageKeys, onRetry }) {
     else if (onRetry) onRetry();
     else setMessage("앱을 완전히 닫았다가 다시 열어 주세요.");
   };
+  const [backup, setBackup] = useState(null);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      for (const k of RECOVERY_KEYS) {
+        try {
+          const raw = await AsyncStorage.getItem(k);
+          const state = recoveryState(raw, createInitialState());
+          if (active) setBackup(state);
+          return;
+        } catch {}
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+  const preserve = async () => {
+    const originals = {};
+    for (const k of storageKeys) originals[k] = await AsyncStorage.getItem(k);
+    await AsyncStorage.setItem("soyo.local.corrupt." + Date.now(), JSON.stringify(originals));
+  };
+  const restore = async () => {
+    try {
+      await preserve().catch(() => {});
+      await AsyncStorage.setItem(storageKeys[0], JSON.stringify(backup));
+      reopen();
+    } catch { setMessage("백업을 복원하지 못했어요. 다시 시도해 주세요."); }
+  };
   const reset = async () => {
     try {
+      await preserve().catch(() => {});
       await Promise.all(storageKeys.map((k) => AsyncStorage.removeItem(k)));
       reopen();
     } catch {
@@ -32,6 +63,7 @@ export default function RecoveryScreen({ storageKeys, onRetry }) {
             ? "이 기기에 저장된 여행을 지우고 처음부터 다시 열어요. 공동 저장본이 있으면 자동으로 다시 가져와요. 아직 동기화되지 않은 수정은 사라져요."
             : "다시 열어도 같은 화면이 나오면 이 기기의 저장 내용을 초기화해 주세요."}
         </Text>
+        {backup && <TossButton solid title="직전 백업으로 복구" onPress={restore} />}
         {confirm ? (
           <>
             <TossButton danger solid title="초기화하고 다시 열기" onPress={reset} />

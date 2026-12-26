@@ -134,3 +134,19 @@ test("a footprint visit becomes a dated trip that can hold photos",()=>{
  assert.equal(findVisitTrip([own],"전남:담양군",visit),own);
  assert.deepEqual([createVisitTrip("서울:서울",{id:"x",note:"m"})].map(x=>[x.name,x.days.length,x.basic.travelDate]),[["서울",1,""]]);
 });
+
+test("missing local photo bytes preserve the upload job and report an error",async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const source=fs.readFileSync(require.resolve('./photoStore.web.js'),'utf8');
+ for(const missing of ['full','thumb']){
+  let finished=0;
+  const context={readFile:async(id,kind)=>kind===missing?null:new ArrayBuffer(1),
+   withDb:async()=>[{id:'photo',op:'put'}],nextStep:()=> 'upload',
+   finishJob:async()=>{finished++},navigator:{onLine:true},Date,Set};
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('async function upload(id)'),source.indexOf('async function erase('))+
+   source.slice(source.indexOf('function uploadMessage(')).replace('export function runUploads','function runUploads'),context);
+  const result=await context.runUploads(()=>({shared:true,canUpload:true,settled:true,ids:new Set(['photo'])}),()=>{});
+  assert.equal(finished,0);assert.equal(result.pending,1);assert.match(result.error,/사진/);
+ }
+});
