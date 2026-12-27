@@ -8,6 +8,7 @@ function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
 }
 function isPristine(state) {
+  if(Object.keys(state?.dailyPhotos || {}).length)return false;
   if(Array.isArray(state?.visitedCities)&&state.visitedCities.length>0)return false;
   if(state?.visitedCityMeta&&typeof state.visitedCityMeta==="object"&&Object.keys(state.visitedCityMeta).length>0)return false;
   if(!pristineSignature)pristineSignature=signature(syncStatePlaces(createInitialState()));
@@ -76,6 +77,7 @@ function syncPayload(state, payloadVersion = 8) {
   const body = {
     version: payloadVersion,
     destinations: state.destinations,
+    ...(state.dailyPhotos ? { dailyPhotos: state.dailyPhotos } : {}),
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
   };

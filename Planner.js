@@ -6,6 +6,7 @@ import RecoveryScreen from "./RecoveryScreen";
 import PasswordScreen from "./PasswordScreen";
 import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
+import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
 const {syncPayload}=require("./syncLogic");
@@ -162,7 +163,7 @@ function Planner() {
   useEffect(() => { latestData.current = data; }, [data]);
   const set = update => setData(current => {const next=syncStatePlaces(typeof update === "function" ? update(current) : update);latestData.current=next;return next;});
   const path = usePathname();
-  const page = path === "/trip" ? 0 : path === "/settings" ? 4 : 2;
+  const page = PHOTOS_SUPPORTED && path === "/daily" ? 3 : path === "/trip" ? 0 : path === "/settings" ? 4 : 2;
   const P = n => router.navigate(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
@@ -1072,7 +1073,7 @@ function Planner() {
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요</Text></View> : <TossPressable accessibilityLabel={page === 0 ? "뒤로가기" : "설정 닫기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={6} style={{
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요</Text></View> : <TossPressable accessibilityLabel={page === 4 ? "설정 닫기" : "뒤로가기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={6} style={{
           width: 38,
           height: 38,
           borderRadius: 19,
@@ -1080,7 +1081,7 @@ function Planner() {
           alignItems: "center",
           justifyContent: "center"
         }}><Icon name="arrow-left" size={22} color={theme.ink} /></TossPressable>}
- {page === 4 && <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>설정</Text>}
+ {(page === 4 || page === 3) && <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>{page === 3 ? "하루 한 장" : "설정"}</Text>}
  {page === 0 && <View style={{
           flex: 1,
           minWidth: 0,
@@ -1095,6 +1096,10 @@ function Planner() {
         alignItems: "center",
         justifyContent: "center"
       }}><Icon name="edit-2" size={18} color={theme.inkSub} /></TossPressable>}
+ {page === 2 && PHOTOS_SUPPORTED && <TossPressable onPress={() => router.navigate("/daily")}
+    style={{ ...row, gap: 6, paddingHorizontal: 13, minHeight: 40, backgroundColor: theme.greenSoft, borderRadius: 20 }}>
+    <Icon name="heart" color={theme.greenDark} size={16} /><Text style={txt(14,"700",theme.greenDark)}>하루 한 장</Text>
+ </TossPressable>}
  {page !== 4 && <TossPressable accessibilityLabel="앱 설정" onPress={() => P(4)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={4} style={{
         width: 38,
         height: 38,
@@ -1124,7 +1129,14 @@ function Planner() {
       flex: 1,
       minHeight: 0
     }}>
- {page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+ {page === 3 ? <DailyPhotos entries={data.dailyPhotos || {}} canDownload={photosOnline} uploads={uploads}
+    getData={() => latestData.current}
+    onChange={(date, entry) => set(current => {
+      const dailyPhotos = { ...current.dailyPhotos };
+      if (entry) dailyPhotos[date] = entry;
+      else delete dailyPhotos[date];
+      return { ...current, dailyPhotos };
+    })} /> : page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

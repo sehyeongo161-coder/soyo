@@ -61,13 +61,13 @@ const finishJob = (job) => withDb("readwrite", (files, jobs) => {
 // onState: "waiting"(기다리는 중) → "idle"(취소했거나 받음) 또는 "late"(오래 걸림)
 let stopPicking = null;
 export const cancelPicking = () => stopPicking?.();
-export function pickPhotos(onState) {
+export function pickPhotos(onState, multiple = true) {
   stopPicking?.();
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
-    input.multiple = true;
+    input.multiple = multiple;
     input.tabIndex = -1;
     input.setAttribute("aria-hidden", "true");
     input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
@@ -101,7 +101,7 @@ export function pickPhotos(onState) {
     };
     input.addEventListener("change", take);
     input.addEventListener("input", take);
-    input.addEventListener("cancel", () => { cancelled = true; clearPicking(); tell("idle"); });
+    input.addEventListener("cancel", () => { if (!multiple) return stop(); cancelled = true; clearPicking(); tell("idle"); });
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
     stopPicking = stop;

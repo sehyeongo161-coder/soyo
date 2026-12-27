@@ -1,3 +1,4 @@
+const { dated } = require("./model");
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const hasId = x => isObject(x) && typeof x.id === "string" && x.id.length > 0;
 const scalar = x => x === null || typeof x !== "object";
@@ -55,6 +56,12 @@ function repairState(state) {
     ids.add(trip.id);
     return trip;
   })};
+  if (out.dailyPhotos !== undefined) {
+    const entries = isObject(out.dailyPhotos) ? Object.entries(out.dailyPhotos) : [];
+    out.dailyPhotos = Object.fromEntries(entries
+      .filter(([date, p]) => dated(date) && hasId(p) && /^[a-z0-9]+$/i.test(p.id))
+      .map(([date, p]) => [date, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "" }]));
+  }
   if (out.visitedCities !== undefined) out.visitedCities = Array.isArray(out.visitedCities) ? out.visitedCities.filter(x => typeof x === "string" && x) : [];
   if (out.visitedCityMeta !== undefined) out.visitedCityMeta = Object.fromEntries(Object.entries(isObject(out.visitedCityMeta) ? out.visitedCityMeta : {})
     .filter(([, v]) => isObject(v)).map(([k, v]) => [k, Array.isArray(v.visits) ? {...v, visits:repairList(v.visits)} : repairRecord(v, 0)]));

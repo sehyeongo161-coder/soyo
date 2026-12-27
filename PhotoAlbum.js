@@ -8,7 +8,7 @@ const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
 // 다른 기기가 아직 올리는 중인 사진은 간격을 늘려 가며 다시 확인한다.
-function usePhotoUrl(id, kind, canDownload) {
+export function usePhotoUrl(id, kind, canDownload) {
   const [loaded, setLoaded] = useState({ id: "", url: "", missing: false });
   useEffect(() => {
     let alive = true, url = "", timer, wait = 10000;

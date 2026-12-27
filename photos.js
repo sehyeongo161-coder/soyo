@@ -13,7 +13,10 @@ const isPhoto = x => x !== null && typeof x === "object" && typeof x.id === "str
 const tripPhotos = trip => Array.isArray(trip?.photos) ? trip.photos.filter(isPhoto) : [];
 const photoOwner = photo => PHOTO_OWNERS.includes(photo?.owner) ? photo.owner : "";
 const photosOf = (trip, owner = ALL_PHOTOS) => tripPhotos(trip).filter(p => owner === ALL_PHOTOS || photoOwner(p) === owner);
-const photoIds = state => new Set((state?.destinations || []).flatMap(t => tripPhotos(t).map(p => p.id)));
+const photoIds = state => new Set([
+  ...(state?.destinations || []).flatMap(t => tripPhotos(t).map(p => p.id)),
+  ...Object.values(state?.dailyPhotos || {}).filter(isPhoto).map(p => p.id),
+]);
 
 // 사진 파일 앞부분에서 촬영 시각을 읽는다. 카메라가 적은 현지 시각이라 시간대를 바꾸지 않는다.
 function readTakenAt(buffer) {

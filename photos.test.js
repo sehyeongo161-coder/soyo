@@ -150,3 +150,21 @@ test("missing local photo bytes preserve the upload job and report an error",asy
   assert.equal(finished,0);assert.equal(result.pending,1);assert.match(result.error,/사진/);
  }
 });
+
+test("daily photos persist independently of trips and merge by calendar date", () => {
+ const base=syncStatePlaces(createInitialState());
+ const left=copy(base), right=copy(base);
+ left.dailyPhotos={"2028-02-29":{id:"first",note:"picnic"}};
+ right.dailyPhotos={"2028-02-28":{id:"second",note:"walk"}};
+ const both=mergeStates(base,left,right).state;
+ const restored=readPayload(syncPayload(repairState(both)),base.selectedId);
+ assert.deepEqual(restored.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
+ assert.deepEqual([...photoIds(restored)].sort(),["first","second"]);
+ const edited=copy(restored), replaced=copy(restored);
+ edited.dailyPhotos["2028-02-29"].note="edited";
+ replaced.dailyPhotos["2028-02-29"]={id:"new",note:"picnic"};
+ assert.deepEqual(mergeStates(restored,replaced,edited).state.dailyPhotos,replaced.dailyPhotos);
+ delete edited.dailyPhotos["2028-02-29"];
+ assert.deepEqual(mergeStates(restored,edited,restored).state.dailyPhotos,right.dailyPhotos);
+ assert.deepEqual(repairState({...base,dailyPhotos:{"2027-02-29":{id:"bad"}}}).dailyPhotos,{});
+});

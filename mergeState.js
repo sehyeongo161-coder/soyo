@@ -26,6 +26,11 @@ function merge3(base, local, remote, stats) {
   // 한쪽은 지우고 다른 쪽은 고친 경우 고친 내용을 남긴다.
   if (local === undefined) return remote;
   if (remote === undefined) return local;
+  // 하루 사진을 교체할 때 이전 사진의 메모와 섞이지 않게 한다.
+  if (typeof local?.note === "string" && typeof remote?.note === "string" && local.id && remote.id && local.id !== remote.id) {
+    stats.clashes++;
+    return local;
+  }
   if (isObject(local) && isObject(remote)) return mergeObject(isObject(base) ? base : {}, local, remote, stats);
   if (Array.isArray(local) && Array.isArray(remote)) return mergeArray(Array.isArray(base) ? base : [], local, remote, stats);
   stats.clashes++;
@@ -87,7 +92,7 @@ function mergeStates(base, local, remote) {
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
   if (!destinations.length) stats.clashes++;
   const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
-  for (const k of ["visitedCities", "visitedCityMeta"]) {
+  for (const k of ["visitedCities", "visitedCityMeta", "dailyPhotos"]) {
     const value = merge3(base[k], local[k], remote[k], stats);
     if (value === undefined) delete state[k]; else state[k] = value;
   }
