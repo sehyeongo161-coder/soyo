@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Image, ScrollView, Text, TextInput, View } from "react-native";
+import { Image, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
 import { usePhotoUrl } from "./PhotoAlbum";
@@ -18,6 +19,81 @@ function Picture({ id, canDownload, large }) {
   if (!url) return <Text style={label(12, c.gray)}>{missing && large ? "사진을 기다리고 있어요. 연결을 확인해 주세요." : "…"}</Text>;
   return <Image source={{ uri: url }} resizeMode={large ? "contain" : "cover"}
     style={{ width: "100%", height: "100%" }} />;
+}
+
+const printFrame = {
+  backgroundColor: "#FFFEF9", borderWidth: 1, borderColor: "#BDA885",
+  borderRadius: 3, padding: 7, paddingBottom: 12, gap: 7,
+  ...(Platform.OS === "web" ? { boxShadow: "1px 2px 0 #D6C5A6" } : { elevation: 2 }),
+};
+
+function Tape({ owner }) {
+  const second = owner === PHOTO_OWNERS[1];
+  return <View pointerEvents="none" style={{
+    position: "absolute", top: -9, alignSelf: "center", transform: [{ rotate: second ? "4deg" : "-4deg" }],
+  }}>
+    <Svg width={62} height={18} viewBox="0 0 62 18" aria-hidden>
+      <G opacity={0.92}>
+        <Path d="M1 1H61L59 5L61 9L59 13L61 17H1L3 13L1 9L3 5Z"
+          fill={!owner ? c.gold : second ? "#FFAB97" : c.mint} stroke="#685237" strokeWidth={0.8}/>
+        <Path d="M5 16L14 2M16 16L25 2M27 16L36 2M38 16L47 2M49 16L58 2"
+          fill="none" stroke="white" strokeOpacity={0.55} strokeWidth={3}/>
+      </G>
+    </Svg>
+  </View>;
+}
+
+function EmptyAlbum() {
+  return <View style={center}>
+    <Svg width={116} height={89} viewBox="0 0 116 89" aria-hidden>
+      <G stroke={c.ink} strokeWidth={2} strokeLinejoin="round">
+        <G transform="rotate(11 74 39)">
+          <Rect x={51} y={9} width={50} height={63} rx={2} fill="white"/>
+          <Rect x={56} y={14} width={40} height={41} fill={c.mint}/>
+          <Path d="M69 30C69 21 80 22 80 29C83 22 92 24 92 30Q92 35 80 44Q69 35 69 30Z" fill={c.coral}/>
+        </G>
+        <G transform="rotate(-9 44 51)">
+          <Rect x={14} y={14} width={55} height={65} rx={2} fill="white"/>
+          <Rect x={19} y={19} width={45} height={43} fill={c.blue}/>
+          <Circle cx={49} cy={33} r={7} fill={c.gold}/>
+          <Path d="M19 56L34 36L46 49L54 43L64 52V62H19Z" fill={c.mint}/>
+          <Rect x={28} y={8} width={26} height={10} fill={c.gold} strokeWidth={1}/>
+        </G>
+      </G>
+    </Svg>
+  </View>;
+}
+
+function Album({ photos, view, canDownload, open }) {
+  if (!photos.length) return <View style={{ ...center, gap: 12, paddingVertical: 16 }}>
+    <EmptyAlbum/>
+    <Text style={{ ...label(14, c.inkSub), textAlign: "center", lineHeight: 21 }}>
+      아직 {view === ALL_PHOTOS ? "" : view + " "}사진이 없어요.{"\n"}달력에서 첫 장을 남겨 보세요.
+    </Text>
+  </View>;
+  const days = new Set(photos.map(p => p.day)).size;
+  return <View style={{ gap: 12 }}>
+    <View style={{ ...row, justifyContent: "space-between", paddingHorizontal: 4 }}>
+      <Text style={{ ...display, fontSize: 20, paddingTop: 4 }}>이달의 앨범</Text>
+      <Text style={label(13, c.greenDark)}>{days}일의 기록 · {photos.length}장</Text>
+    </View>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8 }}>
+      {photos.map(({ day, owner, key, entry }, index) => {
+        const caption = Number(day.slice(-2)) + "일" + (view === ALL_PHOTOS ? " · " + (owner || "주인 미정") : "");
+        return <TossPressable key={key} accessibilityLabel={caption + " 사진 보기"}
+          style={{ width: "50%", padding: 6, paddingTop: 10 }} onPress={() => open(day)}>
+          <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
+            <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+              <Picture id={entry.id} canDownload={canDownload}/>
+            </View>
+            <Text style={label(13, c.greenDark)}>{caption}</Text>
+            {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
+            <Tape owner={owner}/>
+          </View>
+        </TossPressable>;
+      })}
+    </View>
+  </View>;
 }
 
 function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, today }) {
@@ -58,8 +134,9 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
     if (latest[target] || latest[key]?.id !== entry.id) return setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
     onChange({ [key]: null, [target]: { ...entry, note: note.trim() } });
   };
-  return <View style={card}>
-    <View style={row}>
+  return <View style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
+    <Tape owner={owner}/>
+    <View style={{ ...row, flexWrap: "wrap" }}>
       <Text style={{...display,fontSize:21,paddingTop:4}}>{m}월 {d}일</Text>
       <Text style={label(14, c.inkSub)}>{owner ? owner + "의 한 장" : "주인 미정"}</Text>
       {today && <Text style={label(13, c.greenDark)}>오늘</Text>}
@@ -68,7 +145,7 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
         <Text style={label(13, c.inkSub)}>{confirm ? "취소" : "삭제"}</Text>
       </TossPressable>}
     </View>
-    {entry && <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 16, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+    {entry && <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
       <Picture id={entry.id} large canDownload={canDownload} />
     </View>}
     {confirm ? <TossButton danger title="이날의 사진과 메모 삭제" onPress={() => {
@@ -77,7 +154,7 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
     }} /> : <>
       <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder="이날은 어떤 일이 있었나요?" placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
-        style={{ backgroundColor: c.surfaceTint,borderWidth:1,borderColor:c.line, padding: 14, borderRadius: 14, color: c.ink, fontSize: 15, lineHeight: 22 }} />
+        style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
         <View style={row}>
           <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={!!busy} onPress={save}
@@ -131,7 +208,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const taken = PHOTO_OWNERS.filter(name => entries[dailyKey(date, name)]);
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
     <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 18 }}>
-      <Strip title={recap?"이달의 사진":"우리의 사진일기"} code="PHOTO DIARY" icon="camera" color={c.coral}/>
+      <Strip title={recap?"이달의 사진":"우리의 사진일기"} code={recap ? "PHOTO ALBUM" : "PHOTO DIARY"} icon="camera" color={c.coral}/>
       <View style={card}>
         <View style={row}>
           <TossPressable accessibilityLabel="이전 달" onPress={() => move(-1)} style={{ ...center, width: 38, height: 44 }}>
@@ -149,16 +226,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           <Text style={{ ...label(14, c.inkSub), flex: 1 }}>{summary}</Text>
           <TossButton small title={recap ? "달력 보기" : "월간 결산"} onPress={() => setRecap(!recap)} />
         </View>
-        {recap ? <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          {!photos.length && <Text style={label(14, c.gray)}>아직 {view === ALL_PHOTOS ? "" : view + " "}사진이 없어요. 달력에서 첫 장을 남겨 보세요.</Text>}
-          {photos.map(({ day, owner, key, entry }) => <TossPressable key={key} style={{ width: "50%", padding: 4, gap: 6, marginBottom: 10 }} onPress={() => open(day)}>
-            <View style={{ ...center, width: "100%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: c.bg }}>
-              <Picture id={entry.id} canDownload={canDownload} />
-            </View>
-            <Text style={label(13, c.greenDark)}>{Number(day.slice(-2))}일{view === ALL_PHOTOS && owner ? " · " + owner : ""}</Text>
-            {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
-          </TossPressable>)}
-        </View> : <>
+        {!recap && <>
           <View style={{ flexDirection: "row" }}>
             {[..."일월화수목금토"].map((w,i) => <Text key={w} style={{ ...label(12, i ? c.gray : c.danger), flex: 1, textAlign: "center" }}>{w}</Text>)}
           </View>
@@ -183,6 +251,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           </View>
         </>}
       </View>
+      {recap && <Album {...{ photos, view, canDownload, open }}/>}
       {!recap && owners.map(owner => {
         const entry = entries[dailyKey(date, owner)];
         return <DayCard key={JSON.stringify([date, owner, entry])} {...{ date, owner, entry, taken, canDownload, getData, onChange }} today={today === date} />;

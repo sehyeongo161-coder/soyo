@@ -72,7 +72,7 @@ export const theme = {
   bg: "#FFF3CE", surface: "#FFFCF3", surfaceTint: "#F9F1DD",
   sky: "#FFEBAB", gold: "#FFDA70", blue: "#AEE3EA", coral: "#FF9481",
   green: "#29736E", greenDark: "#195951",
-  greenSoft: "#D5EEE5", greenSoftHover: "#BCE4D8",
+  mint: "#9CDECA", greenSoft: "#D5EEE5", greenSoftHover: "#BCE4D8",
   ink: "#392F26", inkSub: "#665645", gray: "#806F5C",
   line: "#D6C5A6", inputBg: "#F4E9D3",
   danger: "#A73930", dangerSoft: "#FFE1D7", warn: "#935017", warnSoft: "#FFEDBC",

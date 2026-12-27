@@ -208,4 +208,10 @@ function artworkFor(trip) {
     (trip?.scope === "overseas" ? regions["기타 해외"] : regions.기타);
 }
 
+// Resolve the shared drawings once. Each place keeps a stable object for memoized stickers.
+const motifs = new Map(Object.entries(outlines).map(([name, d]) => [d, name]));
+for (const art of [...Object.values(cities), ...Object.values(regions)]) {
+  art.motif = motifs.get(art.d);
+}
+
 module.exports = { artworkFor };

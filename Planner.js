@@ -1,5 +1,6 @@
 import { useFonts } from "expo-font";
 import { Plane, display, Barcode } from "./TravelArt";
+import RegionIcon from "./RegionIcon";
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
@@ -663,7 +664,9 @@ function Planner() {
   </ScrollView>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
   const subtitle = [dateRangeLabel, b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
-  const mobileSubtitle = [dateRangeLabel, duration(t)].filter(Boolean).join(" · ");
+  const compactRange = width < 370 && dayDates[0] && dayDates[0].y === dayDates.at(-1)?.y;
+  const mobileRange = compactRange ? dateRangeLabel.slice(5).replace(" ~ ", "–") : dateRangeLabel;
+  const mobileSubtitle = [mobileRange, duration(t)].filter(Boolean).join(" · ");
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
     notes: t.notes
   }, v => patch(v));
@@ -1063,9 +1066,11 @@ function Planner() {
     backgroundColor: theme.bg
   }}>
  <StatusBar style="dark" />
- <View style={{
+ {/* iOS 웹앱이 상단을 스크롤 영역으로 판단해 흐리게 처리하지 않도록 한다. */}
+ <View nativeID="soyo-header" style={{
+      ...(Platform.OS === "web" ? { position: "sticky", top: 0, zIndex: 1 } : {}),
       height:62,paddingHorizontal:isDesktop?Math.max(24,(width-1064)/2):16,
-      backgroundColor:page===0?theme.gold:theme.surface,borderBottomWidth:2,borderColor:theme.ink,
+      backgroundColor:page===0?(isOverseasTrip(t)?theme.gold:theme.mint):theme.surface,borderBottomWidth:2,borderColor:theme.ink,
       ...space
     }}>
  <View style={{
@@ -1083,14 +1088,15 @@ function Planner() {
           justifyContent: "center"
         }}><Icon name="arrow-left" size={22} color={theme.ink} /></TossPressable>}
  {(page === 4 || page === 3) && <Text accessibilityRole="header" style={{ ...display, fontSize: 21, paddingTop:4 }}>{page === 3 ? "하루 한 장" : "설정"}</Text>}
+ {page === 0 && <RegionIcon trip={t} size={width < 360 ? 34 : 42} />}
  {page === 0 && <View style={{
           flex: 1,
           minWidth: 0,
           gap: 2
-        }}><Text numberOfLines={1} style={{ ...display, fontSize: isDesktop ? 22 : 19 }}>{t.name} 여행</Text>{!!(isDesktop ? subtitle : mobileSubtitle) && <Text numberOfLines={1} style={txt(11, "500", theme.gray)}>{isDesktop ? subtitle : mobileSubtitle}</Text>}</View>}
+        }}><Text numberOfLines={1} style={{ ...display, fontSize: isDesktop ? 22 : 19 }}>{t.name} 여행</Text>{!!(isDesktop ? subtitle : mobileSubtitle) && <Text numberOfLines={1} style={txt(11, "600", theme.inkSub)}>{isDesktop ? subtitle : mobileSubtitle}</Text>}</View>}
  </View>
  <View style={{ ...row, gap: 2, marginRight: -6 }}>
- {page === 0 && width>450 && <View style={{width:28,height:36,overflow:"hidden",marginRight:12}}><Barcode width={24}/></View>}
+ {page === 0 && isOverseasTrip(t) && width>450 && <View style={{width:28,height:36,overflow:"hidden",marginRight:12}}><Barcode width={24}/></View>}
  {page === 0 && <TossPressable accessibilityLabel="여행 정보 수정" onPress={() => trip(true)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={4} style={{
         width: 38,
         height: 38,

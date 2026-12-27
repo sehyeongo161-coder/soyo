@@ -3,6 +3,8 @@ import { Platform, Text, View } from "react-native";
 import Svg, { G, Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { AppIcon, TossPressable, theme as c, cardShadow } from "./ui";
 
+const { isOverseasTrip } = require("./model");
+
 const ink = "#392F26", cream = "#FFF9E7", yellow = "#FFDA70", red = "#FA7767";
 const stroke = { stroke: ink, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
 const row = { flexDirection: "row", alignItems: "center" };
@@ -98,12 +100,56 @@ export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOY
   </View>;
 }
 
-export function BoardingPass({trip,metrics,onPress,small}) {
+// Folded map, with a little touring car straddling the bottom fold.
+function RoadMap({ width }) {
+  return <Svg width={width} height={width * 1.32} viewBox="0 0 100 132" aria-hidden>
+    <G {...stroke} strokeWidth={2.3}>
+      <Path d="M5 14L34 5L63 14L93 5V94L63 104L34 95L5 104Z" fill={cream}/>
+      <Path d="M34 5L63 14V104L34 95Z" fill="#F8E6B9"/>
+      <Path d="M6 49L19 36L28 43L45 24L59 45L75 34L92 51V66L63 74L34 62L6 70Z" fill={c.mint} strokeWidth={1.7}/>
+      <Path d="M35 35L45 24L53 36L47 34L44 38L40 34Z" fill={cream} strokeWidth={1.4}/>
+      <Circle cx={19} cy={24} r={6} fill={yellow} strokeWidth={1.7}/>
+      <Path d="M34 7V93M63 15V101" strokeDasharray="3 4" strokeWidth={1.1} opacity={0.45}/>
+      <Path d="M14 77C17 46 56 73 49 54S77 62 77 33" strokeDasharray="4 5" fill="none"/>
+      <Path d="M77 40C73 35 64 26 64 18A13 13 0 1 1 90 18Q90 26 77 40Z" fill={red}/>
+      <Circle cx={77} cy={18} r={5} fill={cream}/>
+    </G>
+    <G {...stroke} strokeWidth={2.5} transform="rotate(6 50 100)">
+      <Path d="M27 78V73H63V78M40 62V58H51V62" fill="none"/>
+      <Rect x={30} y={62} rx={3} width={30} height={12} fill={yellow}/>
+      <Path d="M37 63V73M53 63V73" strokeWidth={1.7}/>
+      <Path d="M9 111V92Q9 78 21 78H58Q65 78 70 86L79 98Q94 99 94 108V115H6V111Z" fill="#55B7A1"/>
+      <Path d="M16 96V88Q16 84 21 84H33V96ZM39 84H54V96H39ZM60 84Q64 84 73 96H60Z" fill="#D9F4FA" strokeWidth={1.8}/>
+      <Path d="M9 101H91M42 105H48" strokeWidth={1.7}/>
+      <Rect x={5} y={104} width={8} height={6} rx={2} fill={red} strokeWidth={1.6}/>
+      <Circle cx={91} cy={106} r={4} fill={yellow} strokeWidth={1.6}/>
+      <Rect x={4} y={112} width={93} height={6} rx={3} fill={cream}/>
+      {[24,74].map(x=><G key={x}>
+        <Circle cx={x} cy={116} r={10} fill={ink}/>
+        <Circle cx={x} cy={116} r={5} fill={cream} strokeWidth={1}/>
+      </G>)}
+    </G>
+  </Svg>;
+}
+
+function RouteStub({ width }) {
+  return <Svg width={width} height={72} viewBox="0 0 28 72" aria-hidden>
+    <G {...stroke}>
+      <Path d="M8 64C30 46 23 40 13 41C-3 44 5 30 15 21" fill="none" strokeDasharray="3 4"/>
+      <Circle cx={8} cy={64} r={4} fill={c.mint}/>
+      <Path d="M16 24Q7 14 7 10A9 9 0 0 1 25 10Q25 14 16 24Z" fill={red}/>
+      <Circle cx={16} cy={10} r={3} fill={cream} strokeWidth={1.5}/>
+    </G>
+  </Svg>;
+}
+
+export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
+  const flight = trip ? isOverseasTrip(trip) : overseas;
   const book=small?70:89;
   return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여정 만들기"} onPress={onPress} style={{...row,paddingLeft:book-6,marginLeft:5,marginVertical:6}}>
     <View style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
-      <View style={{...row,backgroundColor:yellow,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
-        <Text style={{...print,fontSize:11}}>BOARDING PASS</Text>
+      <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
+        <Text style={{...print,fontSize:11}}>{flight ? "BOARDING PASS" : "ROAD TRIP"}</Text>
         <Text style={{...print,fontSize:10}}>SOYO</Text>
       </View>
       <View style={{...row,paddingLeft:18}}>
@@ -119,10 +165,15 @@ export function BoardingPass({trip,metrics,onPress,small}) {
             <AppIcon name="chevron-right" size={13} color={ink}/>
           </View>}
         </View>
-        <View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}><Barcode width={small?20:29}/></View>
+        <View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>
       </View>
     </View>
-    <View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}><Passport width={book}/><View style={{position:"absolute",right:-18,top:-17}}><Plane size={44}/></View></View>
+    <View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}>
+      {flight ? <>
+        <Passport width={book}/>
+        <View style={{position:"absolute",right:-18,top:-17}}><Plane size={44}/></View>
+      </> : <RoadMap width={book}/>}
+    </View>
   </TossPressable>;
 }
 

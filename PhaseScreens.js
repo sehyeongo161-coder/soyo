@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
 import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
-import { BoardingPass, Suitcase, display, Strip } from "./TravelArt";
+import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
 import { PageIn } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
@@ -126,7 +126,7 @@ function MinimalTripRow({ trip, onPress, last }) {
         borderColor: theme.line,
       }}
     >
-      <RegionIcon trip={trip} size={44} />
+      <RegionIcon trip={trip} size={48} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text
@@ -154,7 +154,7 @@ function MinimalTripRow({ trip, onPress, last }) {
             </View>
           )}
         </View>
-        <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
+        <Text numberOfLines={2} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
           {detail}
         </Text>
       </View>
@@ -249,7 +249,7 @@ function MapVisitRow({ visit, onPress, last }) {
         borderColor: theme.line,
       }}
     >
-      <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={44} />
+      <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={48} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text
@@ -275,7 +275,7 @@ function MapVisitRow({ visit, onPress, last }) {
             <Text style={{ fontSize: 10.5, fontWeight: "700", color: theme.greenDark }}>발자취</Text>
           </View>
         </View>
-        <Text numberOfLines={1} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
+        <Text numberOfLines={2} style={{ fontSize: 12.5, color: theme.inkSub, lineHeight: 18 }}>
           {detail}
         </Text>
       </View>
@@ -307,7 +307,7 @@ const PREVIEW_LIMIT = 8;
 const STAMP_DOMESTIC_DEFAULTS = ["서울", "강원", "전북", "전남", "경북", "부산", "경남", "제주"];
 const STAMP_OVERSEAS_DEFAULTS = ["일본", "대만", "베트남", "유럽"];
 
-function PassportStampPanel({
+function StickerPanel({
   trips,
   visitedCities = [],
   visitedCityMeta = {},
@@ -356,13 +356,12 @@ function PassportStampPanel({
     for (const t of trips) {
       const key = t.province;
       if (!key) continue;
-      if (!map[key]) map[key] = { visited: 0, planned: 0, trips: [], visits: [] };
+      if (!map[key]) map[key] = { visited: 0, trips: [], visits: [] };
       if (isTripCompleted(t)) map[key].visited += 1;
-      else map[key].planned += 1;
       map[key].trips.push(t);
     }
     for (const [prov, visits] of Object.entries(mapVisitsByProv)) {
-      if (!map[prov]) map[prov] = { visited: 0, planned: 0, trips: [], visits: [] };
+      if (!map[prov]) map[prov] = { visited: 0, trips: [], visits: [] };
       map[prov].visited += visits.length;
       map[prov].visits.push(...visits);
     }
@@ -385,7 +384,7 @@ function PassportStampPanel({
     for (const t of trips) {
       if (isOverseasTrip(t) && t.province) set.add(t.province);
     }
-    return Array.from(set).slice(0, 8);
+    return Array.from(set);
   }, [trips]);
 
   const visitedDom = Object.entries(counts).filter(
@@ -408,39 +407,37 @@ function PassportStampPanel({
   }, [selectedProvince, counts]);
 
   const renderGrid = (keys) => (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 4 }}>
       {keys.map((prov) => {
         const info = counts[prov];
-        const hasAny = !!info && (info.visited > 0 || info.planned > 0);
+        const collected = (info?.visited || 0) > 0;
         const active = selectedProvince === prov;
         return (
           <TossPressable
             key={prov}
             accessibilityLabel={prov + " 발자취 보기"}
+            accessibilityState={{ selected: active }}
             onPress={() => onSelectProvince(active ? null : prov)}
             hoverBg={active ? theme.greenSoftHover : theme.bg}
             style={{
-              width: "23%",
-              minWidth: 64,
+              width: "25%",
               alignItems: "center",
               gap: 6,
               paddingVertical: 10,
               paddingHorizontal: 4,
               borderRadius: 14,
               borderWidth: 1,
-              borderColor: active ? "#CFE7D2" : "transparent",
+              borderColor: active ? theme.greenDark : "transparent",
               backgroundColor: active ? theme.greenSoft : "transparent",
             }}
           >
-            <View style={{ opacity: hasAny ? 1 : 0.42 }}>
-              <RegionIcon trip={{ province: prov, name: prov }} size={compact ? 38 : 42} />
-            </View>
+            <RegionIcon trip={{ province: prov, name: prov }} size={compact ? 50 : 52} faded={!collected} />
             <Text
               numberOfLines={1}
               style={{
                 fontSize: 11.5,
                 fontWeight: active ? "700" : "600",
-                color: active ? theme.greenDark : hasAny ? theme.ink : theme.gray,
+                color: active ? theme.greenDark : collected ? theme.ink : theme.gray,
               }}
             >
               {prov}
@@ -467,7 +464,7 @@ function PassportStampPanel({
     >
       <View style={row}>
         <Text style={{ fontSize: 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>
-          나의 발자취
+          우리의 스티커북
         </Text>
         <Text
           style={{
@@ -481,7 +478,7 @@ function PassportStampPanel({
         </Text>
       </View>
       <Text style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>
-        지역 스탬프를 누르면 아래 지도와 여정이 함께 이동해요.
+        다녀온 곳은 컬러 스티커로 남아요. 스티커를 눌러 여행 기록을 살펴보세요.
       </Text>
 
       <View style={{ gap: 8 }}>
@@ -553,6 +550,11 @@ function PassportStampPanel({
 
 export function TripList({ trips, selectedId, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
   const [homeTab, setHomeTab] = useState("trips");
+  const homeScroll = useRef(null);
+  const switchTab = (tab) => {
+    homeScroll.current?.scrollTo({ y: 0, animated: false });
+    setHomeTab(tab);
+  };
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
@@ -595,7 +597,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
   }, [scopedTrips, query, filter]);
 
   const resumeTrip = useMemo(() => {
-    const active = sortTripsForHome(trips.filter((t) => !isTripCompleted(t)));
+    const active = sortTripsForHome(scopedTrips.filter((t) => !isTripCompleted(t)));
     return (
       active.find((t) => tripMetrics(t).isOngoing) ||
       active.find((t) => {
@@ -606,12 +608,12 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
       active.find((t) => tripMetrics(t).itemCount > 0) ||
       null
     );
-  }, [trips, selectedId]);
+  }, [scopedTrips, selectedId]);
 
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
   const activeCount = useMemo(
-    () => trips.filter((t) => !isTripCompleted(t)).length,
-    [trips],
+    () => scopedTrips.filter((t) => !isTripCompleted(t)).length,
+    [scopedTrips],
   );
 
   const visibleList =
@@ -985,8 +987,8 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
         ...cardShadow,
       }}
     >
-      <Strip title="발자취" code="PASSPORT" icon="earth" color={theme.blue}/>
-      <PassportStampPanel
+      <Strip title="발자취" code="STICKER BOOK" icon="earth" color={theme.blue}/>
+      <StickerPanel
         trips={trips}
         visitedCities={visitedCities}
         visitedCityMeta={visitedCityMeta}
@@ -1020,6 +1022,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
   return (
     <View style={{ flex: 1, minHeight: 0, backgroundColor: theme.bg }}>
       <ScrollView
+        ref={homeScroll}
         style={{ flex: 1, minHeight: 0 }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -1040,11 +1043,11 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
               {isWide&&<View style={{width:"44%",gap:8}}>
                 <View style={row}><Text style={{...display,fontSize:23}}>다음 여행</Text>
                   <TossButton solid small title="새 여정" icon="plus" onPress={()=>addForScope(selectedProvince||undefined)}/></View>
-                <BoardingPass trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
+                <TravelPass overseas={isOverseas} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
               </View>}
             </View>
             {!isWide&&<View style={{marginHorizontal:isTablet?8:18,marginTop:14}}>
-              <BoardingPass small={width<380} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
+              <TravelPass overseas={isOverseas} small={width<380} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
             </View>}
           </View>
         )}
@@ -1072,7 +1075,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                       key={tab.id}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
-                      onPress={() => setHomeTab(tab.id)}
+                      onPress={() => switchTab(tab.id)}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
@@ -1116,7 +1119,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
             { id: "footprints", label: "발자취", icon: "map" },
           ]}
           value={homeTab}
-          onChange={setHomeTab}
+          onChange={switchTab}
           onAdd={() => addForScope(homeTab === "footprints" ? selectedProvince || undefined : undefined)}
         />
       )}

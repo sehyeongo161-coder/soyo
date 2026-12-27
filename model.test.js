@@ -283,3 +283,24 @@ test("memo-only foreign expense edits retain the original KRW amount",()=>{
  assert.equal(compute(true,x,currency,100,require('./model').foreignToKrw),900);
  assert.equal(compute(true,x,currency,200,require('./model').foreignToKrw),2000);
 });
+
+test("stickers use the destination or municipality and keep the calendar color", () => {
+  const { artworkFor } = require("./regionArtwork");
+  for (const [trip, motif, label] of [
+    [{ name: "전남 구례 여행" }, "flower", "산수유"],
+    [{ name: "남원 나들이" }, "pavilion", "광한루"],
+    [{ name: "기념일", province: "전북", municipality: "전주시" }, "bowl", "비빔밥"],
+    [{ name: "부산 당일치기" }, "bridge", "광안대교"],
+    [{ name: "제주도 여행" }, "orange", "감귤"],
+    [{ name: "대만 타이베이" }, "taipei", "타이베이101"],
+    [{ name: "겨울 여행", province: "일본" }, "fuji", "후지산"],
+    [{ name: "다음 여행", scope: "overseas" }, "globe", "지구본"],
+    [{ name: "주말" }, "compass", "나침반"],
+  ]) {
+    const art = artworkFor(trip);
+    assert.equal(art.label, label);
+    assert.equal(art.motif, motif);
+    assert.match(art.color, /^#[0-9a-f]{6}$/i);
+    assert.equal(artworkFor({ ...trip }), art);
+  }
+});
