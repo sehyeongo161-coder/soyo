@@ -242,7 +242,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
       <View style={{ flexDirection: "row" }}>
         {CAL_WEEKDAYS.map((w, idx) => (
           <View key={w} style={{ flex: 1, alignItems: "center", paddingVertical: 2 }}>
-            <Text style={{ fontSize: 11, fontWeight: "700", color: idx === 0 ? "#E05252" : idx === 6 ? "#3B82F6" : theme.gray }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: idx === 0 ? "#B74135" : idx === 6 ? "#28768A" : theme.gray }}>
               {w}
             </Text>
           </View>
@@ -292,7 +292,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
                       style={{
                         fontSize: 12.5,
                         fontWeight: active || isToday ? "700" : "500",
-                        color: active ? "#FFFFFF" : di === 0 ? "#E05252" : di === 6 ? "#3B82F6" : theme.ink,
+                        color: active ? "#FFFFFF" : di === 0 ? "#B74135" : di === 6 ? "#28768A" : theme.ink,
                         fontVariant: ["tabular-nums"],
                       }}
                     >
@@ -313,7 +313,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
             ? endDate
               ? `${startDate.replaceAll("-", ".")} ~ ${endDate.replaceAll("-", ".")}`
               : `${startDate.replaceAll("-", ".")} (종료일 선택 가능)`
-            : "날짜를 눌러 선택해요 (선택 사항)"}
+            : "방문 날짜 (선택)"}
         </Text>
         {!!startDate && (
           <Pressable onPress={() => onChange("", "")} hitSlop={8}>
@@ -566,14 +566,14 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
         }}
       >
         <Text style={{ fontSize: 11, color: theme.gray, fontWeight: "600" }}>
-          드래그 이동 · 휠/핀치 확대
+          끌어서 이동 · 두 손가락이나 휠로 확대
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <TossPressable
             accessibilityLabel="지도 가운데 정렬"
             hitSlop={6}
             onPress={resetCenter}
-            hoverBg={isMoved ? theme.greenSoftHover : "#E6ECE7"}
+            hoverBg={isMoved ? theme.greenSoftHover : "#F4E9D3"}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -584,7 +584,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
               borderRadius: 8,
               backgroundColor: isMoved ? theme.greenSoft : theme.surface,
               borderWidth: 1,
-              borderColor: isMoved ? "#BCE3C2" : theme.line,
+              borderColor: isMoved ? "#9CDECA" : theme.line,
             }}
           >
             <Icon name="locate" size={14} color={isMoved ? theme.greenDark : theme.inkSub} />
@@ -596,7 +596,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
             accessibilityLabel="지도 축소"
             hitSlop={6}
             onPress={() => stepZoom(-0.35)}
-            hoverBg="#E6ECE7"
+            hoverBg="#F4E9D3"
             style={{
               width: 36,
               height: 36,
@@ -614,7 +614,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
             accessibilityLabel="지도 위치·배율 초기화"
             hitSlop={6}
             onPress={resetCenter}
-            hoverBg="#E6ECE7"
+            hoverBg="#F4E9D3"
             style={{
               paddingHorizontal: 7,
               minWidth: 44,
@@ -635,7 +635,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
             accessibilityLabel="지도 확대"
             hitSlop={6}
             onPress={() => stepZoom(0.35)}
-            hoverBg="#E6ECE7"
+            hoverBg="#F4E9D3"
             style={{
               width: 36,
               height: 36,
@@ -661,7 +661,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           overflow: "hidden",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#E3F3F2",
+          backgroundColor: "#D5EFF1",
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
@@ -910,7 +910,7 @@ export default function KoreaCityMap({
         : `${hoveredCity.province} · ${hoveredCity.city}`;
     return {
       text,
-      statusColor: isVisited ? "#32887C" : isPlanned ? "#F59465" : "#EEE2C4",
+      statusColor: isVisited ? "#39877C" : isPlanned ? "#FF9481" : "#EEE2C4",
     };
   }, [hoveredCity, manualVisitedSet, tripCityStats]);
 
@@ -933,7 +933,7 @@ export default function KoreaCityMap({
     return (
       <View
         style={{
-          backgroundColor: "#E3F3F2",
+          backgroundColor: "#D5EFF1",
           borderRadius: 16,
           padding: isFull ? 14 : 10,
           alignItems: "center",
@@ -965,9 +965,9 @@ export default function KoreaCityMap({
                   if (!inFocusProv) {
                     fill = "#FAF1DA";
                   } else if (isVisited) {
-                    fill = isSelected || isHovered ? "#195951" : "#32887C";
+                    fill = isSelected || isHovered ? "#195951" : "#39877C";
                   } else if (isPlanned) {
-                    fill = isSelected || isHovered ? "#AC483B" : "#F59465";
+                    fill = isSelected || isHovered ? "#AC483B" : "#FF9481";
                   } else if (isSelected || isHovered) {
                     fill = "#FFDC79";
                   }
@@ -1041,8 +1041,8 @@ export default function KoreaCityMap({
           }}
         >
           {[
-            { label: "다녀온 곳", color: "#32887C" },
-            { label: "예정", color: "#F59465" },
+            { label: "다녀온 곳", color: "#39877C" },
+            { label: "예정", color: "#FF9481" },
             { label: "미방문", color: "#EEE2C4" },
           ].map((item) => (
             <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
@@ -1184,7 +1184,7 @@ export default function KoreaCityMap({
                       onOpenTrip?.(tr);
                     }}
                     hoverBg="#FFF6DB"
-                    pressBg="#ECEFF2"
+                    pressBg="#F4E9D3"
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
@@ -1216,7 +1216,7 @@ export default function KoreaCityMap({
                             style={{
                               fontSize: 10,
                               fontWeight: "700",
-                              color: isDone ? theme.greenDark : "#C05621",
+                              color: isDone ? theme.greenDark : "#935017",
                             }}
                           >
                             {isDone ? "여행 완료" : "예정"}
@@ -1232,7 +1232,7 @@ export default function KoreaCityMap({
                           .join(" · ")}
                       </Text>
                     </View>
-                    <Icon name="chevron-right" size={15} color="#B0B8C1" />
+                    <Icon name="chevron-right" size={15} color="#806F5C" />
                   </TossPressable>
                 );
               })}
@@ -1350,7 +1350,7 @@ export default function KoreaCityMap({
             <TextInput
               value={editingVisit.spotsText}
               onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, spotsText: v } : cur))}
-              placeholder="다녀온 곳 (예: 롯데월드, 석촌호수 — 쉼표로 구분)"
+              placeholder="다녀온 곳을 쉼표로 구분해 주세요"
               placeholderTextColor={theme.gray}
               style={{
                 backgroundColor: theme.surface,
@@ -1389,7 +1389,7 @@ export default function KoreaCityMap({
             <TextInput
               value={editingVisit.note}
               onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v } : cur))}
-              placeholder="짧은 메모 (예: 당일치기, 친구랑)"
+              placeholder="메모 (선택)"
               placeholderTextColor={theme.gray}
               style={{
                 backgroundColor: theme.surface,
@@ -1461,10 +1461,10 @@ export default function KoreaCityMap({
               : `${hoveredCity.province} · ${hoveredCity.city}`
             : zoomProv === "전국"
               ? "도를 누르면 시·군으로 확대돼요"
-              : `${zoomProv} 시·군을 눌러 다녀온 곳을 체크해요`}
+              : `${zoomProv}에서 다녀온 곳을 선택하세요`}
         </Text>
         <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
-          시·군 눌러 체크
+          다녀온 곳 선택
         </Text>
       </View>
     );
@@ -1597,7 +1597,7 @@ export default function KoreaCityMap({
                     borderColor: isSelected
                       ? theme.greenDark
                       : isVisited
-                        ? "#BCE3C2"
+                        ? "#9CDECA"
                         : isPlanned
                           ? "#FBD38D"
                           : theme.line,
@@ -1616,7 +1616,7 @@ export default function KoreaCityMap({
                       color: isVisited
                         ? theme.greenDark
                         : isPlanned
-                          ? "#C05621"
+                          ? "#935017"
                           : theme.inkSub,
                     }}
                   >
@@ -1687,7 +1687,7 @@ export default function KoreaCityMap({
           <TossPressable
             accessibilityLabel="지도 전체보기"
             onPress={() => setFullscreen(true)}
-            hoverBg="#E6ECE7"
+            hoverBg="#F4E9D3"
             style={{
               flexDirection: "row",
               alignItems: "center",

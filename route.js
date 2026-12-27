@@ -15,5 +15,5 @@ function locationOf(trip,item){
 function routeFor(trip,day){
  return trip.days[day].items.map((x,i)=>({n:i+1,p:locationOf(trip,x),type:x.type,title:[x.time,x.place].filter(Boolean).join('  ')})).filter(s=>s.p)
 }
-const tint=d=>['#49B838','#E67E35','#5B5BD6','#1689C6','#C24372'][d%5]
+const tint=d=>['#196B62','#AB4F30','#67598C','#226B86','#A33C57'][d%5]
 module.exports={routeFor,locationOf,valid,tint}

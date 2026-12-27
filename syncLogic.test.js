@@ -8,6 +8,50 @@ test("sync payload ignores local active trip and keeps all travel records",()=>{
  assert.deepEqual(readPayload(payload,state.selectedId),state);
  assert.deepEqual(recordValue({schema:1,revision:1,payload}),{revision:1,payload});
 });
+test("featured trip is shared without changing the trip open on either device",()=>{
+ const {isPristine,decideSharedSync}=require("./syncLogic");
+ const original=require("./model").syncStatePlaces(createInitialState());
+ const [first,second,third]=original.destinations;
+ const baseline={revision:1,payload:syncPayload(original)};
+ assert.equal(Object.hasOwn(JSON.parse(baseline.payload),"featuredTripId"),false);
+ const pinned={...original,featuredTripId:second.id};
+ assert.equal(pinned.selectedId,first.id);
+ assert.equal(decideSharedSync(syncPayload(pinned),baseline,baseline,isPristine(pinned)),"push");
+ const remote={revision:2,payload:syncPayload(pinned)};
+ const restored=readPayload(remote.payload,third.id);
+ assert.equal(restored.selectedId,third.id);
+ assert.equal(restored.featuredTripId,second.id);
+ assert.equal(syncPayload(restored),remote.payload);
+ const unpinned={...restored,featuredTripId:null};
+ assert.equal(decideSharedSync(syncPayload(unpinned),remote,remote,isPristine(unpinned)),"push");
+ assert.equal(syncPayload(unpinned),baseline.payload);
+ assert.equal(readPayload(syncPayload(unpinned),first.id).featuredTripId,undefined);
+});
+test("a v9 client that only rewrites known fields preserves the featured trip",()=>{
+ const state=createInitialState(),target=state.destinations[1].id;
+ const {version,destinations}=JSON.parse(syncPayload({...state,featuredTripId:target}));
+ assert.equal(version,9);
+ assert.equal(destinations.filter(t=>t.isFeaturedTrip).length,1);
+ assert.equal(state.destinations[1].isFeaturedTrip,undefined);
+ destinations[1].name="변경한 여행";
+ const restored=readPayload(JSON.stringify({version,destinations}),state.selectedId);
+ assert.equal(restored.featuredTripId,target);
+ assert.equal(restored.destinations[1].name,"변경한 여행");
+ assert.equal(restored.destinations[1].isFeaturedTrip,undefined);
+ destinations[0].isFeaturedTrip=true;
+ const repaired=readPayload(JSON.stringify({version,destinations}),state.selectedId);
+ assert.equal(JSON.parse(syncPayload(repaired)).destinations.filter(t=>t.isFeaturedTrip).length,1);
+});
+test("missing and malformed featured trips fall back to automatic selection",()=>{
+ const {repairState}=require("./backup");
+ const state=createInitialState();
+ for(const invalid of ["deleted",{},[state.selectedId],false]){
+  const fixed=repairState({...state,featuredTripId:invalid});
+  assert.equal(fixed.featuredTripId,null);
+  assert.equal(fixed.selectedId,state.selectedId);
+  assert.deepEqual(fixed.destinations,state.destinations);
+ }
+});
 test("first link requires a choice and later updates never silently overwrite simultaneous changes",()=>{
  const base={revision:1,payload:"old"},changed={revision:2,payload:"remote"};
  assert.equal(decideSync("local",null,null),"start");
@@ -146,5 +190,16 @@ test("legacy cloud copies are compared in their own version",()=>{
   };
   assert.equal(compare(state),"same");
   assert.equal(compare(changed),base?"push":"choose");
+ }
+});
+
+test("both generations of untouched sample itineraries can pull without overwriting shared trips",()=>{
+ const {isPristine}=require("./syncLogic");
+ const {syncStatePlaces}=require("./model");
+ for (const previousSample of [true,false]){
+  const state=syncStatePlaces(createInitialState({previousSample}));
+  assert.equal(isPristine(state),true);
+  state.destinations[0].days[0].items[0].memo="사용자 메모";
+  assert.equal(isPristine(state),false);
  }
 });

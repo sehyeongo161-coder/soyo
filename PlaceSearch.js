@@ -36,7 +36,7 @@ export default function PlaceSearch({
 }) {
   const provider = placeSearchProvider(trip);
   const isGoogle = provider === "google";
-  const providerLabel = isGoogle ? "Google Maps" : "네이버";
+  const providerLabel = isGoogle ? "Google 지도" : "네이버";
   const [query, Q] = useState(initialQuery ?? "");
   const [loading, B] = useState(false);
   const webKeyboardInset = useWebKeyboardInset(visible);
@@ -86,7 +86,7 @@ export default function PlaceSearch({
           ? process.env.EXPO_PUBLIC_WEB_SEARCH_API_URL || window.location.origin
           : process.env.EXPO_PUBLIC_SEARCH_API_URL;
       if (!base) {
-        E("검색에 연결할 수 없는 환경이에요. 직접 입력을 이용해 주세요.");
+        E("여기서는 검색할 수 없어요. 장소를 직접 입력해 주세요.");
         return;
       }
       const response = await fetch(
@@ -189,8 +189,8 @@ export default function PlaceSearch({
               </Text>
               <Text style={caption}>
                 {isEdit
-                  ? `${providerLabel}에서 장소를 고르면 주소를 함께 불러와요. 시간과 메모는 유지돼요.`
-                  : isSave ? "날짜는 나중에 정하고 장소부터 모아 보세요." : `${providerLabel} 장소 검색으로 장소와 주소를 함께 찾아요.`}
+                  ? `${providerLabel}에서 장소를 바꿔도 시간과 메모는 그대로예요.`
+                  : isSave ? "저장한 장소는 나중에 일정에 넣을 수 있어요." : `${providerLabel}에서 장소를 찾으면 주소도 저장돼요.`}
               </Text>
             </View>
             <TossPressable
@@ -310,7 +310,7 @@ export default function PlaceSearch({
                   style={{ alignSelf: "flex-start" }}
                 >
                   <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>
-                    {isGoogle ? "구글 지도에서 직접 열기 ↗" : "네이버에서 직접 열기 ↗"}
+                    {isGoogle ? "Google 지도에서 직접 열기 ↗" : "네이버에서 직접 열기 ↗"}
                   </Text>
                 </Pressable>
               )}
@@ -396,7 +396,7 @@ export default function PlaceSearch({
               <View style={{ ...row, paddingBottom: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: "800", color: theme.greenDark }}>
                   {result.source === "GOOGLE"
-                    ? "Google Maps 검색 결과"
+                    ? "Google 지도 검색 결과"
                     : "NAVER 검색 결과"}
                 </Text>
                 <Pressable
@@ -405,7 +405,7 @@ export default function PlaceSearch({
                 >
                   <Text style={{ ...caption, color: theme.greenDark, fontWeight: "600" }}>
                     {result.source === "GOOGLE"
-                      ? "구글 지도에서 더 보기 ↗"
+                      ? "Google 지도에서 더 보기 ↗"
                       : "네이버에서 더 보기 ↗"}
                   </Text>
                 </Pressable>
@@ -471,7 +471,7 @@ export default function PlaceSearch({
                             </Text>
                             {!x.position && (
                               <Text style={{ ...caption, color: theme.warn }}>
-                                이 장소는 지도 표시용 위치 정보가 없어요.
+                                위치 정보가 없어 지도에 표시할 수 없어요.
                               </Text>
                             )}
                           </View>
@@ -499,7 +499,7 @@ export default function PlaceSearch({
                             style={{ alignSelf: "flex-start", paddingVertical: 2 }}
                           >
                             <Text style={{ ...caption, color: theme.gray }}>
-                              {x.source === "google" ? "구글 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
+                              {x.source === "google" ? "Google 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
                             </Text>
                           </Pressable>
                         )}
@@ -540,7 +540,7 @@ export default function PlaceSearch({
                     <Text style={caption}>{x.address || "주소 정보 없음"}</Text>
                     {!x.position && (
                       <Text style={{ ...caption, color: theme.warn }}>
-                        이 장소는 지도 표시용 위치 정보가 없어요.
+                        위치 정보가 없어 지도에 표시할 수 없어요.
                       </Text>
                     )}
                   </View>
@@ -568,7 +568,7 @@ export default function PlaceSearch({
                     style={{ alignSelf: "flex-start", paddingVertical: 2 }}
                   >
                     <Text style={{ ...caption, color: theme.gray }}>
-                      {x.source === "google" ? "구글 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
+                      {x.source === "google" ? "Google 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
                     </Text>
                   </Pressable>
                 )}
@@ -582,7 +582,7 @@ export default function PlaceSearch({
                   {tab === "저장한 장소"
                     ? "저장한 장소가 아직 없어요."
                     : result
-                      ? "검색 결과가 보이지 않아요."
+                      ? "검색 결과가 없어요."
                       : isGoogle
                         ? "해외 장소나 도시 이름을 검색해 보세요."
                         : "지역과 장소 이름을 검색해 보세요."}
@@ -592,7 +592,7 @@ export default function PlaceSearch({
                     ? isGoogle
                       ? "예: 도쿄 타워, 오사카 도톤보리, 파리 에펠탑"
                       : "예: 구례 카페, 하동 쌍계사"
-                    : "장소 탭에 저장해 둔 장소를 일정에 추가할 수 있어요."}
+                    : "장소 탭에서 저장한 곳이 여기에 표시돼요."}
                 </Text>
               </View>
             )}

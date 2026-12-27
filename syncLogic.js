@@ -3,17 +3,19 @@ const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
-let pristineSignature;
+let pristineSignatures;
 function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
 }
 function isPristine(state) {
   // 마지막 하루 사진을 지운 빈 달력도 사용자가 저장한 변경이다.
-  if(state?.dailyPhotos!==undefined)return false;
+  // 자동 선택으로 되돌린 기록(null)도 동기화한다.
+  if(state?.featuredTripId!==undefined||state?.dailyPhotos!==undefined)return false;
   if(Array.isArray(state?.visitedCities)&&state.visitedCities.length>0)return false;
   if(state?.visitedCityMeta&&typeof state.visitedCityMeta==="object"&&Object.keys(state.visitedCityMeta).length>0)return false;
-  if(!pristineSignature)pristineSignature=signature(syncStatePlaces(createInitialState()));
-  return signature(state)===pristineSignature;
+  if(!pristineSignatures)pristineSignatures=[false,true].map(previousSample=>
+    signature(syncStatePlaces(createInitialState({previousSample}))));
+  return pristineSignatures.includes(signature(state));
 }
 function decideSharedSync(local,remote,base,pristine=false) {
   const choice=decideSync(local,remote,base);
@@ -77,7 +79,10 @@ function syncPayload(state, version = 9) {
   }
   const body = {
     version,
-    destinations: state.destinations,
+    // 기존 v9 앱도 여행 안의 추가 필드는 다시 저장할 때 보존한다.
+    destinations: state.featuredTripId
+      ? state.destinations.map(t => t.id === state.featuredTripId ? { ...t, isFeaturedTrip: true } : t)
+      : state.destinations,
     ...(state.dailyPhotos ? { dailyPhotos: state.dailyPhotos } : {}),
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),

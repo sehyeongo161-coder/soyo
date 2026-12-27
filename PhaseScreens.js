@@ -1,11 +1,11 @@
 import React, { useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
-import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import { View, Text, TextInput, ScrollView, Pressable, FlatList, Platform } from "react-native";
+import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
-import { PageIn } from "./motion";
+import { PageIn, Sheet } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
@@ -103,7 +103,7 @@ function sortTripsForHome(trips) {
   });
 }
 
-function MinimalTripRow({ trip, onPress, last }) {
+function MinimalTripRow({ trip, onPress, last, featured = false }) {
   const m = tripMetrics(trip);
   const overseas = isOverseasTrip(trip);
   const detail = [trip.province, m.duration, `일정 ${m.itemCount}곳`].filter(Boolean).join(" · ");
@@ -111,7 +111,7 @@ function MinimalTripRow({ trip, onPress, last }) {
   const isSoon = m.isOngoing || (m.delta !== null && m.delta >= 0 && !m.isCompleted);
   return (
     <TossPressable
-      accessibilityLabel={trip.name + " 여행 열기"}
+      accessibilityLabel={trip.name + " 여행 열기" + (featured ? ", 대표 여행" : "")}
       onPress={onPress}
       hoverBg="#FFF6DB"
       scaleTo={0.98}
@@ -141,6 +141,7 @@ function MinimalTripRow({ trip, onPress, last }) {
           >
             {trip.name}
           </Text>
+          {featured && <Icon name="star" size={15} color={theme.greenDark}/>}
           {overseas && (
             <View
               style={{
@@ -150,7 +151,7 @@ function MinimalTripRow({ trip, onPress, last }) {
                 borderRadius: 5,
               }}
             >
-              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#356696" }}>해외</Text>
+              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#275B69" }}>해외</Text>
             </View>
           )}
         </View>
@@ -478,7 +479,7 @@ function StickerPanel({
         </Text>
       </View>
       <Text style={{ fontSize: 12, color: theme.inkSub, lineHeight: 18 }}>
-        다녀온 곳은 컬러 스티커로 남아요. 스티커를 눌러 여행 기록을 살펴보세요.
+        스티커를 누르면 그 지역에서 남긴 기록이 열려요.
       </Text>
 
       <View style={{ gap: 8 }}>
@@ -502,7 +503,7 @@ function StickerPanel({
         >
           <View style={row}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>
-              {selectedProvince} 여정 ({selectedRecords.length})
+              {selectedProvince} 여행 ({selectedRecords.length})
             </Text>
             <Pressable onPress={() => onSelectProvince(null)} accessibilityLabel="지역 필터 해제">
               <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray }}>해제</Text>
@@ -531,7 +532,7 @@ function StickerPanel({
           ) : (
             <View style={{ gap: 10 }}>
               <Text style={{ fontSize: 12.5, color: theme.gray }}>
-                아직 기록이 없어요. 첫 여행을 계획해 보세요.
+                이 지역에는 아직 여행 기록이 없어요.
               </Text>
             </View>
           )}
@@ -548,7 +549,83 @@ function StickerPanel({
   );
 }
 
-export function TripList({ trips, selectedId, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
+function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, wide }) {
+  const [search, setSearch] = useState("");
+  const keyboardInset = useWebKeyboardInset(visible && !wide);
+  const sorted = useMemo(() => visible ? sortTripsForHome(trips) : [], [visible, trips]);
+  const q = search.trim().toLowerCase();
+  const matches = q ? sorted.filter(t => [t.name, t.province, t.municipality, t.basic?.travelDate]
+    .some(value => value?.toLowerCase().includes(q))) : sorted;
+  const close = () => {
+    setSearch("");
+    onClose();
+  };
+  const choose = id => {
+    if (id || featuredTripId) onPick(id);
+    close();
+  };
+  return (
+    <Sheet visible={visible} bottom={!wide} onClose={close} onDismiss={close}
+      dismissLabel="대표 여행 선택창 닫기" keyboard={Platform.OS === "ios" ? "padding" : "height"}
+      containerStyle={{ paddingBottom: keyboardInset }}
+      panelStyle={{
+        backgroundColor: theme.surface, width: "100%", maxWidth: 500, maxHeight: "90%",
+        paddingHorizontal: 18, paddingTop: 16, paddingBottom: wide ? 18 : 28, gap: 10,
+        borderRadius: wide ? 20 : 0, borderTopLeftRadius: 20, borderTopRightRadius: 20,
+      }}>
+      {visible && <>
+        <View style={row}>
+          <Text accessibilityRole="header" style={{ ...display, fontSize: 23, paddingTop: 4 }}>대표 여행 설정</Text>
+          <TossPressable accessibilityLabel="대표 여행 설정 닫기" onPress={close}
+            style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="close" size={23} color={theme.ink}/>
+          </TossPressable>
+        </View>
+        {!keyboardInset && <Text style={muted}>선택한 여행이 두 사람의 홈에 표시돼요.</Text>}
+        <View style={{ ...row, gap: 8, backgroundColor: theme.inputBg, paddingHorizontal: 12, borderRadius: 12 }}>
+          <Icon name="search" size={17} color={theme.inkSub}/>
+          <TextInput accessibilityLabel="대표 여행 검색" value={search} onChangeText={setSearch}
+            placeholder="여행지, 지역으로 찾기" placeholderTextColor={theme.gray} autoCorrect={false}
+            style={{ flex: 1, minWidth: 0, fontSize: 16, minHeight: 46, color: theme.ink, backgroundColor: theme.inputBg }}/>
+          {!!search && <TossPressable accessibilityLabel="대표 여행 검색 지우기" onPress={() => setSearch("")} hitSlop={10}>
+            <Icon name="close-circle" size={19} color={theme.inkSub}/>
+          </TossPressable>}
+        </View>
+        {!q && <TossPressable accessibilityRole="radio" accessibilityState={{ checked: !featuredTripId }}
+          accessibilityLabel="다음 여행 자동 선택" onPress={() => choose(null)}
+          style={{ ...row, padding: 12, minHeight: 58, borderRadius: 12, backgroundColor: featuredTripId ? theme.surfaceTint : theme.greenSoft }}>
+          <Icon name="calendar-outline" size={21} color={theme.greenDark}/>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ color: theme.greenDark, fontSize: 15, fontWeight: "800" }}>다음 여행 자동 선택</Text>
+            {!!featuredTripId && <Text style={{ ...muted, fontSize: 12 }}>대표 여행 고정을 해제해요.</Text>}
+          </View>
+          <Icon name={featuredTripId ? "ellipse-outline" : "checkmark-circle"} color={featuredTripId ? theme.gray : theme.greenDark} size={22}/>
+        </TossPressable>}
+        <FlatList data={matches} extraData={featuredTripId} key={q ? "filtered" : "all"}
+          keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}
+          ListEmptyComponent={<Text style={{ ...muted, paddingVertical: 24, textAlign: "center" }}>검색한 여행이 없어요.</Text>}
+          renderItem={({ item: trip }) => {
+            const active = trip.id === featuredTripId;
+            const detail = [trip.province, trip.basic?.travelDate || "날짜 미정", tripMetrics(trip).duration].filter(Boolean).join(" · ");
+            return <TossPressable accessibilityRole="radio" accessibilityLabel={trip.name + " · " + detail}
+              accessibilityState={{ checked: active }} onPress={() => choose(trip.id)} hoverBg={theme.bg}
+              style={{ ...row, gap: 10, minHeight: 68, paddingHorizontal: 10, paddingVertical: 9,
+                borderRadius: 12, backgroundColor: active ? theme.sky : "transparent" }}>
+              <RegionIcon trip={trip} size={42}/>
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <Text numberOfLines={2} style={{ fontSize: 16, fontWeight: "800", color: theme.ink }}>{trip.name}</Text>
+                <Text style={{ fontSize: 12, lineHeight: 17, color: theme.inkSub }}>{detail}</Text>
+              </View>
+              <Icon name={active ? "checkmark-circle" : "ellipse-outline"} color={active ? theme.greenDark : theme.gray} size={22}/>
+            </TossPressable>;
+          }}/>
+      </>}
+    </Sheet>
+  );
+}
+
+export function TripList({ trips, selectedId, featuredTripId, onFeature, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [homeTab, setHomeTab] = useState("trips");
   const homeScroll = useRef(null);
   const switchTab = (tab) => {
@@ -596,7 +673,10 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
     );
   }, [scopedTrips, query, filter]);
 
+  // 범위 필터에 맞지 않는 동안만 자동 카드를 보여 주고, 대표 여행은 유지한다.
+  const featured = scopedTrips.find(t => t.id === featuredTripId);
   const resumeTrip = useMemo(() => {
+    if (featured) return featured;
     const active = sortTripsForHome(scopedTrips.filter((t) => !isTripCompleted(t)));
     return (
       active.find((t) => tripMetrics(t).isOngoing) ||
@@ -608,7 +688,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
       active.find((t) => tripMetrics(t).itemCount > 0) ||
       null
     );
-  }, [scopedTrips, selectedId]);
+  }, [scopedTrips, selectedId, featured]);
 
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
   const activeCount = useMemo(
@@ -649,8 +729,8 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
       return db.localeCompare(da);
     });
     return [
-      { key: "upcoming", title: "다가오는 여정", items: upcoming },
-      { key: "undecided", title: "후보 여정", items: undecided },
+      { key: "upcoming", title: "다가오는 여행", items: upcoming },
+      { key: "undecided", title: "날짜 미정", items: undecided },
       { key: "completed", title: "다녀온 기록", items: mergedCompleted },
     ].filter((g) => g.items.length > 0);
   }, [visibleList, datedMapVisits]);
@@ -670,13 +750,35 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
   const addForScope = (province) =>
     add(province, isOverseas || OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic");
 
+  const pass = <>
+    <View style={{ ...row, gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+        {featured && <Icon name="star" size={18} color={theme.greenDark}/>}
+        <Text style={{ ...display, fontSize: 21, paddingTop: 4 }}>{featured ? "대표 여행" : "다음 여행"}</Text>
+      </View>
+      <TossPressable accessibilityLabel={featuredTripId ? "대표 여행 변경 또는 해제" : "대표 여행 설정"}
+        onPress={() => setPickerOpen(true)} hoverBg={theme.greenSoft}
+        style={{ flexDirection: "row", gap: 5, alignItems: "center", justifyContent: "center",
+          minHeight: 40, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1.5,
+          borderColor: theme.ink, backgroundColor: theme.surface }}>
+        <Icon name={featured ? "swap-horizontal" : "star-outline"} size={16} color={theme.greenDark}/>
+        <Text style={{ color: theme.greenDark, fontSize: 13, fontWeight: "800" }}>
+          {featured ? "변경 · 해제" : featuredTripId ? "대표 여행 변경" : "대표 여행 설정"}
+        </Text>
+      </TossPressable>
+      {isWide && <TossButton solid small title="새 여행" icon="plus" onPress={() => addForScope(selectedProvince || undefined)}/>}
+    </View>
+    <TravelPass overseas={isOverseas} small={width < 380} trip={resumeTrip} metrics={resume}
+      onPress={() => resumeTrip ? select(resumeTrip) : addForScope()}/>
+  </>;
+
   const journeysColumn = (
     <View style={{ minWidth: 0, gap: 14 }}>
       <View style={row}>
         <Text style={{...display,fontSize:23,paddingTop:4}}>여행 목록</Text>
-        {isWide&&query.trim()?<TossButton small solid icon="plus" title="새 여정" onPress={()=>addForScope(selectedProvince||undefined)}/>:<Text style={{fontSize:13,color:theme.inkSub,fontWeight:"700"}}>준비 중인 여정 {activeCount}곳</Text>}
+        {isWide&&query.trim()?<TossButton small solid icon="plus" title="새 여행" onPress={()=>addForScope(selectedProvince||undefined)}/>:<Text style={{fontSize:13,color:theme.inkSub,fontWeight:"700"}}>준비 중 {activeCount}건</Text>}
       </View>
-      {/* PC 전용: 1일차 핵심 일정 미리보기 (GPT A안 흡수) */}
+      {/* PC 전용: 1일차 핵심 일정 미리보기 */}
       {isWide && resumeTrip && resumeDay1Spots.length > 0 && !query.trim() && filter === "전체" && (
         <View style={{ gap: 10 }}>
           <View style={row}>
@@ -916,6 +1018,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                     <MinimalTripRow
                       key={t.id}
                       trip={t}
+                      featured={t.id === featuredTripId}
                       onPress={() => select(t)}
                       last={idx === group.items.length - 1}
                     />
@@ -947,10 +1050,10 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
         <View style={{ paddingVertical: 44, alignItems: "center", gap: 12 }}>
           <Icon name="compass" size={28} color={theme.gray} />
           <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>
-            {scopedTrips.length ? "조건에 맞는 여행이 없어요" : "새로운 여행을 준비해 볼까요?"}
+            {scopedTrips.length ? "조건에 맞는 여행이 없어요" : "아직 여행이 없어요"}
           </Text>
           <Text style={{ fontSize: 13, lineHeight: 20, color: theme.inkSub, textAlign: "center" }}>
-            {scopedTrips.length ? "검색어나 필터를 바꿔 보세요" : "새 여행을 눌러 첫 일정을 만들어 보세요"}
+            {scopedTrips.length ? "검색어나 필터를 바꿔 보세요" : isWide ? "새 여행을 눌러 일정을 추가하세요" : "+ 버튼으로 여행을 추가할 수 있어요"}
           </Text>
           {scopedTrips.length > 0 && (
             <TossButton
@@ -1040,15 +1143,9 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
               ...(isTablet?{borderWidth:2,borderRadius:18,marginTop:22,overflow:"hidden"}:{}),
               flexDirection:isWide?"row":"column",alignItems:"center",justifyContent:"space-evenly"}}>
               <Suitcase width={Math.min(width-(isTablet?64:0),isWide?width*.45:540)}/>
-              {isWide&&<View style={{width:"44%",gap:8}}>
-                <View style={row}><Text style={{...display,fontSize:23}}>다음 여행</Text>
-                  <TossButton solid small title="새 여정" icon="plus" onPress={()=>addForScope(selectedProvince||undefined)}/></View>
-                <TravelPass overseas={isOverseas} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
-              </View>}
+              {isWide && <View style={{ width: "44%", gap: 8 }}>{pass}</View>}
             </View>
-            {!isWide&&<View style={{marginHorizontal:isTablet?8:18,marginTop:14}}>
-              <TravelPass overseas={isOverseas} small={width<380} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
-            </View>}
+            {!isWide && <View style={{ marginHorizontal: isTablet ? 8 : 18, marginTop: 12, gap: 6 }}>{pass}</View>}
           </View>
         )}
         {((isWide?homeTab==="calendar":homeTab!=="trips")||!!query.trim())&&<View style={{height:18}}/>}
@@ -1066,7 +1163,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                 }}
               >
                 {[
-                  { id: "trips", label: "여정 목록", icon: "compass" },
+                  { id: "trips", label: "여행 목록", icon: "compass" },
                   { id: "calendar", label: "여행 캘린더", icon: "calendar" },
                 ].map((tab) => {
                   const active = (homeTab === "calendar" ? "calendar" : "trips") === tab.id;
@@ -1111,10 +1208,16 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
         )}
       </ScrollView>
 
+      <FeaturedTripPicker trips={trips} featuredTripId={featuredTripId} wide={isWide}
+        visible={pickerOpen} onClose={() => setPickerOpen(false)}
+        onPick={id => {
+          if (id && !scopedTrips.some(t => t.id === id)) switchScope("전체");
+          onFeature(id);
+        }}/>
       {!isWide && (
         <FloatingTabs
           tabs={[
-            { id: "trips", label: "여정", icon: "compass" },
+            { id: "trips", label: "여행", icon: "compass" },
             { id: "calendar", label: "캘린더", icon: "calendar" },
             { id: "footprints", label: "발자취", icon: "map" },
           ]}
@@ -1133,7 +1236,6 @@ export function ExpensePanel({
   spent,
   day,
   isPrep = false,
-  add,
   editBudget,
   editExpense,
   onUpdateExchangeRate,
@@ -1242,7 +1344,7 @@ export function ExpensePanel({
             )}
             <TossPressable
               onPress={editBudget}
-              hoverBg="#E4F1E9"
+              hoverBg="#D5EEE5"
               style={{
                 backgroundColor: "#FFE7A0",
                 paddingHorizontal: 11,
@@ -1282,7 +1384,7 @@ export function ExpensePanel({
               style={{
                 height: 8,
                 borderRadius: 99,
-                backgroundColor: "#EDF1EE",
+                backgroundColor: "#F4E9D3",
                 overflow: "hidden",
               }}
             >
@@ -1426,15 +1528,9 @@ export function ExpensePanel({
             <Icon name="credit-card" size={26} color={theme.gray} />
             <Text style={{ ...muted, textAlign: "center" }}>
               {isPrep
-                ? "호텔, 항공권, 패스 등 미리 결제한 비용을 기록해 보세요."
-                : "아직 이 날짜에 기록한 지출이 없어요."}
+                ? "숙박비나 항공권처럼 미리 낸 비용을 적는 곳이에요."
+                : "이날은 아직 지출 기록이 없어요."}
             </Text>
-            <TossButton
-              title={isPrep ? "준비 경비 기록하기" : "첫 지출 기록하기"}
-              icon="plus"
-              small
-              onPress={add}
-            />
           </View>
         ) : (
           <View>
@@ -1684,7 +1780,7 @@ function CalendarRangePicker({
               style={{
                 fontSize: 11,
                 fontWeight: "700",
-                color: i === 0 ? "#D9534F" : i === 6 ? "#3B7DDD" : theme.gray,
+                color: i === 0 ? "#B74135" : i === 6 ? "#28768A" : theme.gray,
               }}
             >
               {w}
@@ -1750,9 +1846,9 @@ function CalendarRangePicker({
                         color: isEdge
                           ? "#FFFFFF"
                           : colIdx === 0
-                            ? "#D9534F"
+                            ? "#B74135"
                             : colIdx === 6
-                              ? "#3B7DDD"
+                              ? "#28768A"
                               : theme.ink,
                       }}
                     >
@@ -2054,7 +2150,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
         />
         {isOverseas && (
           <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "600" }}>
-            해외 여행은 Google Maps에서 장소를 검색해요.
+            해외 장소는 Google 지도에서 찾아요.
           </Text>
         )}
       </View>
@@ -2112,7 +2208,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 ? dayCount === 1
                   ? formatDateLabel(startDate)
                   : `${formatDateLabel(startDate)} ~ ${formatShortDate(endDate)}`
-                : "날짜 선택 (선택 사항)"}
+                : "날짜 미정"}
             </Text>
           </View>
           <Badge label={durationLabel} tone={startDate ? "green" : "neutral"} />
@@ -2236,7 +2332,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
         >
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ fontSize: 13, fontWeight: "800", color: theme.ink }}>
-              인원·출발지·예산 등 {detailsOpen ? "" : "(선택)"}
+              인원·출발지·예산 {detailsOpen ? "" : "(선택)"}
             </Text>
             <Text numberOfLines={1} style={{ fontSize: 12, color: theme.gray }}>
               {detailSummary}

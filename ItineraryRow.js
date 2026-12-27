@@ -115,8 +115,8 @@ export default function ItineraryRow({
             </Text>
             <CategoryBadge
               type={item.type}
-              size={20}
-              radius={6}
+              size={26}
+              radius={8}
               completed={item.completed}
               selected={selected}
               selectedColor={color}
@@ -223,7 +223,7 @@ export default function ItineraryRow({
                   borderRadius: 10,
                   backgroundColor: "#FFFFFF",
                   borderWidth: 1,
-                  borderColor: "#D6E5D2",
+                  borderColor: "#D5EEE5",
                   fontSize: 13,
                   lineHeight: 20,
                   color: theme.ink,
@@ -239,12 +239,12 @@ export default function ItineraryRow({
                 <TossPressable
                   accessibilityLabel="메모 수정 취소"
                   onPress={cancelMemoEdit}
-                  hoverBg="#E6ECE8"
+                  hoverBg="#EBDDBF"
                   style={{
                     paddingHorizontal: 12,
                     minHeight: 34,
                     borderRadius: 9,
-                    backgroundColor: "#ECEFED",
+                    backgroundColor: "#F2E9D6",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -305,7 +305,7 @@ export default function ItineraryRow({
               <TossPressable
                 accessibilityLabel={item.place + " 메모 수정"}
                 onPress={startMemoEdit}
-                hoverBg="#E6ECE8"
+                hoverBg="#EBDDBF"
                 style={{
                   width: 32,
                   height: 32,

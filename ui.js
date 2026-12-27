@@ -9,7 +9,9 @@ import {
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { TIME, ease, webTransition } from "./motion";
-import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
+import Svg, { Circle, Rect, Path } from "react-native-svg";
+const { iconParts } = require("./appArt");
+const shapes = { Circle, Rect, Path };
 
 const ICON_MAP = {
   "map-pin": "location",
@@ -54,6 +56,12 @@ const ICON_MAP = {
 
 export function AppIcon({ name, size = 18, color = "#392F26", style }) {
   const mapped = ICON_MAP[name] || name;
+  const parts = iconParts(mapped, color);
+  if (parts) return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" style={style} accessible={false}>
+      {parts.map(([tag, props], i) => React.createElement(shapes[tag], { ...props, key: i }))}
+    </Svg>
+  );
   return <Ionicons name={mapped} size={size} color={color} style={style} />;
 }
 
@@ -73,7 +81,7 @@ export const theme = {
   sky: "#FFEBAB", gold: "#FFDA70", blue: "#AEE3EA", coral: "#FF9481",
   green: "#29736E", greenDark: "#195951",
   mint: "#9CDECA", greenSoft: "#D5EEE5", greenSoftHover: "#BCE4D8",
-  ink: "#392F26", inkSub: "#665645", gray: "#806F5C",
+  ink: "#392F26", inkSub: "#665645", gray: "#73604B",
   line: "#D6C5A6", inputBg: "#F4E9D3",
   danger: "#A73930", dangerSoft: "#FFE1D7", warn: "#935017", warnSoft: "#FFEDBC",
 };
@@ -87,16 +95,7 @@ export const cardShadow = {
         shadowOpacity: 0.8, shadowRadius: 0, elevation: 3 }),
 };
 
-export const floatShadow =
-  Platform.OS === "web"
-    ? { boxShadow: "0 8px 24px rgba(25, 31, 40, 0.10)" }
-    : {
-        shadowColor: "#392F26",
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.1,
-        shadowRadius: 16,
-        elevation: 6,
-      };
+export const floatShadow = cardShadow;
 
 let styleInjected = false;
 export function injectWebStyles() {
@@ -126,14 +125,14 @@ export function injectWebStyles() {
     #root [dir="auto"] {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     }
-    [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
+    [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, [role="radio"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
     #soyo-password-field:focus-within { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
     #soyo-password-field input:focus { outline: none; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(139, 149, 161, 0.35); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(139, 149, 161, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 111, 92, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(128, 111, 92, 0.6); }
   `;
   document.head.appendChild(style);
   if (
@@ -279,11 +278,11 @@ export function TossButton({
         style,
       ]}
     >
-      {icon && <AppIcon name={icon} size={small ? 15 : 17} color={color} />}
+      {icon && <AppIcon name={icon} size={small ? 17 : 20} color={color} />}
       {!!title && (
         <Text
           style={{
-            fontSize: small ? 14 : 15,
+            flexShrink: 1, textAlign: "center", fontSize: small ? 14 : 15,
             fontWeight: "700",
             color,
           }}
@@ -339,7 +338,7 @@ export function SegmentedControl({ options, value, onChange, style }) {
             borderRadius: 8, ...outline,
             transform: [{ translateX }],
             ...(Platform.OS === "web"
-              ? { boxShadow: "0 2px 8px rgba(25, 31, 40, 0.08)" }
+              ? { boxShadow: "1px 2px 0 #4A382B" }
               : { elevation: 2 }),
           }}
         />
@@ -465,34 +464,6 @@ export function ChipBar({ options, value, select, wrap = false }) {
     >
       {content}
     </ScrollView>
-  );
-}
-
-export function SoyoLogo({ size = 30 }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="소요 로고">
-      <Defs>
-        <LinearGradient id="soyoLimeBg" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0%" stopColor="#B8F274" />
-          <Stop offset="100%" stopColor="#64CA46" />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100" height="100" rx="23" fill="url(#soyoLimeBg)" />
-      <Path
-        d="M 23 87 C 19 72 34 65 45 75 C 56 85 76 89 78 72 C 80 57 62 56 45 52 C 28 48 25 34 36 28 C 47 22 51 39 60 42 C 65 43.5 68 42 69.5 40.5"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="7.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 71 10 C 64.5 10 59.5 15 59.5 21.5 C 59.5 29.2 68.4 36.2 71 38.6 C 73.6 36.2 82.5 29.2 82.5 21.5 C 82.5 15 77.5 10 71 10 Z M 71 26.1 A 4.6 4.6 0 1 1 71 16.9 A 4.6 4.6 0 1 1 71 26.1 Z"
-        fill="#FFFFFF"
-        fillRule="evenodd"
-        clipRule="evenodd"
-      />
-    </Svg>
   );
 }
 

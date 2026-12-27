@@ -5,23 +5,25 @@ const {css,js,license}=require('./leafletAssets.json')
 const {valid}=require('./route')
 const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE}=require('./mapMarker')
 const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
-body,html,#map{margin:0;width:100%;height:100%;background:#eaf4e4}
+body,html,#map{margin:0;width:100%;height:100%;background:#F9F1DD}
 .leaflet-control-attribution{font-size:10px}
-.leaflet-control-zoom{border:0!important;box-shadow:0 2px 10px #244f1e28;border-radius:12px!important;overflow:hidden}
-.leaflet-tooltip{font:bold 13px system-ui;color:#1f3b1b;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
-.leaflet-popup-content-wrapper{border-radius:12px!important;box-shadow:0 4px 14px rgba(17,25,23,0.16)!important;padding:0!important}
+.leaflet-control-zoom{margin-top:92px!important;margin-right:16px!important;border:2px solid #392F26!important;box-shadow:2px 2px 0 #392F26;border-radius:12px!important;overflow:hidden}
+.leaflet-control-zoom a,.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#FFFCF3!important;color:#392F26!important}
+.leaflet-tooltip{font:bold 13px system-ui;color:#392F26;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.leaflet-popup-content-wrapper{border:1.6px solid #392F26;border-radius:12px!important;box-shadow:2px 2px 0 #392F26!important;padding:0!important}
 .leaflet-popup-content{margin:0!important}
-.soyo-popup-btn{display:inline-block;padding:8px 12px;font:700 13px system-ui;color:#191F28;white-space:nowrap;cursor:pointer;border:0;background:transparent}
-#hint{position:absolute;bottom:22px;left:10px;z-index:600;pointer-events:none;background:#fffffff2;padding:6px 10px;border-radius:10px;color:#2f6b24;font:600 11px system-ui}
+.soyo-popup-btn{display:inline-block;padding:8px 12px;font:700 13px system-ui;color:#392F26;white-space:nowrap;cursor:pointer;border:0;background:transparent}
+#hint:empty{display:none}
+#hint{position:absolute;bottom:28px;left:10px;z-index:600;pointer-events:none;background:#FFFCF3;padding:6px 10px;border-radius:10px;color:#195951;font:600 11px system-ui}
 </style><div id="map"></div><div id="hint"></div><script>${js}\n</script>`
 const logic=`
 const map=L.map('map',{zoomControl:false,attributionControl:true,zoomSnap:.25,maxZoom:19,minZoom:2})
 map.attributionControl.setPrefix(false)
-L.control.zoom({position:'topright'}).addTo(map)
+L.control.zoom({position:'topright',zoomInTitle:'확대',zoomOutTitle:'축소'}).addTo(map)
 const {stops,candidates,center,zoom,focus,focusCandidate,tint,pick,day,markerWidth,markerHeight,candidateSize,pickMarkerHtml}=data
 document.documentElement.style.setProperty('--tint',tint)
 const hint=document.getElementById('hint')
-hint.textContent=pick?'지도를 눌러 위치 지정':(day+1)+'일차 · 일정 '+stops.length+'곳 · 후보 '+candidates.length+'곳'
+hint.textContent=pick?'지도를 눌러 위치 지정':''
 const pts=stops.map(x=>x.p)
 const all=[...stops,...candidates]
 const fitPts=all.map(x=>x.p)
@@ -29,7 +31,10 @@ const active=stops.find(x=>x.n===focus)||candidates.find(x=>x.id===focusCandidat
 function fit(){
  if(map.getSize().y<120)return
  if(active)map.setView(active.p,16,{animate:false})
- else if(new Set(fitPts.map(String)).size>1)map.fitBounds(fitPts,{paddingTopLeft:[44,68],paddingBottomRight:[63,55],maxZoom:16,animate:false})
+ else if(new Set(fitPts.map(String)).size>1){
+  const edge=Math.min(104,Math.floor(map.getSize().y*.3))
+  map.fitBounds(fitPts,{paddingTopLeft:[45,edge],paddingBottomRight:[65,edge],maxZoom:16,animate:false})
+ }
  else map.setView(fitPts[0]||center,fitPts.length?15:zoom,{animate:false})
 }
 map.setView(center,zoom)
@@ -81,7 +86,7 @@ function spread(){
  q=a.add([Math.cos(angle)*r,Math.sin(angle)*r])
  }
  taken.push(q)
- if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#9ca9a2':tint,weight:1.5,interactive:false}).addTo(map))
+ if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#806F5C':tint,weight:1.5,interactive:false}).addTo(map))
  const offset=q.subtract(a)
  m.setIcon(badge(all[i],[offset.x,offset.y]))
  if(m.getPopup())m.getPopup().options.offset=[offset.x,offset.y-18]

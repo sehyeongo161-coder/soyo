@@ -50,12 +50,18 @@ function repairTrip(t, i) {
 function repairState(state) {
   if (!isObject(state) || !Array.isArray(state.destinations)) return state;
   const ids = new Set();
+  let markedTripId;
   const out = {...state, destinations:state.destinations.filter(isObject).map((t, i) => {
     const trip = repairTrip(t, i);
     while (ids.has(trip.id)) trip.id += "-copy";
     ids.add(trip.id);
+    // 동기화용 표시를 한 개의 ID로 복원해 다른 여행 수정과 독립적으로 병합한다.
+    if (trip.isFeaturedTrip === true && !markedTripId) markedTripId = trip.id;
+    if (trip.isFeaturedTrip !== undefined) delete trip.isFeaturedTrip;
     return trip;
   })};
+  if (markedTripId) out.featuredTripId = markedTripId;
+  if (out.featuredTripId !== undefined && !ids.has(out.featuredTripId)) out.featuredTripId = null;
   if (out.dailyPhotos !== undefined) {
     const entries = isObject(out.dailyPhotos) ? Object.entries(out.dailyPhotos) : [];
     out.dailyPhotos = Object.fromEntries(entries

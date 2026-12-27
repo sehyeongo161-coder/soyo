@@ -46,7 +46,7 @@ export default function PasswordScreen({ login }) {
         borderRadius: 14, backgroundColor: theme.surface, ...cardShadow,
       }}>
         {!minimal && <Text style={{ fontSize: 14, lineHeight: 21, color: theme.inkSub, textAlign: "center" }}>
-          우리 여행 비밀번호를 입력해 주세요.{"\n"}이 기기에서는 한 번만 입력하면 돼요.
+          둘이 쓰는 비밀번호를 입력해 주세요.
         </Text>}
         <View
           nativeID="soyo-password-field"

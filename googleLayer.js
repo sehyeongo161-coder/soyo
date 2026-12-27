@@ -1,6 +1,6 @@
 // Stateful adapter: only markers and straight lines change between days.
 const {valid}=require("./route");
-const {createMarkerNode,createCandidateNode}=require("./mapMarker");
+const {routePadding,createMarkerNode,createCandidateNode}=require("./mapMarker");
 
 // 구글 기본 POI(호텔·미술관·공항·상점·정류장 등) 아이콘을 숨겨 내 저장 장소가 또렷하게 보이도록 정리
 const CLEAN_MAP_STYLES=[
@@ -68,11 +68,14 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    label.textContent=title+" ›";
    if(label.style){
      label.style.display="inline-block";
-     label.style.padding="2px 4px";
+     label.style.padding="6px 9px";
+     label.style.background="#FFFCF3";
+     label.style.border="1.5px solid #392F26";
+     label.style.borderRadius="9px";
      label.style.fontWeight="700";
      label.style.fontSize="13px";
      label.style.lineHeight="1.3";
-     label.style.color="#191F28";
+     label.style.color="#392F26";
      label.style.whiteSpace="nowrap";
      label.style.cursor="pointer";
    }
@@ -100,7 +103,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    if(active){map.setCenter(latLng(active.p));map.setZoom(16)}
    else if(all.length>1&&new Set(all.map(s=>String(s.p))).size>1){
      const bounds=new g.LatLngBounds();all.forEach(s=>bounds.extend(latLng(s.p)));
-     map.fitBounds(bounds,64);
+     map.fitBounds(bounds,routePadding(root.clientHeight));
      handles.push(g.event.addListenerOnce(map,"idle",()=>{if(map.getZoom()>16)map.setZoom(16)}));
    }else{map.setCenter(latLng(all[0]?.p||options.center));map.setZoom(all.length?15:options.zoom||12)}
  }
@@ -140,7 +143,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
      }
    });
    if(stops.length>1)lines.push(new g.Polyline({map,path:stops.map(s=>latLng(s.p)),geodesic:true,
-     strokeColor:next.tint||"#49B838",strokeOpacity:0,strokeWeight:4,
+     strokeColor:next.tint||"#196B62",strokeOpacity:0,strokeWeight:4,
      icons:[{icon:{path:"M 0,-1 0,1",strokeOpacity:1,scale:2},offset:"0",repeat:"12px"}]}));
    if(next.pick)handles.push(map.addListener("click",e=>{
      const p=[e.latLng.lat(),e.latLng.lng()];if(valid(p))onPick(p);

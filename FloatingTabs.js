@@ -66,7 +66,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                     backgroundColor: theme.coral,borderWidth:1.5,borderColor:theme.ink,
                   }}
                 >
-                  <AppIcon name="plus" size={22} color={theme.ink} />
+                  <AppIcon name="plus" size={24} color={theme.ink} />
                 </TossPressable>
               )}
               <Pressable
@@ -85,7 +85,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                   borderRadius: 12,
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: 5,
+                  gap: 3,
                   backgroundColor: pressed && !active ? theme.inputBg : "transparent",
                   transform: [{ scale: pressed ? 0.965 : 1 }],
                   ...webTransition("transform, background-color", TIME.press),
@@ -94,7 +94,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
               >
                 <AppIcon
                   name={tab.icon}
-                  size={18}
+                  size={23}
                   color={active ? theme.ink : theme.gray}
                 />
                 <Text

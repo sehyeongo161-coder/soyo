@@ -75,7 +75,7 @@ export default function MapHome({
         minWidth: 0,
         minHeight: 0,
         overflow: "hidden",
-        backgroundColor: "#e6eee9",
+        backgroundColor: "#F9F1DD",
       }}
     >
       <RouteMap
@@ -108,7 +108,7 @@ export default function MapHome({
         pointerEvents="box-none"
         style={{
           position: "absolute",
-          top: 16,
+          top: 30,
           left: 16,
           right: 16,
           flexDirection: "row",
@@ -200,7 +200,7 @@ export default function MapHome({
             position: "absolute",
             left: 16,
             right: 16,
-            bottom: 20,
+            bottom: 30,
             backgroundColor: theme.surface,
             borderRadius: 18,
             paddingHorizontal: 16,
@@ -268,8 +268,8 @@ export default function MapHome({
           style={{
             position: "absolute",
             left: 16,
-            bottom: desktop ? 24 : 20,
-            backgroundColor: "#ffffffee",
+            bottom: 30,
+            backgroundColor: "#FFFCF3",
             paddingHorizontal: 14,
             paddingVertical: 10,
             borderRadius: 12,
@@ -288,7 +288,7 @@ export default function MapHome({
             }}
           />
           <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-            {day + 1}일차 · 일정 {route.length}곳 · 후보 {candidates.length}곳{"\n"}번호 = 일정, 아이콘만 = 후보
+            {day + 1}일차 · 일정 {route.length}곳 · 후보 {candidates.length}곳{candidates.length > 0 ? "\n번호가 없는 곳은 후보예요" : ""}
           </Text>
         </View>
       )}

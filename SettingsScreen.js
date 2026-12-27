@@ -6,13 +6,13 @@ import { Sheet } from "./motion";
 
 const CONFIRMS = {
   pull: {
-    title: "클라우드 내용으로 바꿀까요?",
-    body: "클라우드에 저장된 여행으로 이 기기를 맞춰요. 이 기기에서 고치고 아직 동기화하지 않은 내용은 사라져요.",
+    title: "클라우드에서 가져올까요?",
+    body: "이 기기의 기록을 클라우드에 저장된 내용으로 바꿔요. 아직 동기화하지 않은 수정 사항은 사라져요.",
     action: "가져오기",
   },
   push: {
     title: "이 기기 내용으로 덮어쓸까요?",
-    body: "클라우드의 여행·발자취·경비가 모두 이 기기 내용으로 바뀌고, 다른 기기도 여기에 맞춰져요.",
+    body: "클라우드와 다른 기기의 여행, 발자취, 경비, 사진 기록이 이 기기의 내용으로 바뀌어요. 이 기기에 없는 기록은 사라져요.",
     action: "덮어쓰기",
     danger: true,
   },
@@ -43,7 +43,7 @@ function Row({ icon, label, detail, value, tone, trailing = "chevron-right", onP
   return (
     <TossPressable accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} disabled={disabled} hoverBg="#FFF6DB" pressBg="#F9EED7" scaleTo={1}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10, opacity: disabled ? 0.5 : 1 }} {...rest}>
-      <Icon name={icon} size={19} color={theme.inkSub} />
+      <Icon name={icon} size={23} color={theme.inkSub} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <Text style={{ fontSize: 15, fontWeight: "600", color: theme.ink }}>{label}</Text>
         {!!detail && <Text accessibilityRole={tone === "warn" ? "alert" : undefined} style={{ fontSize: 12.5, lineHeight: 18, color: tone === "warn" ? theme.warn : theme.gray }}>{detail}</Text>}
@@ -78,19 +78,19 @@ export default function SettingsScreen({ cloud }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: 48, maxWidth: 600, width: "100%", alignSelf: "center", gap: 26 }}>
-      <Strip title="여행 설정" code="SETTINGS" icon="settings" color={theme.blue}/>
+      <Strip title="기기와 동기화" code="SETTINGS" icon="settings" color={theme.blue}/>
       {supported ? (
         <Group title="동기화">
           <Row icon="sync" label="지금 동기화" trailing="" onPress={checkNow} disabled={checking}
-            detail={stuck ? status.text : "다른 기기와 자동으로 맞춰져요"}
+            detail={stuck ? status.text : "두 기기의 변경 사항을 확인해요"}
             value={checking ? "확인 중…" : linked ? "연동됨" : stuck ? "확인 필요" : "확인 중…"}
             tone={stuck ? "warn" : linked ? "good" : undefined} />
           {!stuck && <Row icon="build-outline" label="동기화 문제 해결" trailing={fixOpen ? "chevron-up" : "chevron-down"} accessibilityState={{ expanded: fixOpen }} onPress={() => setFixOpen(!fixOpen)} />}
-          {showFix && <Row icon="cloud-download-outline" label="클라우드에서 가져오기" detail="이 기기를 클라우드 내용으로 맞춰요" onPress={() => setConfirm("pull")} />}
-          {showFix && <Row icon="cloud-upload-outline" label="이 기기 내용으로 덮어쓰기" detail="다른 기기도 이 기기 내용으로 맞춰요" onPress={() => setConfirm("push")} />}
+          {showFix && <Row icon="cloud-download-outline" label="클라우드에서 가져오기" detail="이 기기의 기록이 바뀌어요" onPress={() => setConfirm("pull")} />}
+          {showFix && <Row icon="cloud-upload-outline" label="이 기기 내용으로 덮어쓰기" detail="클라우드와 다른 기기의 기록이 바뀌어요" onPress={() => setConfirm("push")} />}
         </Group>
       ) : (
-        <Group title="동기화" note="여행은 이 기기에만 저장돼요.">
+        <Group note="여행은 이 기기에만 저장돼요.">
           <Row icon="sync" label="동기화" value="사용 안 함" trailing="" disabled />
         </Group>
       )}

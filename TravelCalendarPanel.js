@@ -302,7 +302,7 @@ export default function TravelCalendarPanel({
       const end = addDaysYmd(start, dayCount - 1) || start;
       const isCompleted = isTripCompleted(t);
       const itemCount = (t.days || []).reduce((n, d) => n + (d.items?.length || 0), 0);
-      const regionColor = artworkFor(t)?.color || "#3FA34D";
+      const regionColor = artworkFor(t)?.color || "#29736E";
       list.push({
         id: `trip-${t.id}`,
         kind: "trip",
@@ -343,7 +343,7 @@ export default function TravelCalendarPanel({
           const spots = Array.isArray(v?.spots)
             ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
             : [];
-          const regionColor = artworkFor({ name, province, scope: "domestic" })?.color || "#2A7B37";
+          const regionColor = artworkFor({ name, province, scope: "domestic" })?.color || "#195951";
           list.push({
             id: `visit-${cityId}-${v.id || start}`,
             kind: "visit",
@@ -411,7 +411,7 @@ export default function TravelCalendarPanel({
   return (
     <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
       <Strip title="여행 캘린더" code="CALENDAR" icon="calendar" />
-      <Text style={{fontSize:14,fontWeight:"700",color:theme.inkSub}}>기록된 여행 {events.length}건 · {monthSheets.length}개의 달</Text>
+      {events.length > 0 && <Text style={{fontSize:14,fontWeight:"700",color:theme.inkSub}}>여행과 방문 기록 {events.length}건</Text>}
       {/* 연도 필터 칩 */}
       {yearOptions.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -494,11 +494,10 @@ export default function TravelCalendarPanel({
         >
           <Icon name="calendar" size={28} color={theme.gray} />
           <Text style={{ fontSize: 15.5, fontWeight: "700", color: theme.ink }}>
-            아직 날짜가 기록된 여행이 없어요
+            아직 달력에 표시할 여행이 없어요
           </Text>
           <Text style={{ fontSize: 13, color: theme.inkSub, textAlign: "center", lineHeight: 20 }}>
-            여행 날짜를 정하거나 발자취 지도에서 다녀온 날짜를 기록하면{"\n"}
-            그 달의 달력이 이곳에 차곡차곡 모여요.
+            여행 일정이나 발자취에 날짜를 넣으면 여기에 표시돼요.
           </Text>
         </View>
       )}
@@ -596,7 +595,7 @@ export default function TravelCalendarPanel({
                   </View>
                 ) : (
                   <Text style={{ fontSize: 13, color: theme.gray }}>
-                    아직 세부 장소를 적지 않았어요. 발자취 지도에서 추가할 수 있어요.
+                    다녀온 장소는 발자취 지도에서 추가할 수 있어요.
                   </Text>
                 )}
               </View>

@@ -30,7 +30,7 @@ export function CategoryBadge({
     : selected
       ? selectedColor || style.fg
       : style.bg;
-  const glyphSize = Math.round(size * 0.56);
+  const glyphSize = Math.round(size * 0.81);
 
   return (
     <View
@@ -39,12 +39,14 @@ export function CategoryBadge({
         height: size,
         borderRadius: radius,
         backgroundColor: bg,
+        borderWidth: selected ? 1.5 : size >= 30 ? 1.2 : 0,
+        borderColor: style.border,
         alignItems: "center",
         justifyContent: "center",
       }}
     >
       {completed ? (
-        <Icon name="check" size={glyphSize} color="#7B8591" />
+        <Icon name="check" size={glyphSize} color="#665645" />
       ) : (
         <CategoryGlyph type={type} size={glyphSize} inverted={selected} />
       )}

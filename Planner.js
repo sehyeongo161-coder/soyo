@@ -14,7 +14,7 @@ import PhotoAlbum from "./PhotoAlbum";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
-import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
+import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
 import React, { useState, useEffect, useRef } from "react";
 import { View, Text, Pressable, ScrollView, TextInput, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -370,6 +370,10 @@ function Planner() {
     P(0);
     M(initialMode);
   };
+  const setFeaturedTrip = id => set(current => {
+    if (id !== null && !current.destinations.some(x => x.id === id)) return current;
+    return { ...current, featuredTripId: id };
+  });
   const patch = change => {
     const targetId = t.id;
     set(current => ({
@@ -463,6 +467,7 @@ function Planner() {
         return rest.length ? {
           ...current,
           selectedId: rest[0].id,
+          ...(current.featuredTripId === targetId ? { featuredTripId: null } : {}),
           destinations: rest
         } : current;
       });
@@ -495,11 +500,11 @@ function Planner() {
     D(0);
     P(0);
     M("일정");
-    N(preset.name + " 추천 코스로 새 여행을 만들었어요. 자유롭게 수정해 보세요.");
+    N(preset.name + " 여행을 추가했어요.");
   }
   function editTransfer(from, to) {
     const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
-    open("이동 설정", [["mode", "교통수단", Object.keys(transportIcons)], ["minutes", "이동시간 (분 · 예: 15 또는 55~70)", "text"]],
+    open("이동 설정", [["mode", "교통수단", transportModes], ["minutes", "이동 시간 (분) · 예: 15, 55~70", "text"]],
       existing ? { ...existing, minutes: String(existing.minutes) } : { mode: "도보", minutes: "10" }, (v) => {
         const rawMin = String(v.minutes ?? "").trim();
         const single = rawMin.match(/^(\d{1,4})$/);
@@ -513,8 +518,8 @@ function Planner() {
           const b = Number(range[2]);
           if (a >= 1 && b >= a && b <= 1440) savedMinutes = `${a}~${b}`;
         }
-        if (!Object.hasOwn(transportIcons, v.mode) || savedMinutes === null) {
-          return "이동시간은 1~1440분 숫자나 범위(예: 55~70)로 입력해 주세요.";
+        if (!transportModes.includes(v.mode) || savedMinutes === null) {
+          return "1~1,440분 사이로 입력해 주세요. 55~70처럼 범위도 가능해요.";
         }
         patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: savedMinutes }] } : d) });
       }, existing ? () => patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }) : null,
@@ -779,8 +784,8 @@ function Planner() {
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:theme.surface,...cardShadow,borderRadius:15,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
-      <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
-      <Text style={{...muted,textAlign:"center",lineHeight:20}}>날짜와 시간은 나중에 정해도 괜찮아요.</Text>
+      <Text style={bold}>아직 저장한 장소가 없어요</Text>
+      <Text style={{...muted,textAlign:"center",lineHeight:20}}>장소를 저장한 뒤 일정에 넣을 수 있어요.</Text>
     </View> : <>
       {placeGroups.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}}>
         <TossPressable
@@ -858,7 +863,7 @@ function Planner() {
         </View>
       ))}
     </>}
-  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
+  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
     backgroundColor: theme.surface,
     borderRadius: 14,
     ...cardShadow,
@@ -879,7 +884,7 @@ function Planner() {
       alignItems: "center",
       gap: 8,
       paddingVertical: 28
-    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>아래 버튼으로 첫 준비물을 챙겨 보세요.</Text></View>}
+    }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>준비물 목록이 비었어요.</Text></View>}
  </View> : <View style={{
     paddingTop: 0
   }}>
@@ -891,7 +896,7 @@ function Planner() {
     }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차 일정이 비어 있어요</Text><Text style={{
         ...muted,
         textAlign: "center"
-      }}>장소를 담으면 지도에서 동선을 볼 수 있어요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+      }}>위치가 있는 장소는 지도에도 표시돼요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
       renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
@@ -1010,7 +1015,7 @@ function Planner() {
       </View>
       {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg={showMapForMode ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
-        <Icon name="map" size={15} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
+        <Icon name="map" size={21} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
         {(isDesktop || width>=410) && <Text style={txt(12,"700",showMapForMode ? theme.greenDark : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>}
       </TossPressable>}
     </View>
@@ -1023,7 +1028,7 @@ function Planner() {
           <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
         </TossPressable>)}
       </ScrollView>
-      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "사진이 아직 오지 않았어요. 취소했다면 그냥 두고, 아니라면 5장씩 나눠 골라 보세요." : "휴대폰이 고른 사진을 준비하고 있어요. 여러 장이면 조금 걸려요."}</Text>}
+      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "사진을 불러오는 데 시간이 걸려요. 몇 장씩 나눠서 다시 선택할 수 있어요." : "선택한 사진을 불러오는 중이에요."}</Text>}
       <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
@@ -1055,9 +1060,9 @@ function Planner() {
   </View>;
   const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
     {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
-      : photoWait !== "idle" ? <TossButton icon="x" title="그만 기다리고 다시 고르기" onPress={cancelPicking} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
+      : photoWait !== "idle" ? <TossButton icon="x" title="사진 다시 선택" onPress={cancelPicking} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
-  </View> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? "지출 기록하기" : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
+  </View> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? (isPrepExpense ? "준비 경비 추가" : "지출 기록하기") : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,
     borderRadius: 14
   }} />;
@@ -1104,9 +1109,9 @@ function Planner() {
         alignItems: "center",
         justifyContent: "center"
       }}><Icon name="edit-2" size={18} color={theme.inkSub} /></TossPressable>}
- {page === 2 && PHOTOS_SUPPORTED && <TossPressable onPress={() => router.navigate("/daily")}
+ {page === 2 && PHOTOS_SUPPORTED && <TossPressable accessibilityLabel="하루 한 장" onPress={() => router.navigate("/daily")}
     style={{ ...row, gap: 6, paddingHorizontal: 13, minHeight: 38, backgroundColor: theme.gold, ...outline, borderRadius: 10,marginRight:6 }}>
-    <Icon name="camera" color={theme.ink} size={16} /><Text style={txt(14,"800",theme.ink)}>하루 한 장</Text>
+    <Icon name="camera" color={theme.ink} size={20} /><Text style={txt(14,"800",theme.ink)}>하루 한 장</Text>
  </TossPressable>}
  {page !== 4 && <TossPressable accessibilityLabel="앱 설정" onPress={() => P(4)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={4} style={{
         width: 38,
@@ -1114,7 +1119,7 @@ function Planner() {
         borderRadius: 19,
         alignItems: "center",
         justifyContent: "center"
-      }}><Icon name="settings" size={19} color={theme.inkSub} /></TossPressable>}
+      }}><Icon name="settings" size={23} color={theme.inkSub} /></TossPressable>}
  </View>
  </View>
  {page !== 4 && (["choose","conflict"].includes(cloud.status.kind) || cloud.status.blocked) && <TossPressable accessibilityLabel="동기화 확인하기" onPress={() => P(4)} style={{
@@ -1124,7 +1129,7 @@ function Planner() {
     }}><Text style={{
         ...muted,
         flex: 1
-      }}>동기화가 멈춰 있어요. 눌러서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
+      }}>동기화가 멈췄어요. 설정에서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
  {!!notice && <TossPressable onPress={() => N("")} style={{
       ...space,
       padding: 14,
@@ -1146,7 +1151,7 @@ function Planner() {
         else delete dailyPhotos[k];
       }
       return { ...current, dailyPhotos };
-    })} /> : page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
@@ -1264,14 +1269,14 @@ function Planner() {
                         <Text style={txt(12, "600", form.manualPlace ? "#195951" : theme.inkSub)}>직접 입력</Text>
                       </Pressable>}
                     </View>
-                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google Maps 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
+                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google 지도 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F9EED7" }}>
                 <Icon name="search" size={20} color="#195951" /><View style={{ flex: 1, gap: 4 }}>
-                  <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google Maps에서 장소 검색" : "네이버에서 장소 검색")}</Text>
-                  <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "장소를 고르면 주소가 함께 저장돼요"}</Text>
+                  <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google 지도에서 장소 검색" : "네이버에서 장소 검색")}</Text>
+                  <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "검색 결과에서 선택하면 주소도 저장돼요"}</Text>
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
+              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
                 ...txt(15, "500", theme.ink),
                 borderRadius: 14,
                 backgroundColor: theme.inputBg,
@@ -1293,7 +1298,7 @@ function Planner() {
                         </Text>
                       );
                     })()}
-                    {type === "place" && form.manualPlace && <Text style={{ ...muted, lineHeight: 19 }}>검색에 없는 장소나 자유 일정도 적을 수 있어요.</Text>}
+                    {type === "place" && form.manualPlace && <Text style={{ ...muted, lineHeight: 19 }}>장소 이름이나 할 일을 직접 적어 주세요.</Text>}
                   </View>;
           })}
             </ScrollView>
@@ -1312,7 +1317,7 @@ function Planner() {
           marginTop: 12
         }}>
               {!form.fields.length && <TossButton title="닫기" onPress={() => F(null)} />}
-              {!!form.remove && <TossButton danger title="삭제" onPress={() => open("정말 삭제할까요?", [], {}, form.remove, null, { submitLabel: "삭제하기" })} />}
+              {!!form.remove && <TossButton danger title="삭제" onPress={() => open(form.kind === "trip" ? "이 여행을 삭제할까요?" : "이 항목을 삭제할까요?", [], {}, form.remove, null, { submitLabel: "삭제하기" })} />}
               <View style={{
             flex: 1
           }}>

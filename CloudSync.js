@@ -18,7 +18,7 @@ const msgFor=error=>{
  return "동기화하지 못했어요. 이 기기의 여행은 저장되어 있어요. 인터넷 연결을 확인해 주세요.";
 };
 export function useCloudSync(data,applyCloud,isEditing,formOpen) {
- const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
+ const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공유한 여행을 확인하고 있어요."});
  const [access,setAccess]=useState(supported?"checking":"open"),signedInRef=useRef(false);
  const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),editing=useRef(isEditing),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
  useEffect(()=>{latest.current=data;apply.current=applyCloud;editing.current=isEditing;},[data,applyCloud,isEditing]);
@@ -38,7 +38,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
     if(!mounted.current){stop();return;}
     stopAuth=stop;db.current=getFirestore(app);
    }
-   catch{if(mounted.current){setAccess(value=>value==="checking"?"locked":value);S({kind:"error",text:"클라우드 설정을 확인해야 해요. 기기 여행은 그대로 보존돼요."});}return;}
+   catch{if(mounted.current){setAccess(value=>value==="checking"?"locked":value);S({kind:"error",text:"클라우드에 연결할 수 없어요. 이 기기의 여행은 그대로예요."});}return;}
    try {
     const meta=JSON.parse(await AsyncStorage.getItem(META_KEY)||"null");
     if(meta)baseline.current=recordValue({schema:1,...meta});
@@ -100,9 +100,9 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
      if(runAction==="push-force"){
       if(!baseline.current)await preserveOriginal(state);
       if(syncPayload(latest.current)!==local)throw Error("local-changed");
-      const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기 기준으로 클라우드에 저장했어요.");
+      const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기의 기록으로 클라우드를 업데이트했어요.");
       }else if(runAction==="pull-force"){
-       if(!remote){view("start","클라우드에 저장된 여행이 아직 없어요. 먼저 PC에서 클라우드에 저장해 주세요.");}
+       if(!remote){view("start","아직 클라우드에 여행이 없어요. 일정이 있는 기기에서 먼저 저장해 주세요.");}
        else{
         if(!baseline.current)await preserveOriginal(state);
         const applied=await apply.current(readPayload(remote.payload,state.selectedId),local);
@@ -112,7 +112,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
         }else{
          await remember(remote);
         }
-        pending.current=null;view("linked","클라우드 최신 여행을 가져왔어요.");
+        pending.current=null;view("linked","클라우드에서 최신 일정을 가져왔어요.");
        }
       }else if(runAction==="upload-first"){
        if(remote){pending.current=remote;view("choose","이미 클라우드 저장본이 있어요. 여행을 가져올지 선택해 주세요.");}
@@ -161,7 +161,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
        const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");
      }else if(choice==="conflict"&&remote.revision>compareBase.revision){
       const {state:merged,clashes}=mergeStates(readPayload(compareBase.payload,state.selectedId),readPayload(local,state.selectedId),readPayload(remote.payload,state.selectedId));
-      const applied=await apply.current(merged,local,clashes?"다른 기기와 같은 항목을 함께 수정해, 겹친 "+clashes+"곳은 이 기기의 내용으로 저장했어요.":"");
+      const applied=await apply.current(merged,local,clashes?"두 기기에서 각각 수정한 "+clashes+"개 항목은 이 기기의 내용으로 저장했어요.":"");
       latest.current=applied;
       // 합친 결과는 remote를 이미 포함하므로, 아래 저장이 실패해도 다음 동기화가 이어서 올린다.
       await remember(remote);
@@ -170,8 +170,8 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
       pending.current=null;view("linked","두 기기에서 수정한 내용을 합쳤어요.");
      }else{
       pending.current=remote;
-      if(choice==="start"||choice==="missing"){view("start","공동 여행이 아직 없어요. 일정이 있는 PC에서 먼저 공유를 시작하세요.");}
-      else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"공동 여행이 있어요. 이 기기의 기존 여행을 보존하고 공동 여행을 가져올 수 있어요.":"양쪽 기기에서 수정한 내용이 있어 자동 동기화를 멈췄어요. 아래에서 어느 쪽 여행을 쓸지 선택하세요.");}
+      if(choice==="start"||choice==="missing"){view("start","아직 공유한 여행이 없어요. 일정이 있는 기기에서 먼저 저장해 주세요.");}
+      else{view(choice==="choose"?"choose":"conflict",choice==="choose"?"이미 공유한 여행이 있어요. 가져오면 이 기기의 기록이 바뀌어요.":"두 기기에서 바꾼 내용이 달라 동기화를 멈췄어요. 어느 기록을 남길지 선택해 주세요.");}
      }
     }catch(error){
      view(["concurrent-sync","local-changed"].includes(error?.message)?"check":"error",error?.message==="concurrent-sync"?"다른 기기에서 수정됐어요. 다시 확인할게요.":msgFor(error),error?.code==="permission-denied"||/너무 커|클라우드 (여행|저장본)|여행 데이터 형식|버전 7/.test(error?.message||""));}

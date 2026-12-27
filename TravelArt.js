@@ -146,7 +146,7 @@ function RouteStub({ width }) {
 export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
   const flight = trip ? isOverseasTrip(trip) : overseas;
   const book=small?70:89;
-  return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여정 만들기"} onPress={onPress} style={{...row,paddingLeft:book-6,marginLeft:5,marginVertical:6}}>
+  return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,paddingLeft:book-6,marginLeft:5,marginVertical:6}}>
     <View style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
       <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
         <Text style={{...print,fontSize:11}}>{flight ? "BOARDING PASS" : "ROAD TRIP"}</Text>
@@ -155,13 +155,13 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
       <View style={{...row,paddingLeft:18}}>
         <View style={{flex:1,gap:4,paddingVertical:11,paddingRight:6}}>
           <View style={{...row,gap:7}}>
-            <Text numberOfLines={1} style={{...display,fontSize:small?21:25,flexShrink:1}}>{trip?.name||"새 여정 만들기"}</Text>
+            <Text numberOfLines={1} style={{...display,fontSize:small?21:25,flexShrink:1}}>{trip?.name||"새 여행 만들기"}</Text>
             {trip&&trip.basic?.travelDate&&<Text numberOfLines={1} style={{fontSize:12,fontWeight:"900",color:c.danger}}>{metrics.ddayLabel}</Text>}
           </View>
           <Text style={{fontSize:12,color:c.inkSub,fontWeight:"700"}}>{trip?[trip.basic?.travelDate?.replace(/-/g,".")||"날짜 미정",metrics.duration,(trip.basic?.people||2)+"명"].join(" · "):"어디로 떠날까요?"}</Text>
           {trip&&<View style={{...row,borderTopWidth:1,borderStyle:"dashed",borderColor:c.line,paddingTop:6,gap:4,marginTop:3}}>
             <AppIcon name="map-pin" size={13} color={c.greenDark}/>
-            <Text numberOfLines={1} style={{flex:1,fontSize:12,fontWeight:"600",color:c.inkSub}}>{[metrics.nextTime,metrics.nextPlace].filter(Boolean).join("  ")||"일정 보러 가기"}</Text>
+            <Text numberOfLines={1} style={{flex:1,fontSize:12,fontWeight:"600",color:c.inkSub}}>{metrics.isCompleted ? "여행 기록 보기" : [metrics.nextTime,metrics.nextPlace].filter(Boolean).join("  ")||"일정 보기"}</Text>
             <AppIcon name="chevron-right" size={13} color={ink}/>
           </View>}
         </View>
@@ -179,7 +179,7 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
 
 export function Strip({title,code,icon="airplane",color=yellow}) {
   return <View style={{...row,justifyContent:"space-between",gap:8,paddingVertical:10,paddingHorizontal:15,borderRadius:11,backgroundColor:color,...cardShadow}}>
-    <View style={{...row,gap:9,flex:1}}><AppIcon name={icon} size={19} color={ink}/><Text style={{...display,fontSize:21,paddingTop:4}}>{title}</Text></View>
+    <View style={{...row,gap:9,flex:1}}><AppIcon name={icon} size={24} color={ink}/><Text style={{...display,fontSize:21,paddingTop:4}}>{title}</Text></View>
     <Text style={{...print,fontSize:10}}>{code}</Text>
   </View>;
 }

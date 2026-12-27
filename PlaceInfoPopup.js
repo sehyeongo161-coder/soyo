@@ -538,7 +538,7 @@ export default function PlaceInfoPopup({
                 <Text style={{ flex: 1, fontSize: 13.5, color: theme.ink }}>
                   {isItem
                     ? `${data.time || "방문 시간 미정"}${data.duration ? ` · ${data.duration}` : ""}`
-                    : `${type} · ${hasPin ? "지도 핀 등록됨" : "지도 위치 미지정"}`}
+                    : `${type} · ${hasPin ? "지도에 표시됨" : "위치 미정"}`}
                 </Text>
               </View>
             </View>
@@ -594,7 +594,7 @@ export default function PlaceInfoPopup({
                     accessibilityLabel="장소 메모 입력"
                     value={memoDraft}
                     onChangeText={setMemoDraft}
-                    placeholder="영업시간, 예약 번호, 추천 메뉴 등을 적어 두세요."
+                    placeholder="영업시간, 예약 번호, 먹고 싶은 메뉴"
                     placeholderTextColor={theme.gray}
                     multiline
                     autoFocus
@@ -656,7 +656,7 @@ export default function PlaceInfoPopup({
                     color: memoText.trim() ? theme.ink : theme.gray,
                   }}
                 >
-                  {memoText.trim() || "메모를 남기면 이곳에 보여요."}
+                  {memoText.trim() || "아직 메모가 없어요."}
                 </Text>
               )}
             </View>

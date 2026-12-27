@@ -78,3 +78,28 @@ test("native WebView preserves its source only for matching camera-only updates"
  assert.equal(render('content',false,'b',()=>ref),changed);
  assert.notEqual(render('camera2',false,'b',()=>ref),changed);
 });
+
+test("transport drawings are distinct, use ink outlines and work in both renderers",()=>{
+ const modes=["도보","자동차","대중교통","택시","자전거","기차","항공"];
+ assert.equal(new Set(modes.map(mode=>categorySvg(mode))).size,modes.length);
+ for(const mode of modes){
+  assert.equal(resolveCategoryKey(mode),mode);
+  assert.ok(glyphParts(mode).every(([tag,part])=>["Circle","Rect","Path"].includes(tag)&&part.stroke==="#392F26"));
+  assert.ok(markerMarkup(2,mode,tint(0)).includes(categorySvg(mode,19)));
+ }
+ assert.ok(!categorySvg("기타",'"><script>').includes("<script>"));
+});
+test("all screen icons have a drawing and the photo viewer controls keep their contrast",()=>{
+ const {iconParts}=require("./appArt");
+ for(const name of "location map compass calendar earth settings camera search star star-outline checkbox checkmark-circle ellipse-outline square-outline time document-text card images-outline cloud-offline-outline cloud-download-outline cloud-upload-outline navigate pricetag pencil build-outline lock-closed-outline eye-outline eye-off-outline swap-horizontal close-circle add remove refresh sync checkmark close open-outline expand locate reorder-three-outline download-outline trash-outline chevron-back chevron-forward chevron-up chevron-down arrow-back".split(" ")){
+  assert.ok(iconParts(name,"#392F26")?.length,name);
+ }
+ assert.equal(iconParts("trash-outline","#FFFFFF")[0][1].stroke,"#FFFFFF");
+});
+
+test("map controls leave room for the top and bottom markers on short screens",()=>{
+ const {routePadding}=require("./mapMarker");
+ const tall=routePadding(700),short=routePadding(190);
+ assert.ok(tall.top>=96 && tall.bottom>=96);
+ assert.ok(short.top+short.bottom<=190*0.6);
+});

@@ -7,6 +7,33 @@ const {mergeStates}=require("./mergeState");
 const copy=x=>JSON.parse(JSON.stringify(x));
 const start=()=>{const s=syncStatePlaces(createInitialState());s.destinations[0].ledger.day1=[{id:"c1",title:"점심",amount:100}];return s};
 const three=()=>{const base=start();return [base,copy(base),copy(base)]};
+test("a shared featured trip survives independent edits and clears on deletion",()=>{
+ const [b,l,r]=three();
+ const id=b.destinations[1].id;
+ r.featuredTripId=id;
+ l.destinations[1].name="여행 이름 변경";
+ const pinned=mergeStates(b,l,r);
+ assert.equal(pinned.clashes,0);
+ assert.equal(pinned.state.featuredTripId,id);
+ assert.equal(pinned.state.destinations[1].name,"여행 이름 변경");
+ const deleted={...b,destinations:b.destinations.filter(t=>t.id!==id)};
+ for(const [local,remote] of [[deleted,r],[r,deleted]]){
+  const {state}=mergeStates(b,local,remote);
+  assert.equal(state.featuredTripId,null);
+  assert.equal(state.destinations.some(t=>t.id===id),false);
+ }
+});
+test("a single featured trip wins concurrent selections and explicit unpin propagates",()=>{
+ const [b,l,r]=three();
+ l.featuredTripId=l.destinations[1].id;
+ r.featuredTripId=r.destinations[2].id;
+ const {state,clashes}=mergeStates(b,l,r);
+ assert.equal(clashes,1);
+ assert.equal(state.featuredTripId,l.featuredTripId);
+ const cleared=mergeStates(l,{...l,dailyPhotos:{}},readPayload(syncPayload({...l,featuredTripId:null})));
+ assert.equal(cleared.state.featuredTripId,null);
+ assert.deepEqual(cleared.state.dailyPhotos,{});
+});
 test("edits to different trips, items and fields are all kept",()=>{
  const [b,l,r]=three();
  l.destinations[0].notes="휴대폰";r.destinations[1].notes="PC";

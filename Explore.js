@@ -187,7 +187,7 @@ export default function Explore({ trip, all, children }) {
           height: isDesktop ? 460 : 320,
           borderRadius: 18,
           overflow: "hidden",
-          backgroundColor: "#E6EEEB",
+          backgroundColor: "#F4E9D3",
         }}
       >
         <MapFrame trip={t}
@@ -232,7 +232,7 @@ export default function Explore({ trip, all, children }) {
 
       {t.days[day].items.length === 0 ? (
         <Text style={{ color: theme.gray, paddingVertical: 24, fontSize: 14 }}>
-          홈에서 일정을 추가해 주세요.
+          일정에 장소를 추가하면 지도에 표시돼요.
         </Text>
       ) : (
         <View style={{ gap: 2 }}>

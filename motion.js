@@ -196,7 +196,7 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
   };
   return (
     <View style={{ flex: 1 }} pointerEvents={closing ? "none" : "auto"}>
-      <View ref={backdrop} style={[fill, { backgroundColor: "rgba(17, 25, 23, 0.45)" }]} />
+      <View ref={backdrop} style={[fill, { backgroundColor: "rgba(53, 37, 24, 0.42)" }]} />
       <KeyboardAvoidingView
         enabled={!!keyboard}
         behavior={keyboard || undefined}
@@ -208,7 +208,7 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
           {bottom && (
             <View
               pointerEvents="none"
-              style={{ position: "absolute", top: 8, alignSelf: "center", width: 38, height: 4, borderRadius: 99, backgroundColor: "#D8DDD9" }}
+              style={{ position: "absolute", top: 8, alignSelf: "center", width: 38, height: 4, borderRadius: 99, backgroundColor: "#C9B698" }}
             />
           )}
         </Animated.View>

@@ -1,6 +1,6 @@
 const {valid}=require('./route')
-const {createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
-function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandidate,tint='#49B838',initialPin,pick},onPick,onSelect){
+const {routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
+function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandidate,tint='#196B62',initialPin,pick},onPick,onSelect){
  const point=p=>new m.LatLng(p[0],p[1])
  const validCandidates=candidates.filter(s=>valid(s.p))
  const all=[...stops,...validCandidates]
@@ -15,7 +15,7 @@ function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandida
  const ys=all.map(s=>s.p[0]),xs=all.map(s=>s.p[1])
  const sw=[Math.min(...ys),Math.min(...xs)],ne=[Math.max(...ys),Math.max(...xs)]
  if(sw[0]===ne[0]&&sw[1]===ne[1]){map.setCenter(point(sw));map.setZoom(15)}
- else map.fitBounds(new m.LatLngBounds(point(sw),point(ne)),{top:76,right:65,bottom:55,left:45})
+ else map.fitBounds(new m.LatLngBounds(point(sw),point(ne)),routePadding(root.clientHeight))
  }
  function marker(position,n,highlight,type){
  const el=createMarkerNode(n,type,tint,highlight)
@@ -26,7 +26,7 @@ function drawNaver(m,root,{center,zoom,stops=[],candidates=[],focus,focusCandida
  const popup=new m.InfoWindow({content:' ',borderWidth:0,pixelOffset:new m.Point(0,-6)})
  function bind(pin,s,isCandidate){
  const openInfo=()=>onSelect?.(isCandidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true})
- const show=()=>{const label=document.createElement('div');label.textContent=s.title+' ›';label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#1f3b1b;max-width:220px;cursor:pointer';label.addEventListener?.('click',e=>{e.stopPropagation();openInfo()});popup.setContent(label);popup.open(map,pin)}
+ const show=()=>{const label=document.createElement('div');label.textContent=s.title+' ›';label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#392F26;background:#FFFCF3;border:1.5px solid #392F26;border-radius:9px;max-width:220px;cursor:pointer';label.addEventListener?.('click',e=>{e.stopPropagation();openInfo()});popup.setContent(label);popup.open(map,pin)}
  listen(pin,'click',()=>{show();onSelect?.(isCandidate?{candidateId:s.id}:s.n)})
  if(s===selected)show()
  }

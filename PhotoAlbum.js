@@ -143,7 +143,7 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
     setMessage("");
     setSaving(true);
     try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload); }
-    catch (error) { setMessage(error?.message === "tap-again" ? "사진을 받아 두었어요. 저장 버튼을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
+    catch (error) { setMessage(error?.message === "tap-again" ? "사진을 불러왔어요. 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
     setSaving(false);
   };
   return (
@@ -226,8 +226,8 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   const empty = (
     <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 15, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
       <Icon name="images-outline" size={30} color={theme.gray} />
-      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{view !== "all" ? `${view}일차 사진이 아직 없어요` : owner === ALL_PHOTOS ? "이 여행의 사진을 모아 보세요" : `아직 ${owner} 사진이 없어요`}</Text>
-      <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>{view !== "all" ? `지금 추가하면 ${view}일차에 바로 담겨요.` : "여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요."}</Text>
+      <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{view !== "all" ? `${view}일차 사진이 아직 없어요` : owner === ALL_PHOTOS ? "아직 여행 사진이 없어요" : `아직 ${owner} 사진이 없어요`}</Text>
+      <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>{view !== "all" ? `지금 추가하면 ${view}일차에 바로 담겨요.` : "여러 장을 고르면 촬영 날짜에 따라 일차별로 나뉘어요."}</Text>
     </View>
   );
   // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.

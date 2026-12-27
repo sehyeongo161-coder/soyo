@@ -16,7 +16,7 @@ const center = { alignItems: "center", justifyContent: "center" };
 
 function Picture({ id, canDownload, large }) {
   const { url, missing } = usePhotoUrl(id, large ? "full" : "thumb", canDownload);
-  if (!url) return <Text style={label(12, c.gray)}>{missing && large ? "사진을 기다리고 있어요. 연결을 확인해 주세요." : "…"}</Text>;
+  if (!url) return <Text style={label(12, c.gray)}>{missing && large ? "사진을 불러오지 못했어요. 연결을 확인해 주세요." : "…"}</Text>;
   return <Image source={{ uri: url }} resizeMode={large ? "contain" : "cover"}
     style={{ width: "100%", height: "100%" }} />;
 }
@@ -68,7 +68,7 @@ function Album({ photos, view, canDownload, open }) {
   if (!photos.length) return <View style={{ ...center, gap: 12, paddingVertical: 16 }}>
     <EmptyAlbum/>
     <Text style={{ ...label(14, c.inkSub), textAlign: "center", lineHeight: 21 }}>
-      아직 {view === ALL_PHOTOS ? "" : view + " "}사진이 없어요.{"\n"}달력에서 첫 장을 남겨 보세요.
+      이번 달은 아직 {view === ALL_PHOTOS ? "" : view + " "}사진이 없어요.{"\n"}달력에서 날짜를 고르면 사진을 올릴 수 있어요.
     </Text>
   </View>;
   const days = new Set(photos.map(p => p.day)).size;
@@ -152,7 +152,7 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
       onChange({ [key]: null });
       removePhotos([entry.id]).catch(() => {});
     }} /> : <>
-      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder="이날은 어떤 일이 있었나요?" placeholderTextColor={c.gray}
+      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder="이날 기억에 남는 일은?" placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
@@ -193,8 +193,8 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const photos = dates.flatMap(photosOn);
   const count = owner => photos.filter(p => p.owner === owner).length;
   const summary = view === ALL_PHOTOS
-    ? ["우리의 " + month + "월", ...PHOTO_OWNERS.map(name => name + " " + count(name) + "장"), ...(count("") ? ["미정 " + count("") + "장"] : [])].join(" · ")
-    : view + "의 " + month + "월 · " + photos.length + "일 기록";
+    ? [...PHOTO_OWNERS.map(name => name + " " + count(name) + "장"), ...(count("") ? ["미정 " + count("") + "장"] : [])].join(" · ")
+    : view + " · " + photos.length + "장";
   const current = prefix === today.slice(0, 7);
   const move = delta => {
     const first = localDay(new Date(year, month-1+delta, 1));
@@ -228,7 +228,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         </View>
         {!recap && <>
           <View style={{ flexDirection: "row" }}>
-            {[..."일월화수목금토"].map((w,i) => <Text key={w} style={{ ...label(12, i ? c.gray : c.danger), flex: 1, textAlign: "center" }}>{w}</Text>)}
+            {[..."일월화수목금토"].map((w,i) => <Text key={w} style={{ ...label(12, i === 0 ? c.danger : i === 6 ? "#28768A" : c.gray), flex: 1, textAlign: "center" }}>{w}</Text>)}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
             {Array.from({ length: start }, (_, i) => <View key={i} style={{ width: "14.2857%" }} />)}

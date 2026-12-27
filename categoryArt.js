@@ -1,26 +1,17 @@
+// 24칸 도안 하나를 앱의 SVG와 지도 제공업체의 HTML 마커에서 같이 쓴다.
+const ink = "#392F26", paper = "#FFFCF3", gold = "#FFDA70", coral = "#FF8875";
+const blue = "#AEE3EA", mint = "#9CDECA", lilac = "#CCBDE8";
+const tone = (bg, accent) => ({ bg, accent, fg: ink, border: ink });
 const PALETTE = {
-  식사: { bg: "#FFF1E6", fg: "#E86A17", accent: "#FFB47E", border: "#FFD8BD" },
-  카페: { bg: "#F6EFE8", fg: "#9A5B2C", accent: "#D9A77C", border: "#E8D4C1" },
-  관광: { bg: "#EAF5FF", fg: "#1D84E5", accent: "#8FC9FF", border: "#C5E3FF" },
-  산책: { bg: "#EEF9E6", fg: "#389928", accent: "#9AE07A", border: "#CBEEC0" },
-  숙소: { bg: "#F2EEFF", fg: "#6D4AE6", accent: "#BFB0FA", border: "#DDD4FC" },
-  이동: { bg: "#EDF2FF", fg: "#3B62EB", accent: "#A3B8FC", border: "#CEDBFF" },
-  쇼핑: { bg: "#FFF0F4", fg: "#E5467A", accent: "#FFA8C5", border: "#FFD1E0" },
-  기타: { bg: "#F1F3F6", fg: "#63707D", accent: "#B9C2CC", border: "#DFE4EA" },
-  도보: { bg: "#E7F8F1", fg: "#1C9B6E", accent: "#8BE0C0", border: "#BFEFD9" },
-  자동차: { bg: "#EDF2FF", fg: "#3B62EB", accent: "#A3B8FC", border: "#CEDBFF" },
-  대중교통: { bg: "#E9F4FF", fg: "#1D7BE0", accent: "#94C8FA", border: "#C4E1FF" },
-  택시: { bg: "#FFF7DF", fg: "#D48800", accent: "#FFD45C", border: "#FFE69C" },
-  자전거: { bg: "#E6F8F5", fg: "#159A8B", accent: "#85DFD4", border: "#BDECE6" },
-  기차: { bg: "#EEF0FF", fg: "#4D5CE6", accent: "#AEB7FA", border: "#D0D6FF" },
-  항공: { bg: "#EBF6FF", fg: "#0E8CE6", accent: "#8BD0FF", border: "#C2E5FF" },
+  식사: tone("#FFE1D7", coral), 카페: tone("#F6E7D2", mint),
+  관광: tone("#DDF4F5", blue), 산책: tone("#E6F3CF", "#B4D772"),
+  숙소: tone("#F0E9FB", lilac), 이동: tone("#D5EEE5", mint),
+  쇼핑: tone("#FFE2E6", "#FFABAE"), 기타: tone("#FFEEBE", gold),
+  도보: tone("#FFE7D4", coral), 자동차: tone("#D5EEE5", mint),
+  대중교통: tone("#DDF4F5", blue), 택시: tone("#FFF0C0", gold),
+  자전거: tone("#E1F6E9", mint), 기차: tone("#EEE8FA", lilac), 항공: tone("#E3F3FA", blue),
 };
-
-const ALIAS = {
-  식비: "식사",
-  교통: "이동",
-  숙박: "숙소",
-};
+const ALIAS = { 식비: "식사", 교통: "이동", 숙박: "숙소" };
 
 function resolveCategoryKey(type) {
   const mapped = Object.hasOwn(ALIAS, type) ? ALIAS[type] : type;
@@ -31,124 +22,74 @@ function getCategoryStyle(type) {
   return PALETTE[resolveCategoryKey(type)];
 }
 
+function pen(stroke, strokeWidth = 1.7) {
+  const attrs = { stroke, strokeWidth, strokeLinecap: "round", strokeLinejoin: "round" };
+  const path = (d, fill = "none", width = strokeWidth) => ["Path", { ...attrs, d, fill, strokeWidth: width }];
+  const box = (x, y, width, height, rx, fill = "none") => ["Rect", { ...attrs, x, y, width, height, rx, fill }];
+  const dot = (cx, cy, r, fill = "none", width = strokeWidth) => ["Circle", { ...attrs, cx, cy, r, fill, strokeWidth: width }];
+  return { path, box, dot };
+}
+
 function glyphParts(type, inverted = false) {
   const key = resolveCategoryKey(type);
-  const style = PALETTE[key];
-  const fg = inverted ? "#FFFFFF" : style.fg;
-  const ac = inverted ? "rgba(255,255,255,0.55)" : style.accent;
-
+  const { path, box, dot } = pen(inverted ? "#FFFFFF" : ink);
+  const a = PALETTE[key].accent, glass = inverted ? ink : paper;
+  const wheels = [5, 19].map(x => dot(x, 17, 2.4, glass));
   switch (key) {
     case "식사":
-      return [
-        ["Path", { d: "M4.5 13.5C4.5 17.6 7.8 20.5 12 20.5C16.2 20.5 19.5 17.6 19.5 13.5H4.5Z", fill: fg }],
-        ["Rect", { x: "3.5", y: "11.5", width: "17", height: "2.4", rx: "1.2", fill: ac }],
-        ["Path", { d: "M9 5.5C9 4.7 9.7 4 10.5 4C11.3 4 12 4.7 12 5.5V9.5H9V5.5Z", fill: ac }],
-        ["Path", { d: "M13.5 6.8C13.5 6 14.2 5.3 15 5.3C15.8 5.3 16.5 6 16.5 6.8V9.5H13.5V6.8Z", fill: fg }]
-      ];
+      return [path("M8 7Q6 6 8 3M12 7Q10 6 12 3M16 7Q14 6 16 3"),
+        box(8, 18, 8, 3, 1, gold), path("M2 10H22Q21 19 12 19T2 10Z", a), path("M3 13H21")];
     case "카페":
-      return [
-        ["Path", { d: "M5 10H16V15.5C16 18 14 19.8 11.5 19.8H9.5C7 19.8 5 18 5 15.5V10Z", fill: fg }],
-        ["Path", { d: "M16 11.2H17.6C18.9 11.2 19.9 12.2 19.9 13.5C19.9 14.8 18.9 15.8 17.6 15.8H16V14.1H17.4C17.8 14.1 18.1 13.8 18.1 13.5C18.1 13.1 17.8 12.8 17.4 12.8H16V11.2Z", fill: ac }],
-        ["Rect", { x: "4.5", y: "8.2", width: "12", height: "2.2", rx: "1.1", fill: ac }],
-        ["Path", { d: "M8.5 5.8C8.5 4.9 9.2 4.4 9.2 3.8M12 5.8C12 4.9 12.7 4.4 12.7 3.8", stroke: ac, strokeWidth: "1.8", strokeLinecap: "round" }]
-      ];
+      return [path("M8 6Q6 5 8 2M13 6Q11 4 13 2M17 10H19A3 3 0 0 1 19 16H16M3 21H20"),
+        path("M3 9H17V13A7 7 0 0 1 3 13Z", a), path("M6 12V14", paper, 1.3)];
     case "관광":
-      return [
-        ["Path", { d: "M8.2 5.5H15.8L17.1 7.6H19C20.4 7.6 21.5 8.7 21.5 10.1V17.4C21.5 18.8 20.4 19.9 19 19.9H5C3.6 19.9 2.5 18.8 2.5 17.4V10.1C2.5 8.7 3.6 7.6 5 7.6H6.9L8.2 5.5Z", fill: fg }],
-        ["Circle", { cx: "12", cy: "13.6", r: "3.6", fill: ac }],
-        ["Circle", { cx: "12", cy: "13.6", r: "1.7", fill: inverted ? "#1D84E5" : "#FFFFFF" }],
-        ["Circle", { cx: "17.8", cy: "10.4", r: "1", fill: ac }]
-      ];
+      return [path("M3 7H7L9 4H15L17 7H21V18Q21 20 19 20H5Q3 20 3 18Z", a),
+        path("M3 11H21"), dot(12, 13, 4.3, glass), dot(12, 13, 1.8, mint, 1.1), dot(18, 9, 1, ink, 0)];
     case "산책":
-      return [
-        ["Circle", { cx: "12", cy: "10.2", r: "5.6", fill: fg }],
-        ["Circle", { cx: "16.2", cy: "11.8", r: "3.4", fill: ac }],
-        ["Circle", { cx: "7.8", cy: "11.8", r: "3.4", fill: ac }],
-        ["Rect", { x: "10.9", y: "14.5", width: "2.2", height: "5.5", rx: "1.1", fill: fg }]
-      ];
+      return [path("M8 16C1 16 1 9 6 8C6 0 18 0 18 8C23 9 23 16 16 16Z", a),
+        path("M12 10V21M8 12L12 15L16 11M5 21H19")];
     case "숙소":
-      return [
-        ["Rect", { x: "3", y: "11", width: "18", height: "6.2", rx: "2.2", fill: fg }],
-        ["Rect", { x: "4.5", y: "7.2", width: "6.2", height: "3.8", rx: "1.6", fill: ac }],
-        ["Path", { d: "M11.6 8.2C11.6 7.5 12.2 7 12.9 7H17.8C19.3 7 20.5 8.2 20.5 9.7V11H11.6V8.2Z", fill: ac }],
-        ["Rect", { x: "4.2", y: "16.8", width: "2.2", height: "2.8", rx: "1", fill: fg }],
-        ["Rect", { x: "17.6", y: "16.8", width: "2.2", height: "2.8", rx: "1", fill: fg }]
-      ];
+      return [box(4, 6, 6, 6, 2, glass), path("M10 12V7H17Q21 7 21 12", a),
+        box(2, 12, 20, 5, 1, a), path("M2 5V20M22 16V20")];
     case "이동":
     case "자동차":
-      return [
-        ["Path", { d: "M6.2 7.2C6.6 6.2 7.6 5.5 8.7 5.5H15.3C16.4 5.5 17.4 6.2 17.8 7.2L19.4 11H4.6L6.2 7.2Z", fill: ac }],
-        ["Rect", { x: "3", y: "10.5", width: "18", height: "6.8", rx: "2.5", fill: fg }],
-        ["Circle", { cx: "7.2", cy: "14", r: "1.2", fill: "#FFFFFF" }],
-        ["Circle", { cx: "16.8", cy: "14", r: "1.2", fill: "#FFFFFF" }],
-        ["Rect", { x: "5.2", y: "16.8", width: "2.8", height: "2.4", rx: "1", fill: fg }],
-        ["Rect", { x: "16", y: "16.8", width: "2.8", height: "2.4", rx: "1", fill: fg }]
-      ];
+      return [path("M3 12L6 6H14L19 12", blue), path("M11 6V12"),
+        path("M2 11H18Q22 11 22 15V17H2Z", a), ...wheels, path("M9 4H14", coral, 2)];
     case "쇼핑":
-      return [
-        ["Path", { d: "M8.5 8.5V7C8.5 5.1 10.1 3.5 12 3.5C13.9 3.5 15.5 5.1 15.5 7V8.5", stroke: ac, strokeWidth: "2.2", strokeLinecap: "round" }],
-        ["Path", { d: "M4.8 8.5H19.2L20 18.2C20.1 19.5 19.1 20.5 17.8 20.5H6.2C4.9 20.5 3.9 19.5 4 18.2L4.8 8.5Z", fill: fg }],
-        ["Circle", { cx: "9.2", cy: "12", r: "1.1", fill: ac }],
-        ["Circle", { cx: "14.8", cy: "12", r: "1.1", fill: ac }]
-      ];
+      return [path("M4 8H20L21 21H3Z", a), path("M8 11V7A4 4 0 0 1 16 7V11"),
+        path("M6 17H18", "none", 1.3)];
     case "도보":
-      return [
-        ["Path", { d: "M7.5 11.2C7.5 8.6 8.8 6.8 10.2 6.8C11.6 6.8 12.2 8.2 12 10.2C11.8 11.8 10.8 13.4 9.5 13.4C8.2 13.4 7.5 12.5 7.5 11.2Z", fill: fg }],
-        ["Circle", { cx: "9.2", cy: "15.4", r: "1.5", fill: ac }],
-        ["Path", { d: "M13 14.2C13 11.8 14.3 10.2 15.7 10.2C17.1 10.2 17.6 11.6 17.4 13.4C17.2 15 16.2 16.4 14.9 16.4C13.7 16.4 13 15.5 13 14.2Z", fill: fg }],
-        ["Circle", { cx: "14.6", cy: "18.3", r: "1.5", fill: ac }]
-      ];
+      return [path("M3 7L8 4L13 11L20 13Q22 14 22 18H2Z", a),
+        box(2, 17, 20, 3, 1, glass), path("M12 10L10 12M15 12L13 14")];
     case "대중교통":
-      return [
-        ["Rect", { x: "4.5", y: "4", width: "15", height: "14.2", rx: "3.2", fill: fg }],
-        ["Rect", { x: "6.5", y: "6.6", width: "11", height: "5.4", rx: "1.5", fill: ac }],
-        ["Circle", { cx: "8", cy: "15", r: "1.2", fill: "#FFFFFF" }],
-        ["Circle", { cx: "16", cy: "15", r: "1.2", fill: "#FFFFFF" }],
-        ["Rect", { x: "6.2", y: "17.8", width: "2.6", height: "2.2", rx: "1", fill: fg }],
-        ["Rect", { x: "15.2", y: "17.8", width: "2.6", height: "2.2", rx: "1", fill: fg }]
-      ];
+      return [path("M6 18V21M18 18V21M2 9V12M22 9V12", "none", 2.6),
+        box(4, 2, 16, 17, 3, a), box(6, 7, 12, 6, 1, glass), path("M10 4.5H14"),
+        dot(8, 16, 1.2, gold, 1), dot(16, 16, 1.2, gold, 1)];
     case "택시":
-      return [
-        ["Rect", { x: "9.2", y: "4", width: "5.6", height: "2.4", rx: "1", fill: fg }],
-        ["Path", { d: "M6.2 7.8C6.6 6.8 7.6 6.2 8.7 6.2H15.3C16.4 6.2 17.4 6.8 17.8 7.8L19.2 11H4.8L6.2 7.8Z", fill: ac }],
-        ["Rect", { x: "3", y: "10.6", width: "18", height: "6.8", rx: "2.4", fill: fg }],
-        ["Circle", { cx: "7.2", cy: "14", r: "1.2", fill: "#FFFFFF" }],
-        ["Circle", { cx: "16.8", cy: "14", r: "1.2", fill: "#FFFFFF" }],
-        ["Rect", { x: "5.4", y: "17", width: "2.6", height: "2.2", rx: "1", fill: fg }],
-        ["Rect", { x: "16", y: "17", width: "2.6", height: "2.2", rx: "1", fill: fg }]
-      ];
+      return [box(9, 3, 6, 4, 1, coral), path("M4 12L7 7H17L20 12", blue),
+        path("M6 18V20M18 18V20", "none", 3), box(2, 12, 20, 6, 2, a),
+        path("M5 15H7M17 15H19")];
     case "자전거":
-      return [
-        ["Circle", { cx: "6.8", cy: "15.8", r: "3.4", stroke: fg, strokeWidth: "2.1", fill: ac }],
-        ["Circle", { cx: "17.2", cy: "15.8", r: "3.4", stroke: fg, strokeWidth: "2.1", fill: ac }],
-        ["Path", { d: "M6.8 15.8L10.4 9.5H14.8L17.2 15.8M10.4 9.5L12.6 15.8M8.6 9.5H11.6M14.2 7.5H16.5", stroke: fg, strokeWidth: "1.9", strokeLinecap: "round", strokeLinejoin: "round" }]
-      ];
+      return [dot(5.5, 16, 4, glass), dot(18.5, 16, 4, glass),
+        path("M5.5 16L9 9H16L12 16Z", a), path("M12 16L8 6M6 6H10M18.5 16L15 4H19")];
     case "기차":
-      return [
-        ["Rect", { x: "5.5", y: "3.8", width: "13", height: "14.2", rx: "3.8", fill: fg }],
-        ["Rect", { x: "7.5", y: "6.4", width: "9", height: "4.8", rx: "1.5", fill: ac }],
-        ["Circle", { cx: "8.8", cy: "14.6", r: "1.1", fill: "#FFFFFF" }],
-        ["Circle", { cx: "15.2", cy: "14.6", r: "1.1", fill: "#FFFFFF" }],
-        ["Path", { d: "M7.5 19.8L9.2 18M16.5 19.8L14.8 18", stroke: ac, strokeWidth: "2", strokeLinecap: "round" }]
-      ];
+      return [path("M5 22L9 17M19 22L15 17M7 20H17"), box(5, 2, 14, 16, 4, a),
+        box(7, 5, 10, 6, 1.5, blue), path("M12 5V11M8 14.5H9M15 14.5H16")];
     case "항공":
-      return [
-        ["Path", { d: "M20.2 4.2C20.8 4.8 20.6 6 19.6 7L15.4 11.2L17.6 18.4L15.6 20.2L12.2 14.4L8.6 18L8.9 20.4L7.3 21.6L5.7 18.3L2.4 16.7L3.6 15.1L6 15.4L9.6 11.8L3.8 8.4L5.6 6.4L12.8 8.6L17 4.4C18 3.4 19.6 3.6 20.2 4.2Z", fill: fg }],
-        ["Path", { d: "M12.8 8.6L5.6 6.4L3.8 8.4L9.6 11.8L12.8 8.6Z", fill: ac }]
-      ];
+      return [path("M2 8L5 6L13 8L18 3Q23 1 21 6L16 11L18 19L16 21L12 14L8 18V21L6 22L4 19L1 17L3 15L6 16L10 12Z", a),
+        path("M13 8L10 12M16 11L12 14", "none", 1.2)];
     default:
-      return [
-        ["Path", { d: "M12 4L14.2 9.8L20 12L14.2 14.2L12 20L9.8 14.2L4 12L9.8 9.8L12 4Z", fill: fg }],
-        ["Circle", { cx: "17.8", cy: "6.2", r: "1.8", fill: ac }]
-      ];
+      return [box(8, 3, 8, 6, 2, glass), box(2, 7, 20, 13, 3, a), path("M7 7V20M17 7V20"),
+        dot(12, 13, 2.2, coral, 1.2)];
   }
 }
 
 function categorySvg(type, size = 20) {
   const tags = { Path: "path", Rect: "rect", Circle: "circle" };
   const attrs = { strokeWidth: "stroke-width", strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin" };
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+  const px = Number.isFinite(size) && size > 0 ? size : 20;
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
     glyphParts(type).map(([tag, props]) => '<' + tags[tag] + ' ' +
       Object.entries(props).map(([k,v]) => (attrs[k] || k) + '="' + v + '"').join(" ") + '/>').join("") + '</svg>';
 }
-module.exports = { resolveCategoryKey, getCategoryStyle, glyphParts, categorySvg };
+module.exports = { resolveCategoryKey, getCategoryStyle, glyphParts, categorySvg, pen };

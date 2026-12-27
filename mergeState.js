@@ -99,6 +99,10 @@ function mergeStates(base, local, remote) {
   // 기록이 남은 도시는 목록에도 남긴다.
   if (isObject(state.visitedCityMeta) && Object.keys(state.visitedCityMeta).length)
     state.visitedCities = [...new Set([...(state.visitedCities || []), ...Object.keys(state.visitedCityMeta)])];
+  if ([base, local, remote].some(s => s.featuredTripId !== undefined)) {
+    const id = merge3(base.featuredTripId ?? null, local.featuredTripId ?? null, remote.featuredTripId ?? null, stats);
+    state.featuredTripId = state.destinations.some(t => t.id === id) ? id : null;
+  }
   if (!state.destinations.some(t => t.id === state.selectedId)) state.selectedId = state.destinations[0].id;
   return { state, clashes: stats.clashes };
 }
