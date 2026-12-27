@@ -127,6 +127,8 @@ export function injectWebStyles() {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     }
     [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
+    #soyo-password-field:focus-within { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
+    #soyo-password-field input:focus { outline: none; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -494,9 +496,10 @@ export function SoyoLogo({ size = 30 }) {
   );
 }
 
-// 모바일 웹(iOS Safari / Android Chrome / PWA)에서 가상 키보드가 덮는 높이를 visualViewport로 추적
-export function useWebKeyboardInset(active = true) {
-  const [inset, setInset] = useState(0);
+// 모바일 웹에서 키보드가 열리면 브라우저가 입력칸을 따라 화면을 위로 밀기도 한다.
+const noInsets = { top: 0, bottom: 0 };
+export function useWebKeyboardInsets(active = true) {
+  const [insets, setInsets] = useState(noInsets);
 
   useEffect(() => {
     if (!active || Platform.OS !== "web" || typeof window === "undefined") return undefined;
@@ -504,8 +507,10 @@ export function useWebKeyboardInset(active = true) {
     if (!vv) return undefined;
 
     const update = () => {
-      const next = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      setInset(next > 60 ? next : 0);
+      const covered = window.innerHeight - vv.height;
+      const top = covered > 60 ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+      const bottom = covered > 60 ? Math.max(0, Math.round(covered - vv.offsetTop)) : 0;
+      setInsets(prev => prev.top === top && prev.bottom === bottom ? prev : { top, bottom });
     };
 
     update();
@@ -517,5 +522,10 @@ export function useWebKeyboardInset(active = true) {
     };
   }, [active]);
 
-  return active ? inset : 0;
+  return active ? insets : noInsets;
+}
+
+export function useWebKeyboardInset(active = true) {
+  const { bottom } = useWebKeyboardInsets(active);
+  return bottom > 60 ? bottom : 0;
 }
