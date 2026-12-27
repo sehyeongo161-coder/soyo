@@ -85,3 +85,17 @@ test("SDK transient load failures remove scripts and permit retry",async()=>{
  const second=context.sdk();assert.equal(scripts.length,2);
  scripts[1].onerror();await assert.rejects(second);
 });
+
+test("nearby candidates separate without moving the selected anchor or losing their positions on zoom",()=>{
+ const {layoutPins}=require("./googleLayer");
+ const pins=Array.from({length:8},(_,i)=>({x:120+i,y:240+i,w:32,h:32,priority:i===7?1000:1,
+   move(dx,dy){this.dx=dx;this.dy=dy}}));
+ layoutPins(pins,390,700);
+ assert.equal(pins[7].dx,0);
+ assert.equal(pins[7].dy,0);
+ for(const a of pins)for(const b of pins)if(a!==b)
+  assert.ok(Math.abs(a.x+a.dx-b.x-b.dx)>=37||Math.abs(a.y+a.dy-b.y-b.dy)>=37);
+ pins.forEach((p,i)=>{p.x=30+45*i});
+ layoutPins(pins,390,700);
+ assert.ok(pins.every(p=>p.dx===0&&p.dy===0));
+});
