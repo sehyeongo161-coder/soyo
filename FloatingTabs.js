@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, Platform } from "react-native";
-import { AppIcon, TossPressable, floatShadow, theme } from "./ui";
+import { AppIcon, TossPressable, cardShadow, theme } from "./ui";
 import { TIME, webTransition } from "./motion";
 
 export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
@@ -25,18 +25,10 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
           alignItems: "center",
           padding: 6,
           gap: 6,
-          borderRadius: 999,
-          borderWidth: 1,
-          borderColor: theme.line,
-          backgroundColor:
-            Platform.OS === "web" ? "rgba(255,255,255,0.96)" : "#FFFFFF",
-          ...floatShadow,
-          ...(Platform.OS === "web"
-            ? {
-                backdropFilter: "blur(16px)",
-                WebkitBackdropFilter: "blur(16px)",
-              }
-            : {}),
+          borderRadius: 12,
+          width:"100%", maxWidth:420,
+          backgroundColor:theme.surface,
+          ...cardShadow,
         }}
       >
         {spot && (
@@ -45,12 +37,12 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
             style={{
               position: "absolute",
               // onLayout의 x는 테두리를 포함하지만 left는 테두리 안쪽부터 센다.
-              left: -1,
+              left: -2,
               top: 6,
               bottom: 6,
               width: spot.width,
-              borderRadius: 999,
-              backgroundColor: theme.greenSoft,
+              borderRadius: 12,
+              backgroundColor: theme.gold,
               transform: [{ translateX: spot.x }],
               ...webTransition("transform, width", TIME.tab),
             }}
@@ -64,17 +56,17 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                 <TossPressable
                   accessibilityLabel="새 여행 만들기"
                   onPress={onAdd}
-                  pressBg="#21642C"
+                  pressBg={theme.gold}
                   style={{
                     width: 46,
                     height: 46,
-                    borderRadius: 999,
+                    borderRadius: 12,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: theme.greenDark,
+                    backgroundColor: theme.coral,borderWidth:1.5,borderColor:theme.ink,
                   }}
                 >
-                  <AppIcon name="plus" size={22} color="#FFFFFF" />
+                  <AppIcon name="plus" size={22} color={theme.ink} />
                 </TossPressable>
               )}
               <Pressable
@@ -87,10 +79,10 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                   setSpots((old) => ({ ...old, [tab.id]: { x, width } }));
                 }}
                 style={({ pressed }) => ({
-                  flexDirection: "row",
-                  minHeight: 46,
-                  paddingHorizontal: tabs.length >= 3 ? 13 : 18,
-                  borderRadius: 999,
+                  flexDirection: "column", flex:1,
+                  minHeight: 48,
+                  paddingHorizontal: 3,
+                  borderRadius: 12,
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 5,
@@ -103,13 +95,13 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                 <AppIcon
                   name={tab.icon}
                   size={18}
-                  color={active ? theme.greenDark : theme.gray}
+                  color={active ? theme.ink : theme.gray}
                 />
                 <Text
                   style={{
                     fontSize: 13,
                     fontWeight: active ? "700" : "600",
-                    color: active ? theme.greenDark : theme.inkSub,
+                    color: active ? theme.ink : theme.inkSub,
                   }}
                 >
                   {tab.label}

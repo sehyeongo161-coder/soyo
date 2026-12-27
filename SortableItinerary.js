@@ -29,7 +29,7 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
     gesture.current = null;
   };
   useEffect(() => () => clearTimeout(timer.current), []);
-  const icon = <Icon name="reorder-three-outline" size={21} color={active ? "#247A50" : "#9AA59F"} />;
+  const icon = <Icon name="reorder-three-outline" size={21} color={active ? "#195951" : "#978263"} />;
   if (Platform.OS === "web") return <div role="button" tabIndex={0} aria-label={label + " 순서 변경"}
     aria-roledescription="드래그 손잡이" title="길게 누른 뒤 드래그 · 키보드 위/아래 화살표로 이동"
     style={{ width: 28, minHeight: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
@@ -109,7 +109,7 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
     frame.current = requestAnimationFrame(tick);
   };
   return <View>
-    {items.length > 1 && <Text style={{ fontSize: 11, color: "#8B95A1", paddingTop: 6, paddingBottom: 2 }}>손잡이를 꾹 눌러 순서를 바꿔요</Text>}
+    {items.length > 1 && <Text style={{ fontSize: 11, color: "#79674E", paddingBottom: 10 }}>손잡이를 꾹 눌러 순서를 바꿔요</Text>}
     {items.map((item, index) => {
       const active = preview?.id === item.id;
       const shift = !preview || active ? 0 : preview.from < preview.target && index > preview.from && index <= preview.target ? -preview.height :
@@ -119,7 +119,7 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
         finish={() => stop(true)} cancel={() => stop(false)} shift={(delta) => { if (!drag.current) onReorder(item.id, index + delta); }} />;
       return <View key={item.id} onLayout={(e) => layouts.current.set(item.id, e.nativeEvent.layout)}
         style={{ zIndex: active ? 10 : 0, transform: [{ translateY: active ? preview.dy : shift }],
-          ...(active ? { backgroundColor: "#FFFFFF", borderRadius: 16, ...floatShadow } : {}) }}>
+          ...(active ? { backgroundColor: "#FFFCF3", borderRadius: 13, ...floatShadow } : {}) }}>
         {renderItem(item, index, handle)}
         {index < items.length - 1 && renderBetween(item, items[index + 1])}
       </View>;

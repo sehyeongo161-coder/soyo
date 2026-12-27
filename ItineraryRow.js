@@ -64,12 +64,9 @@ export default function ItineraryRow({
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 8,
-          paddingVertical: 14,
-          paddingHorizontal: 10,
-          marginHorizontal: -10,
-          borderRadius: 16,
-          backgroundColor: selected ? "#EDF6F0" : "transparent",
+          gap: 2, paddingVertical: 12, paddingHorizontal: 5,
+          borderWidth: 1.6, borderColor: theme.ink, borderRadius: 13,
+          backgroundColor: selected ? "#FFE7A0" : theme.surface,
         }}
       >
         {dragHandle}
@@ -81,7 +78,7 @@ export default function ItineraryRow({
           accessibilityState={{ checked: !!item.completed }}
           onPress={onComplete}
           style={{
-            width: 44,
+            width: 40,
             minHeight: 44,
             alignItems: "center",
             justifyContent: "center",
@@ -91,7 +88,7 @@ export default function ItineraryRow({
           <Icon
             name={item.completed ? "check-circle" : "circle"}
             size={22}
-            color={item.completed ? "#247A50" : "#C4CDD4"}
+            color={item.completed ? "#195951" : "#978263"}
           />
         </TossPressable>
 
@@ -113,7 +110,7 @@ export default function ItineraryRow({
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: selected ? "#247A50" : theme.inkSub }}>
+            <Text style={{ fontSize: 12,fontWeight:"800",color:theme.ink,backgroundColor:theme.gold,paddingVertical:3,paddingHorizontal:7,borderRadius:5 }}>
               {index + 1} · {item.time || "시간 미정"}
             </Text>
             <CategoryBadge
@@ -174,16 +171,16 @@ export default function ItineraryRow({
                 borderRadius: 11,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: selected ? "#DCEEE3" : "#F3F6F4",
+                backgroundColor: selected ? "#F6DC98" : "#F6EBD4",
               }}
             >
-              <Icon name="map-pin" size={16} color="#247A50" />
+              <Icon name="map-pin" size={16} color="#195951" />
             </TossPressable>
           )}
           <TossPressable
             accessibilityLabel={item.place + " 수정"}
             onPress={onEdit}
-            hoverBg="#F2F4F6"
+            hoverBg="#F9EED7"
             style={{
               width: 44,
               height: 44,
@@ -205,7 +202,7 @@ export default function ItineraryRow({
             padding: 14,
             gap: 10,
             borderRadius: 12,
-            backgroundColor: "#F5F7F6",
+            backgroundColor: "#FBF0D6",
           }}
         >
           {editingMemo ? (
@@ -270,7 +267,7 @@ export default function ItineraryRow({
                     paddingHorizontal: 14,
                     minHeight: 34,
                     borderRadius: 9,
-                    backgroundColor: "#247A50",
+                    backgroundColor: "#195951",
                     alignItems: "center",
                     justifyContent: "center",
                   }}

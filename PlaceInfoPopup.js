@@ -434,7 +434,7 @@ export default function PlaceInfoPopup({
                   key={act.key}
                   accessibilityLabel={act.label}
                   onPress={act.onPress}
-                  hoverBg={act.accent ? theme.greenSoftHover : "#EAECE9"}
+                  hoverBg={act.accent ? theme.greenSoftHover : "#EDDEBD"}
                   style={{
                     flexGrow: 1,
                     flexBasis: isDesktop ? 0 : "30%",
@@ -502,7 +502,7 @@ export default function PlaceInfoPopup({
                   <TossPressable
                     accessibilityLabel="주소 복사"
                     onPress={copyAddress}
-                    hoverBg="#E4ECE5"
+                    hoverBg="#EDDEBD"
                     style={{
                       paddingHorizontal: 9,
                       paddingVertical: 5,
@@ -574,7 +574,7 @@ export default function PlaceInfoPopup({
                       setMemoDraft(memoText);
                       setEditingMemo(true);
                     }}
-                    hoverBg="#E5ECE6"
+                    hoverBg="#EDDEBD"
                     style={{
                       paddingHorizontal: 9,
                       paddingVertical: 4,
@@ -674,10 +674,10 @@ export default function PlaceInfoPopup({
                 )}
                 <TossButton
                   solid
-                  title={`${mapLabel}에서 자세히`}
+                  title={`${mapLabel} 열기`}
                   icon="external-link"
                   onPress={() => openUrl(mapUrl)}
-                  style={{ flex: 1.25, minHeight: 48, borderRadius: 14 }}
+                  style={{ flex: 1.25, minHeight: 48, borderRadius: 14, paddingHorizontal: 10 }}
                 />
               </View>
             ) : (
@@ -697,7 +697,7 @@ export default function PlaceInfoPopup({
                       onClose?.();
                       onAddToSchedule();
                     }}
-                    style={{ flex: 1.25, minHeight: 48, borderRadius: 14 }}
+                    style={{ flex: 1.25, minHeight: 48, borderRadius: 14, paddingHorizontal: 10 }}
                   />
                 )}
               </View>

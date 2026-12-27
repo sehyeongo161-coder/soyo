@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");
@@ -661,7 +661,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           overflow: "hidden",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#F5F7F5",
+          backgroundColor: "#E3F3F2",
           position: "relative",
           cursor: dragging ? "grabbing" : "grab",
           userSelect: "none",
@@ -910,7 +910,7 @@ export default function KoreaCityMap({
         : `${hoveredCity.province} · ${hoveredCity.city}`;
     return {
       text,
-      statusColor: isVisited ? "#44AD53" : isPlanned ? "#F6AD55" : "#C5CEC3",
+      statusColor: isVisited ? "#32887C" : isPlanned ? "#F59465" : "#EEE2C4",
     };
   }, [hoveredCity, manualVisitedSet, tripCityStats]);
 
@@ -933,7 +933,7 @@ export default function KoreaCityMap({
     return (
       <View
         style={{
-          backgroundColor: "#F5F7F5",
+          backgroundColor: "#E3F3F2",
           borderRadius: 16,
           padding: isFull ? 14 : 10,
           alignItems: "center",
@@ -961,22 +961,22 @@ export default function KoreaCityMap({
                   const isSelected = selectedId === c.id;
                   const isHovered = hoveredId === c.id;
 
-                  let fill = "#E6EBE5";
+                  let fill = "#EEE2C4";
                   if (!inFocusProv) {
-                    fill = "#EFF2EE";
+                    fill = "#FAF1DA";
                   } else if (isVisited) {
-                    fill = isSelected || isHovered ? "#2E8B3D" : "#44AD53";
+                    fill = isSelected || isHovered ? "#195951" : "#32887C";
                   } else if (isPlanned) {
-                    fill = isSelected || isHovered ? "#D97706" : "#F6AD55";
+                    fill = isSelected || isHovered ? "#AC483B" : "#F59465";
                   } else if (isSelected || isHovered) {
-                    fill = "#D3DFD1";
+                    fill = "#FFDC79";
                   }
 
                   const stroke = isSelected
-                    ? "#1E5F29"
+                    ? "#403125"
                     : inFocusProv
                       ? "#FFFFFF"
-                      : "#E5EAE3";
+                      : "#E6D4B0";
                   const strokeWidth = isSelected
                     ? Math.max(0.9, vbWidth / 280)
                     : Math.max(0.5, vbWidth / 560);
@@ -990,7 +990,9 @@ export default function KoreaCityMap({
                       strokeWidth={strokeWidth}
                       strokeLinejoin="round"
                       style={{ cursor: "pointer" }}
-                      onPress={() => handleCityPress(c)}
+                      {...(Platform.OS === "web"
+                        ? { onPress: null, onClick: () => handleCityPress(c) }
+                        : { onPress: () => handleCityPress(c) })}
                       onMouseEnter={() => setHoveredId(c.id)}
                       onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
                     />
@@ -1039,9 +1041,9 @@ export default function KoreaCityMap({
           }}
         >
           {[
-            { label: "다녀온 곳", color: "#44AD53" },
-            { label: "예정", color: "#F6AD55" },
-            { label: "미방문", color: "#DCE3DA" },
+            { label: "다녀온 곳", color: "#32887C" },
+            { label: "예정", color: "#F59465" },
+            { label: "미방문", color: "#EEE2C4" },
           ].map((item) => (
             <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
@@ -1181,7 +1183,7 @@ export default function KoreaCityMap({
                       if (closeOnAction) setFullscreen(false);
                       onOpenTrip?.(tr);
                     }}
-                    hoverBg="#F5F7F9"
+                    hoverBg="#FFF6DB"
                     pressBg="#ECEFF2"
                     style={{
                       flexDirection: "row",
@@ -1641,8 +1643,8 @@ export default function KoreaCityMap({
               gap: 12,
             }
           : {
-              backgroundColor: theme.surface,
-              borderRadius: 24,
+              ...cardShadow, backgroundColor: theme.surface,
+              borderRadius: 15,
               padding: compact ? 18 : 20,
               gap: 12,
             }

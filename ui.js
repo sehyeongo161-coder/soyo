@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Animated,
   Platform,
@@ -52,7 +52,7 @@ const ICON_MAP = {
   wind: "compass",
 };
 
-export function AppIcon({ name, size = 18, color = "#191F28", style }) {
+export function AppIcon({ name, size = 18, color = "#392F26", style }) {
   const mapped = ICON_MAP[name] || name;
   return <Ionicons name={mapped} size={size} color={color} style={style} />;
 }
@@ -69,40 +69,29 @@ export const fonts = {
 };
 
 export const theme = {
-  bg: "#F2F4F6",
-  surface: "#FFFFFF",
-  surfaceTint: "#F9FAFB",
-  green: "#3FA34D",
-  greenDark: "#2A7B37",
-  greenSoft: "#EDF7EE",
-  greenSoftHover: "#DFF0E1",
-  ink: "#191F28",
-  inkSub: "#4E5968",
-  gray: "#8B95A1",
-  line: "#E5E8EB",
-  inputBg: "#F2F4F6",
-  danger: "#F04452",
-  dangerSoft: "#FFEBEE",
-  warn: "#D97706",
-  warnSoft: "#FFF7ED",
+  bg: "#FFF3CE", surface: "#FFFCF3", surfaceTint: "#F9F1DD",
+  sky: "#FFEBAB", gold: "#FFDA70", blue: "#AEE3EA", coral: "#FF9481",
+  green: "#29736E", greenDark: "#195951",
+  greenSoft: "#D5EEE5", greenSoftHover: "#BCE4D8",
+  ink: "#392F26", inkSub: "#665645", gray: "#806F5C",
+  line: "#D6C5A6", inputBg: "#F4E9D3",
+  danger: "#A73930", dangerSoft: "#FFE1D7", warn: "#935017", warnSoft: "#FFEDBC",
 };
 
-export const cardShadow =
-  Platform.OS === "web"
-    ? { boxShadow: "0 1px 4px rgba(25, 31, 40, 0.025)" }
-    : {
-        shadowColor: "#191F28",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.025,
-        shadowRadius: 4,
-        elevation: 1,
-      };
+export const outline = { borderWidth: 1.8, borderColor: theme.ink };
+export const cardShadow = {
+  ...outline,
+  ...(Platform.OS === "web"
+    ? { boxShadow: "2px 3px 0 #4A382B" }
+    : { shadowColor: theme.ink, shadowOffset: { width: 2, height: 3 },
+        shadowOpacity: 0.8, shadowRadius: 0, elevation: 3 }),
+};
 
 export const floatShadow =
   Platform.OS === "web"
     ? { boxShadow: "0 8px 24px rgba(25, 31, 40, 0.10)" }
     : {
-        shadowColor: "#191F28",
+        shadowColor: "#392F26",
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.1,
         shadowRadius: 16,
@@ -171,7 +160,7 @@ export function TossPressable({
   accessibilityState,
   hitSlop,
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
+  const [scale] = useState(() => new Animated.Value(1));
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
 
@@ -208,7 +197,7 @@ export function Card({ children, style }) {
       style={[
         {
           backgroundColor: theme.surface,
-          borderRadius: 22,
+          borderRadius: 14,
           padding: 20,
           ...cardShadow,
         },
@@ -263,7 +252,7 @@ export function TossButton({
   const hoverBg = danger
     ? "#FADADA"
     : solid
-      ? "#21642C"
+      ? "#113E3B"
       : theme.greenSoftHover;
   const color = danger ? theme.danger : solid ? "#FFFFFF" : theme.greenDark;
 
@@ -280,7 +269,7 @@ export function TossButton({
           justifyContent: "center",
           gap: 6,
           backgroundColor: bg,
-          borderRadius: small ? 12 : 16,
+          borderRadius: small ? 9 : 12, ...outline,
           paddingHorizontal: small ? 13 : 18,
           minHeight: small ? 44 : 50,
           opacity: disabled ? 0.55 : 1,
@@ -307,7 +296,7 @@ export function TossButton({
 export function SegmentedControl({ options, value, onChange, style }) {
   const [width, setWidth] = useState(0);
   const activeIndex = Math.max(0, options.indexOf(value));
-  const translateX = useRef(new Animated.Value(0)).current;
+  const [translateX] = useState(() => new Animated.Value(0));
   const pad = 4;
   const segmentWidth = width > pad * 2 ? (width - pad * 2) / options.length : 0;
 
@@ -319,7 +308,7 @@ export function SegmentedControl({ options, value, onChange, style }) {
       easing: ease,
       useNativeDriver: Platform.OS !== "web",
     }).start();
-  }, [activeIndex, segmentWidth]);
+  }, [activeIndex, segmentWidth, translateX]);
 
   return (
     <View
@@ -327,8 +316,8 @@ export function SegmentedControl({ options, value, onChange, style }) {
       style={[
         {
           flexDirection: "row",
-          backgroundColor: theme.bg,
-          borderRadius: 14,
+          backgroundColor: theme.inputBg,
+          borderRadius: 12,
           padding: pad,
           position: "relative",
         },
@@ -344,8 +333,8 @@ export function SegmentedControl({ options, value, onChange, style }) {
             bottom: pad,
             left: pad,
             width: segmentWidth,
-            backgroundColor: theme.surface,
-            borderRadius: 11,
+            backgroundColor: theme.gold,
+            borderRadius: 8, ...outline,
             transform: [{ translateX }],
             ...(Platform.OS === "web"
               ? { boxShadow: "0 2px 8px rgba(25, 31, 40, 0.08)" }
@@ -389,7 +378,7 @@ export function SegmentedControl({ options, value, onChange, style }) {
 
 export function ProgressBar({ ratio, color = theme.green, trackColor = theme.bg, height = 8 }) {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-  const anim = useRef(new Animated.Value(clamped)).current;
+  const [anim] = useState(() => new Animated.Value(clamped));
 
   useEffect(() => {
     Animated.timing(anim, {
@@ -398,7 +387,7 @@ export function ProgressBar({ ratio, color = theme.green, trackColor = theme.bg,
       easing: ease,
       useNativeDriver: false,
     }).start();
-  }, [clamped]);
+  }, [clamped, anim]);
 
   const widthInterpolated = anim.interpolate({
     inputRange: [0, 1],
@@ -442,7 +431,7 @@ export function ChipBar({ options, value, select, wrap = false }) {
           <TossPressable
             key={x}
             onPress={() => select(x)}
-            hoverBg={active ? theme.greenDark : "#E5E8EB"}
+            hoverBg={active ? theme.greenDark : "#EADDBD"}
             style={{
               backgroundColor: active ? theme.green : theme.bg,
               borderRadius: 999,

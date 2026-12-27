@@ -15,7 +15,7 @@ function Wheel({ count, initial, label, onChange }) {
   }, [initial]);
   const choose = (n) => { setSelected(n); onChange(n); };
   return <View style={{ flex: 1, height: 176 }}>
-    <View pointerEvents="none" style={{ position: "absolute", top: 66, height: 44, left: 4, right: 4, backgroundColor: "#EDF3EF", borderRadius: 12 }} />
+    <View pointerEvents="none" style={{ position: "absolute", top: 66, height: 44, left: 4, right: 4, backgroundColor: "#FFDE84", borderRadius: 12 }} />
     <ScrollView ref={ref} showsVerticalScrollIndicator={false} nestedScrollEnabled snapToInterval={44} decelerationRate="fast"
       contentOffset={{ x: 0, y: initial * 44 }} contentContainerStyle={{ paddingVertical: 66 }}
       onScroll={(e) => {
@@ -27,7 +27,7 @@ function Wheel({ count, initial, label, onChange }) {
       {Array.from({ length: count }, (_, n) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${String(n).padStart(2, "0")}${label} 선택`}
         accessibilityState={{ selected: n === selected }} onPress={() => { clearTimeout(timer.current); choose(n); ref.current?.scrollTo({ y: n * 44, animated: false }); }}
         style={{ height: 44, alignItems: "center", justifyContent: "center", ...(Platform.OS === "web" ? { scrollSnapAlign: "center" } : {}) }}>
-        <Text style={{ fontSize: 24, fontWeight: n === selected ? "700" : "400", color: n === selected ? "#25382F" : "#89958F", fontVariant: ["tabular-nums"] }}>{String(n).padStart(2, "0")}</Text>
+        <Text style={{ fontSize: 24, fontWeight: n === selected ? "700" : "400", color: n === selected ? "#392F26" : "#89958F", fontVariant: ["tabular-nums"] }}>{String(n).padStart(2, "0")}</Text>
       </Pressable>)}
     </ScrollView>
   </View>;
@@ -45,19 +45,19 @@ export function ClockField({ value, onChange }) {
     <Pressable accessibilityRole="button" accessibilityLabel="일정 시간 설정" onPress={() => {
       const parts = /^\d\d:\d\d$/.test(value || "") ? value.split(":").map(Number) : [9, 0];
       draft.current = parts; init(parts); expand(!expanded);
-    }} style={{ flexDirection: "row", minHeight: 50, paddingHorizontal: 16, borderRadius: 14, backgroundColor: "#F2F4F6", alignItems: "center", justifyContent: "space-between" }}>
-      <Text style={{ fontSize: 20, fontWeight: "600", color: "#25382F", fontVariant: ["tabular-nums"] }}>{value || "시간 선택"}</Text><Icon name="clock" size={20} color="#6B7684" />
+    }} style={{ flexDirection: "row", minHeight: 50, paddingHorizontal: 16, borderRadius: 14, backgroundColor: "#F4E9D3", alignItems: "center", justifyContent: "space-between" }}>
+      <Text style={{ fontSize: 20, fontWeight: "600", color: "#392F26", fontVariant: ["tabular-nums"] }}>{value || "시간 선택"}</Text><Icon name="clock" size={20} color="#665645" />
     </Pressable>
     {expanded && <View style={{ gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <Wheel count={24} initial={initial[0]} label="시" onChange={(v) => selectPart(0, v)} />
-        <Text style={{ fontSize: 15, color: "#6B7684" }}>시</Text>
+        <Text style={{ fontSize: 15, color: "#665645" }}>시</Text>
         <Wheel count={60} initial={initial[1]} label="분" onChange={(v) => selectPart(1, v)} />
-        <Text style={{ fontSize: 15, color: "#6B7684", paddingRight: 12 }}>분</Text>
+        <Text style={{ fontSize: 15, color: "#665645", paddingRight: 12 }}>분</Text>
       </View>
       <TossButton small title="시간 선택 완료" onPress={() => expand(false)} />
     </View>}
-    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#6B7684" }}>시간 미정으로 변경</Text></Pressable>}
+    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#665645" }}>시간 미정으로 변경</Text></Pressable>}
   </View>;
 }
 
@@ -67,9 +67,9 @@ export function CategoryPicker({ options, value, onChange }) {
       const active = value === type;
       const palette = getCategoryStyle(type);
       return <Pressable key={type} accessibilityRole="button" accessibilityLabel={type} accessibilityState={{ selected: active }} onPress={() => onChange(type)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: active ? palette.bg : "#F5F6F8", borderWidth: 1, borderColor: active ? palette.border : "transparent" }}>
+        style={{ flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: active ? palette.bg : "#F4E9D3", borderWidth: 1, borderColor: active ? palette.border : "transparent" }}>
         <CategoryGlyph type={type} size={17} />
-        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "600", color: active ? palette.fg : "#4E5968" }}>{type}</Text>
+        <Text style={{ fontSize: 13, fontWeight: active ? "700" : "600", color: active ? palette.fg : "#665645" }}>{type}</Text>
       </Pressable>;
     })}
   </View>;
@@ -79,11 +79,11 @@ export function TransferRow({ from, to, transfer, onPress }) {
   const label = transfer ? `${transfer.mode} · ${transfer.minutes}분` : "이동 설정";
   const palette = transfer ? getCategoryStyle(transfer.mode) : null;
   return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 32, paddingVertical: 2, gap: 16 }}>
-    <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#DEE5E1", minHeight: 32 }} />
+    <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#B1906A", minHeight: 32 }} />
     <Pressable accessibilityRole="button" accessibilityLabel={`${from.place}에서 ${to.place} 이동 설정`} onPress={onPress}
       style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: palette ? palette.bg : "transparent" }}>
       {transfer ? <CategoryGlyph type={transfer.mode} size={15} /> : <Icon name="add" size={15} color="#75817B" />}
-      <Text style={{ fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#64736B" }}>{label}</Text>
+      <Text style={{ fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#67523D" }}>{label}</Text>
     </Pressable>
   </View>;
 }

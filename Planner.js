@@ -1,3 +1,5 @@
+import { useFonts } from "expo-font";
+import { Plane, display, Barcode } from "./TravelArt";
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
@@ -9,9 +11,6 @@ import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
-const {syncPayload}=require("./syncLogic");
-const { validateState, repairState } = require("./backup");
-const { mergeStates } = require("./mergeState");
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportIcons } from "./ScheduleControls";
@@ -21,8 +20,11 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, SoyoLogo, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
+const {syncPayload}=require("./syncLogic");
+const { validateState, repairState } = require("./backup");
+const { mergeStates } = require("./mergeState");
 const {
   createInitialState,
   makeId,
@@ -104,7 +106,7 @@ function ListRow({
             <Icon name="chevron-down" size={16} color={theme.inkSub} />
           </TossPressable>
         </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}>
-          <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#C4CDD4"} />
+          <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#978263"} />
         </TossPressable>}
       <TossPressable onPress={onPress} scaleTo={0.98} style={{
       flex: 1,
@@ -127,7 +129,7 @@ function ListRow({
       {editing ? <TossPressable accessibilityLabel={title + " 삭제"} hitSlop={6} onPress={onRemove} hoverBg={theme.dangerSoft}
           style={{width:34,height:34,borderRadius:10,backgroundColor:theme.dangerSoft,alignItems:"center",justifyContent:"center"}}>
           <Icon name="x" size={16} color={theme.danger} />
-        </TossPressable> : right || <Icon name="chevron-right" size={18} color="#B0B8C1" />}
+        </TossPressable> : right || <Icon name="chevron-right" size={18} color="#998167" />}
     </View>;
 }
 function AnimatedFormModal({
@@ -645,16 +647,16 @@ function Planner() {
   })();
   const dates = days.map((_, i) => i + 1 + "일차");
   const dayPicker = <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:2}}>
-    {mode === "경비" && <TossPressable key="prep" accessibilityLabel="준비 경비" onPress={()=>setExpenseScope("prep")} hoverBg={expenseScope==="prep"?theme.greenSoftHover:"#ECEFF2"}
+    {mode === "경비" && <TossPressable key="prep" accessibilityLabel="준비 경비" onPress={()=>setExpenseScope("prep")} hoverBg={expenseScope==="prep"?theme.greenSoftHover:"#F7E6BF"}
       style={{minHeight:42,paddingHorizontal:15,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:expenseScope==="prep"?theme.greenSoft:theme.inputBg}}>
       <Text style={txt(13,"700",expenseScope==="prep"?theme.greenDark:theme.inkSub)}>준비 경비</Text>
     </TossPressable>}
     {dates.map((label,i)=>{
       const active = mode === "경비" ? expenseScope === "day" && i === safeDay : i === safeDay;
       const dt = dayDates[i];
-      return <TossPressable key={label} accessibilityLabel={dt ? `${label} ${dt.m}월 ${dt.d}일 ${dt.dow}요일` : label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?theme.greenSoftHover:"#ECEFF2"}
-      style={{minHeight:42,paddingHorizontal:14,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",gap:1,backgroundColor:active?theme.greenSoft:theme.inputBg}}>
-      <Text style={txt(13,"700",active?theme.greenDark:theme.inkSub)}>{label}</Text>
+      return <TossPressable key={label} accessibilityLabel={dt ? `${label} ${dt.m}월 ${dt.d}일 ${dt.dow}요일` : label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?theme.greenSoftHover:"#F7E6BF"}
+      style={{minHeight:42,paddingHorizontal:14,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",gap:1,borderWidth:1.5,borderColor:active?theme.ink:theme.line,backgroundColor:active?theme.gold:theme.surfaceTint}}>
+      <Text style={txt(13,"700",active?theme.ink:theme.inkSub)}>{label}</Text>
       {dt && <Text style={{fontSize:11,fontWeight:"600",color:active?theme.greenDark:theme.gray,fontVariant:["tabular-nums"]}}>{`${dt.m}.${dt.d}(${dt.dow})`}</Text>}
     </TossPressable>;
     })}
@@ -772,7 +774,7 @@ function Planner() {
 
   const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removePhoto}
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
-    {places.length === 0 ? <View style={{backgroundColor:"white",borderRadius:22,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
+    {places.length === 0 ? <View style={{backgroundColor:theme.surface,...cardShadow,borderRadius:15,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
       <Icon name="map-pin" size={28} color={theme.gray}/>
       <Text style={bold}>가고 싶은 장소를 먼저 모아 보세요</Text>
       <Text style={{...muted,textAlign:"center",lineHeight:20}}>날짜와 시간은 나중에 정해도 괜찮아요.</Text>
@@ -781,19 +783,19 @@ function Planner() {
         <TossPressable
           accessibilityLabel="전체 카테고리 보기"
           onPress={() => setPlaceCategory("전체")}
-          hoverBg={activePlaceCategory === "전체" ? theme.greenSoftHover : "#E5E8EB"}
+          hoverBg={activePlaceCategory === "전체" ? "#F6DC98" : "#EDDEBD"}
           style={{
             flexDirection: "row",
             alignItems: "center",
             gap: 5,
             minHeight: 36,
             paddingHorizontal: 12,
-            borderRadius: 999,
-            backgroundColor: activePlaceCategory === "전체" ? theme.greenSoft : "white",
+            borderRadius: 999, borderWidth: 1.2, borderColor: theme.ink,
+            backgroundColor: activePlaceCategory === "전체" ? theme.gold : theme.surface,
           }}
         >
-          <Text style={txt(12.5, "700", activePlaceCategory === "전체" ? theme.greenDark : theme.inkSub)}>전체</Text>
-          <Text style={txt(11.5, "600", activePlaceCategory === "전체" ? theme.greenDark : theme.gray)}>{places.length}</Text>
+          <Text style={txt(12.5, "700", activePlaceCategory === "전체" ? theme.ink : theme.inkSub)}>전체</Text>
+          <Text style={txt(11.5, "600", activePlaceCategory === "전체" ? theme.ink : theme.gray)}>{places.length}</Text>
         </TossPressable>
         {placeGroups.map(g => {
           const active = activePlaceCategory === g.category;
@@ -801,7 +803,7 @@ function Planner() {
             key={g.category}
             accessibilityLabel={g.category + " 카테고리 보기"}
             onPress={() => setPlaceCategory(g.category)}
-            hoverBg={active ? theme.greenSoftHover : "#E5E8EB"}
+            hoverBg={active ? "#F6DC98" : "#EDDEBD"}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -809,13 +811,13 @@ function Planner() {
               minHeight: 36,
               paddingLeft: 8,
               paddingRight: 12,
-              borderRadius: 999,
-              backgroundColor: active ? theme.greenSoft : "white",
+              borderRadius: 999, borderWidth: 1.2, borderColor: theme.ink,
+              backgroundColor: active ? theme.gold : theme.surface,
             }}
           >
             <CategoryBadge type={g.category} size={22} radius={999}/>
-            <Text style={txt(12.5, "700", active ? theme.greenDark : theme.inkSub)}>{g.category}</Text>
-            <Text style={txt(11.5, "600", active ? theme.greenDark : theme.gray)}>{g.items.length}</Text>
+            <Text style={txt(12.5, "700", active ? theme.ink : theme.inkSub)}>{g.category}</Text>
+            <Text style={txt(11.5, "600", active ? theme.ink : theme.gray)}>{g.items.length}</Text>
           </TossPressable>;
         })}
       </ScrollView>}
@@ -829,12 +831,12 @@ function Planner() {
             </View>
             <Text style={{...txt(12.5,"600",theme.gray),fontVariant:["tabular-nums"]}}>{group.items.length}곳</Text>
           </View>
-          <View style={{backgroundColor:"white",borderRadius:22,paddingHorizontal:18,paddingVertical:4}}>
+          <View style={{backgroundColor:theme.surface,...cardShadow,borderRadius:14,paddingHorizontal:18,paddingVertical:4}}>
             {group.items.map((c,i)=>{
               const assigned = savedPlaceDays(t,c);
               return <View key={c.savedPlaceKey} style={{paddingVertical:12,borderBottomWidth:i===group.items.length-1?0:1,borderColor:theme.line}}>
                 <View style={{...row,alignItems:"center",gap:8}}>
-                  <TossPressable accessibilityLabel={c.name+" 장소 정보 보기"} onPress={()=>setPlaceInfo({kind:"place",savedPlaceKey:c.savedPlaceKey})} hoverBg="#F9FAFB" pressBg="#F2F4F6" style={{flex:1,minWidth:0,gap:3,minHeight:44,justifyContent:"center",borderRadius:10,paddingVertical:2}}>
+                  <TossPressable accessibilityLabel={c.name+" 장소 정보 보기"} onPress={()=>setPlaceInfo({kind:"place",savedPlaceKey:c.savedPlaceKey})} hoverBg="#FFF6DF" pressBg="#F9EED7" style={{flex:1,minWidth:0,gap:3,minHeight:44,justifyContent:"center",borderRadius:10,paddingVertical:2}}>
                     <Text numberOfLines={1} style={bold}>{c.name}</Text>
                     <Text style={txt(12,"600",assigned.length ? theme.greenDark : theme.gray)}>{assigned.length ? assigned.map(n=>n+"일차").join(", ")+" 일정" : "후보 장소"}</Text>
                     {!!c.address && <Text numberOfLines={1} style={muted}>{c.address}</Text>}
@@ -854,9 +856,10 @@ function Planner() {
       ))}
     </>}
   </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} add={() => entry("지출")} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
-    backgroundColor: "white",
-    borderRadius: 24,
-    padding: 20,
+    backgroundColor: theme.surface,
+    borderRadius: 14,
+    ...cardShadow,
+    padding: 18,
     gap: 6
   }}>
  {editingChecklist && <Text style={{
@@ -875,9 +878,10 @@ function Planner() {
       paddingVertical: 28
     }}><Icon name="check-square" size={26} color={theme.gray} /><Text style={muted}>아래 버튼으로 첫 준비물을 챙겨 보세요.</Text></View>}
  </View> : <View style={{
-    paddingTop: 6
+    paddingTop: 0
   }}>
  {items.length === 0 ? <View style={{
+      ...cardShadow,backgroundColor:theme.surface,borderRadius:14,
       alignItems: "center",
       gap: 12,
       paddingVertical: 40
@@ -993,16 +997,16 @@ function Planner() {
   };
   // 사진은 넓게 보도록 지도를 함께 두지 않는다.
   const showMapForMode = mode !== "사진" && (isDesktop ? mapVisible : mobileMap);
-  const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:16,paddingTop:4,paddingBottom:12,gap:10,backgroundColor:"white"}}>
+  const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <View style={{flexDirection:"row",gap:isDesktop?16:width<380?8:12}}>
       {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
-        style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:mode===tab?theme.ink:"transparent",paddingHorizontal:2}}>
-        <Text style={txt(15,mode===tab?"700":"500",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
+        style={{minHeight:44,justifyContent:"center",borderBottomWidth:3,borderColor:mode===tab?theme.danger:"transparent",paddingHorizontal:2}}>
+        <Text style={txt(15,mode===tab?"900":"600",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
       </View>
       {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
-        hoverBg={showMapForMode ? theme.greenSoftHover : "#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
+        hoverBg={showMapForMode ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
         <Icon name="map" size={15} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
         {(isDesktop || width>=410) && <Text style={txt(12,"700",showMapForMode ? theme.greenDark : theme.inkSub)}>{isDesktop ? (mapVisible ? "지도 숨기기" : "지도 보기") : "지도 보기"}</Text>}
       </TossPressable>}
@@ -1011,7 +1015,7 @@ function Planner() {
       <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
         {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
-          hoverBg={view===albumDay?theme.greenSoftHover:"#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
+          hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
           <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
           <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
         </TossPressable>)}
@@ -1022,7 +1026,7 @@ function Planner() {
     </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
       {t.checklist.length > 0 && <TossPressable accessibilityLabel={editingChecklist ? "준비물 수정 완료" : "준비물 순서 및 삭제 수정"} onPress={() => setEditingChecklist(v => !v)}
-        hoverBg={editingChecklist ? theme.greenSoftHover : "#E5E8EB"} style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?theme.greenSoft:theme.inputBg}}>
+        hoverBg={editingChecklist ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?theme.greenSoft:theme.inputBg}}>
         <Icon name={editingChecklist ? "check" : "edit-2"} size={13} color={editingChecklist ? theme.greenDark : theme.inkSub}/>
         <Text style={txt(12,"700",editingChecklist ? theme.greenDark : theme.inkSub)}>{editingChecklist ? "완료" : "수정"}</Text>
       </TossPressable>}
@@ -1040,7 +1044,7 @@ function Planner() {
             <Icon name="clock" size={13} color={theme.greenDark}/><Text style={txt(12,"700",theme.greenDark)}>시간순 정렬</Text>
           </TossPressable>
         )}
-        <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F2F4F6" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
+        <TossPressable accessibilityLabel="여행 메모" onPress={notes} hoverBg="#F9EED7" style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:32,paddingHorizontal:8,borderRadius:10}}>
           <Icon name="file-text" size={14} color={theme.inkSub}/><Text style={txt(12,"600",theme.inkSub)}>메모</Text>
         </TossPressable>
       </View>
@@ -1060,11 +1064,8 @@ function Planner() {
   }}>
  <StatusBar style="dark" />
  <View style={{
-      height: 60,
-      paddingHorizontal: isDesktop ? 24 : 16,
-      backgroundColor: "white",
-      borderBottomWidth: 1,
-      borderColor: theme.line,
+      height:62,paddingHorizontal:isDesktop?Math.max(24,(width-1064)/2):16,
+      backgroundColor:page===0?theme.gold:theme.surface,borderBottomWidth:2,borderColor:theme.ink,
       ...space
     }}>
  <View style={{
@@ -1073,7 +1074,7 @@ function Planner() {
         flex: 1,
         minWidth: 0
       }}>
- {page === 2 ? <View style={{ ...row, gap: 9 }}><SoyoLogo size={30} /><Text style={{ fontSize: 20, fontWeight: "800", color: theme.ink, letterSpacing: -0.5 }}>소요</Text></View> : <TossPressable accessibilityLabel={page === 4 ? "설정 닫기" : "뒤로가기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={6} style={{
+ {page === 2 ? <View style={{ ...row, gap: 9 }}><Plane size={42}/><Text style={{...display,fontSize:25,paddingTop:4}}>소요</Text></View> : <TossPressable accessibilityLabel={page === 4 ? "설정 닫기" : "뒤로가기"} onPress={() => page === 0 ? P(2) : router.canGoBack() ? router.back() : P(2)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={6} style={{
           width: 38,
           height: 38,
           borderRadius: 19,
@@ -1081,14 +1082,15 @@ function Planner() {
           alignItems: "center",
           justifyContent: "center"
         }}><Icon name="arrow-left" size={22} color={theme.ink} /></TossPressable>}
- {(page === 4 || page === 3) && <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>{page === 3 ? "하루 한 장" : "설정"}</Text>}
+ {(page === 4 || page === 3) && <Text accessibilityRole="header" style={{ ...display, fontSize: 21, paddingTop:4 }}>{page === 3 ? "하루 한 장" : "설정"}</Text>}
  {page === 0 && <View style={{
           flex: 1,
           minWidth: 0,
           gap: 2
-        }}><Text numberOfLines={1} style={{ fontSize: isDesktop ? 18 : 16, fontWeight: "800", color: theme.ink, letterSpacing: -0.4 }}>{t.name} 여행</Text>{!!(isDesktop ? subtitle : mobileSubtitle) && <Text numberOfLines={1} style={txt(11, "500", theme.gray)}>{isDesktop ? subtitle : mobileSubtitle}</Text>}</View>}
+        }}><Text numberOfLines={1} style={{ ...display, fontSize: isDesktop ? 22 : 19 }}>{t.name} 여행</Text>{!!(isDesktop ? subtitle : mobileSubtitle) && <Text numberOfLines={1} style={txt(11, "500", theme.gray)}>{isDesktop ? subtitle : mobileSubtitle}</Text>}</View>}
  </View>
  <View style={{ ...row, gap: 2, marginRight: -6 }}>
+ {page === 0 && width>450 && <View style={{width:28,height:36,overflow:"hidden",marginRight:12}}><Barcode width={24}/></View>}
  {page === 0 && <TossPressable accessibilityLabel="여행 정보 수정" onPress={() => trip(true)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={4} style={{
         width: 38,
         height: 38,
@@ -1097,8 +1099,8 @@ function Planner() {
         justifyContent: "center"
       }}><Icon name="edit-2" size={18} color={theme.inkSub} /></TossPressable>}
  {page === 2 && PHOTOS_SUPPORTED && <TossPressable onPress={() => router.navigate("/daily")}
-    style={{ ...row, gap: 6, paddingHorizontal: 13, minHeight: 40, backgroundColor: theme.greenSoft, borderRadius: 20 }}>
-    <Icon name="heart" color={theme.greenDark} size={16} /><Text style={txt(14,"700",theme.greenDark)}>하루 한 장</Text>
+    style={{ ...row, gap: 6, paddingHorizontal: 13, minHeight: 38, backgroundColor: theme.gold, ...outline, borderRadius: 10,marginRight:6 }}>
+    <Icon name="camera" color={theme.ink} size={16} /><Text style={txt(14,"800",theme.ink)}>하루 한 장</Text>
  </TossPressable>}
  {page !== 4 && <TossPressable accessibilityLabel="앱 설정" onPress={() => P(4)} hoverBg={theme.bg} pressBg={theme.line} scaleTo={0.92} hitSlop={4} style={{
         width: 38,
@@ -1250,13 +1252,13 @@ function Planner() {
                       {type === "place" && <Pressable accessibilityRole="checkbox" accessibilityLabel="장소 직접 입력" accessibilityState={{ checked: !!form.manualPlace }}
                         onPress={() => F(cur => ({ ...cur, manualPlace: !cur.manualPlace, values: { ...cur.values, manualPlace: !cur.manualPlace } }))}
                         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 4 }}>
-                        <Icon name={form.manualPlace ? "checkbox" : "square-outline"} size={19} color={form.manualPlace ? "#247A50" : theme.gray} />
-                        <Text style={txt(12, "600", form.manualPlace ? "#247A50" : theme.inkSub)}>직접 입력</Text>
+                        <Icon name={form.manualPlace ? "checkbox" : "square-outline"} size={19} color={form.manualPlace ? "#195951" : theme.gray} />
+                        <Text style={txt(12, "600", form.manualPlace ? "#195951" : theme.inkSub)}>직접 입력</Text>
                       </Pressable>}
                     </View>
                     {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google Maps 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
-                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F2F4F6" }}>
-                <Icon name="search" size={20} color="#247A50" /><View style={{ flex: 1, gap: 4 }}>
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F9EED7" }}>
+                <Icon name="search" size={20} color="#195951" /><View style={{ flex: 1, gap: 4 }}>
                   <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google Maps에서 장소 검색" : "네이버에서 장소 검색")}</Text>
                   <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "장소를 고르면 주소가 함께 저장돼요"}</Text>
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
@@ -1326,6 +1328,8 @@ class ErrorBoundary extends React.Component {
   }
 }
 export default function App() {
+  const [fontsReady,fontError]=useFonts({BlackHan: require("./assets/BlackHanSans-Regular.ttf")});
+  if(Platform.OS!=="web"&&!fontsReady&&!fontError)return <ActivityIndicator color={theme.ink}/>;
   return <SafeAreaProvider>
       <SafeAreaView style={{
       flex: 1,

@@ -9,7 +9,7 @@ import {
   Linking,
   ActivityIndicator,
 } from "react-native";
-import { theme, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { Sheet } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
@@ -166,8 +166,8 @@ export default function PlaceSearch({
       keyboard={Platform.OS === "ios" ? "padding" : null}
       containerStyle={{ padding: 16, paddingBottom: 16 + webKeyboardInset }}
       panelStyle={{
-        backgroundColor: "white",
-        borderRadius: 24,
+        ...outline, backgroundColor: theme.surface,
+        borderRadius: 18,
         width: "100%",
         maxWidth: 600,
         maxHeight: "92%",
@@ -270,7 +270,7 @@ export default function PlaceSearch({
                 accessibilityLabel="장소 검색"
                 disabled={loading}
                 onPress={search}
-                hoverBg="#21642C"
+                hoverBg="#113E3B"
                 style={{
                   backgroundColor: theme.greenDark,
                   borderRadius: 14,
@@ -452,7 +452,7 @@ export default function PlaceSearch({
                         <TossPressable
                           accessibilityLabel={x.name + " 선택"}
                           onPress={() => onUsePlace(x)}
-                          hoverBg="#F5FBF1"
+                          hoverBg="#FFF6DB"
                           scaleTo={0.98}
                           style={{
                             ...row,
@@ -520,7 +520,7 @@ export default function PlaceSearch({
                 <TossPressable
                   accessibilityLabel={x.name + " 선택"}
                   onPress={() => onUsePlace(x)}
-                  hoverBg="#F5FBF1"
+                  hoverBg="#FFF6DB"
                   scaleTo={0.98}
                   style={{
                     ...row,

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { theme, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { loadPhoto, savePhoto, waitForPhoto } from "./photoStore";
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
@@ -224,7 +224,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   const open = (id) => setViewing({ id, order: groups.flatMap((g) => g.photos.map((p) => p.id)) });
 
   const empty = (
-    <View style={{ backgroundColor: "white", borderRadius: 22, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
+    <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 15, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
       <Icon name="images-outline" size={30} color={theme.gray} />
       <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>{view !== "all" ? `${view}일차 사진이 아직 없어요` : owner === ALL_PHOTOS ? "이 여행의 사진을 모아 보세요" : `아직 ${owner} 사진이 없어요`}</Text>
       <Text style={{ fontSize: 13, fontWeight: "500", color: theme.gray, textAlign: "center", lineHeight: 20 }}>{view !== "all" ? `지금 추가하면 ${view}일차에 바로 담겨요.` : "여러 장을 한 번에 고르면 찍은 날짜에 맞춰 나눠 드려요."}</Text>

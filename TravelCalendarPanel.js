@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
-import { theme, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { Strip } from "./TravelArt";
+import { theme, cardShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
@@ -73,7 +74,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
     <View
       style={{
         backgroundColor: theme.surface,
-        borderRadius: 24,
+        borderRadius: 15,
         padding: 18,
         gap: 14,
         ...cardShadow,
@@ -106,7 +107,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
               style={{
                 fontSize: 11,
                 fontWeight: "700",
-                color: idx === 0 ? "#E05252" : idx === 6 ? "#3B82F6" : theme.gray,
+                color: idx === 0 ? "#B74135" : idx === 6 ? "#28768A" : theme.gray,
               }}
             >
               {w}
@@ -142,7 +143,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
                     paddingHorizontal: 2,
                     alignItems: "center",
                     gap: 2,
-                    backgroundColor: hits.length ? "#F9FAFB" : "transparent",
+                    backgroundColor: hits.length ? "#FFF6DF" : "transparent",
                   }}
                 >
                   <View
@@ -162,9 +163,9 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
                         color: isToday
                           ? "#FFFFFF"
                           : di === 0
-                            ? "#E05252"
+                            ? "#B74135"
                             : di === 6
-                              ? "#3B82F6"
+                              ? "#28768A"
                               : theme.ink,
                         fontVariant: ["tabular-nums"],
                       }}
@@ -224,8 +225,8 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
               if (ev.kind === "trip" && ev.trip) onOpenTrip?.(ev.trip);
               else onInspectVisit?.(ev);
             }}
-            hoverBg="#FAFBFC"
-            pressBg="#F2F4F6"
+            hoverBg="#FFF6DB"
+            pressBg="#F9EED7"
             scaleTo={0.98}
             style={{
               flexDirection: "row",
@@ -270,7 +271,7 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
               <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
                 {formatRange(ev.start, ev.end)}
               </Text>
-              <Icon name="chevron-right" size={14} color="#B0B8C1" />
+              <Icon name="chevron-right" size={14} color="#998167" />
             </View>
           </TossPressable>
         ))}
@@ -409,16 +410,8 @@ export default function TravelCalendarPanel({
 
   return (
     <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
-      {/* 헤더 */}
-      <View style={{ gap: 4 }}>
-        <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>
-          기록된 여행 {events.length}건 · {monthSheets.length}개의 달
-        </Text>
-        <Text style={{ fontSize: 23, fontWeight: "800", color: theme.ink, letterSpacing: -0.6 }}>
-          여행 캘린더
-        </Text>
-      </View>
-
+      <Strip title="여행 캘린더" code="CALENDAR" icon="calendar" />
+      <Text style={{fontSize:14,fontWeight:"700",color:theme.inkSub}}>기록된 여행 {events.length}건 · {monthSheets.length}개의 달</Text>
       {/* 연도 필터 칩 */}
       {yearOptions.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -491,7 +484,7 @@ export default function TravelCalendarPanel({
         <View
           style={{
             backgroundColor: theme.surface,
-            borderRadius: 24,
+            borderRadius: 15,
             paddingVertical: 48,
             paddingHorizontal: 20,
             alignItems: "center",
@@ -521,10 +514,10 @@ export default function TravelCalendarPanel({
           width: "100%",
           maxWidth: 420,
           backgroundColor: theme.surface,
-          borderRadius: 24,
+          borderRadius: 15,
           padding: 22,
           gap: 16,
-          ...floatShadow,
+          ...cardShadow,
         }}
       >
           {activeVisit && (

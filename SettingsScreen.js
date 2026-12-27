@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
-import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "./ui";
+import { Strip } from "./TravelArt";
+import { cardShadow, AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "./ui";
 import { Sheet } from "./motion";
 
 const CONFIRMS = {
@@ -27,7 +28,7 @@ function Group({ title, note, children }) {
   return (
     <View style={{ gap: 8 }}>
       {!!title && <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub, paddingHorizontal: 6 }}>{title}</Text>}
-      <View style={{ backgroundColor: theme.surface, borderRadius: 18, overflow: "hidden" }}>
+      <View style={{ backgroundColor: theme.surface, borderRadius: 14, overflow: "hidden", ...cardShadow }}>
         {rows.map((row, i) => (
           <View key={row.key} style={i ? { borderTopWidth: 1, borderColor: theme.line } : null}>{row}</View>
         ))}
@@ -40,7 +41,7 @@ function Group({ title, note, children }) {
 function Row({ icon, label, detail, value, tone, trailing = "chevron-right", onPress, disabled, ...rest }) {
   const color = tone === "warn" ? theme.warn : tone === "good" ? theme.greenDark : theme.gray;
   return (
-    <TossPressable accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} disabled={disabled} hoverBg="#FAFBFC" pressBg="#F2F4F6" scaleTo={1}
+    <TossPressable accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} disabled={disabled} hoverBg="#FFF6DB" pressBg="#F9EED7" scaleTo={1}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10, opacity: disabled ? 0.5 : 1 }} {...rest}>
       <Icon name={icon} size={19} color={theme.inkSub} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -48,7 +49,7 @@ function Row({ icon, label, detail, value, tone, trailing = "chevron-right", onP
         {!!detail && <Text accessibilityRole={tone === "warn" ? "alert" : undefined} style={{ fontSize: 12.5, lineHeight: 18, color: tone === "warn" ? theme.warn : theme.gray }}>{detail}</Text>}
       </View>
       {!!value && <Text style={{ fontSize: 13.5, fontWeight: "600", color }}>{value}</Text>}
-      {!!trailing && <Icon name={trailing} size={16} color="#B0B8C1" />}
+      {!!trailing && <Icon name={trailing} size={16} color="#998167" />}
     </TossPressable>
   );
 }
@@ -77,6 +78,7 @@ export default function SettingsScreen({ cloud }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 20, paddingBottom: 48, maxWidth: 600, width: "100%", alignSelf: "center", gap: 26 }}>
+      <Strip title="여행 설정" code="SETTINGS" icon="settings" color={theme.blue}/>
       {supported ? (
         <Group title="동기화">
           <Row icon="sync" label="지금 동기화" trailing="" onPress={checkNow} disabled={checking}

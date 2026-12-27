@@ -2,9 +2,9 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import RouteMap from "./RouteMap";
 import { CategoryBadge } from "./CategoryIcon";
-const { candidatePins } = require("./model");
 import { centers } from "./Explore";
 import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
+const { candidatePins } = require("./model");
 
 const { locationOf, routeFor, tint } = require("./route");
 const { centerFor } = require("./mapRegion");
@@ -129,7 +129,7 @@ export default function MapHome({
                 width: 42,
                 height: 42,
                 borderRadius: 21,
-                backgroundColor: "white",
+                backgroundColor: theme.surface,
                 alignItems: "center",
                 justifyContent: "center",
                 ...floatShadow,
@@ -145,7 +145,7 @@ export default function MapHome({
               setReload((v) => v + 1);
             }}
             style={{
-              backgroundColor: "white",
+              backgroundColor: theme.surface,
               borderRadius: 14,
               paddingHorizontal: 14,
               paddingVertical: 12,
@@ -170,7 +170,7 @@ export default function MapHome({
           style={{
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: "white",
+            backgroundColor: theme.surface,
             borderRadius: 14,
             ...floatShadow,
           }}
@@ -201,7 +201,7 @@ export default function MapHome({
             left: 16,
             right: 16,
             bottom: 20,
-            backgroundColor: "white",
+            backgroundColor: theme.surface,
             borderRadius: 18,
             paddingHorizontal: 16,
             paddingVertical: 14,
@@ -253,10 +253,10 @@ export default function MapHome({
                 paddingHorizontal: 12,
                 paddingVertical: 8,
                 borderRadius: 10,
-                backgroundColor: "#EDF6F0",
+                backgroundColor: "#FFE7A0",
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#247A50" }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#195951" }}>
                 목록으로
               </Text>
             </TossPressable>
@@ -342,7 +342,7 @@ export default function MapHome({
     return (
       <View style={{ flex: 1, backgroundColor: theme.bg, minHeight: 0 }}>
         <View style={{ flex: 1, width: "100%", minHeight: 0 }}>
-          <View style={{ backgroundColor: "white", borderBottomWidth: 1, borderColor: theme.line }}>
+          <View style={{ backgroundColor: theme.surface, borderBottomWidth: 2, borderColor: theme.ink }}>
             <View
               style={{
                 width: "100%",
@@ -381,7 +381,7 @@ export default function MapHome({
           <View
             style={{
               width: panelWidth,
-              backgroundColor: "white",
+              backgroundColor: theme.surface,
               borderRightWidth: 1,
               borderColor: theme.line,
             }}
@@ -393,7 +393,7 @@ export default function MapHome({
                 style={{
                   paddingHorizontal: 24,
                   paddingVertical: 16,
-                  backgroundColor: "white",
+                  backgroundColor: theme.surface,
                   borderTopWidth: 1,
                   borderColor: theme.line,
                 }}

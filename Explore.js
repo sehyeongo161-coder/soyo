@@ -93,7 +93,7 @@ export default function Explore({ trip, all, children }) {
           <TossPressable
             key={String(k)}
             onPress={() => select(k)}
-            hoverBg={on ? theme.greenDark : "#E5E8EB"}
+            hoverBg={on ? theme.greenDark : "#EDDEBD"}
             style={{
               backgroundColor: on ? theme.green : theme.bg,
               borderRadius: 999,

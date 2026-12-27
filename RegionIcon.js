@@ -13,7 +13,7 @@ export default function RegionIcon({ trip, size = 44 }) {
         width: size,
         height: size,
         borderRadius: Math.round(size * 0.28),
-        backgroundColor: "#F0F3ED",
+        backgroundColor: "#F9EED7",
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,

@@ -1,42 +1,21 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable } from "react-native";
-import Svg, { Path } from "react-native-svg";
 import { theme, cardShadow, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
+import { BoardingPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
 import { PageIn } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
-const maps = require("./maps.json");
 const { visitTripId, isVisitTrip, offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
-
-const MAP_ID_TO_PROVINCE = {
-  서울특별시: "서울",
-  부산광역시: "부산",
-  대구광역시: "대구",
-  인천광역시: "인천",
-  광주광역시: "광주",
-  대전광역시: "대전",
-  울산광역시: "울산",
-  세종특별자치시: "세종",
-  경기도: "경기",
-  강원도: "강원",
-  충청북도: "충북",
-  충청남도: "충남",
-  전라북도: "전북",
-  전라남도: "전남",
-  경상북도: "경북",
-  경상남도: "경남",
-  제주특별자치도: "제주",
-};
 
 const money = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
 const muted = { fontSize: 13, color: theme.inkSub, lineHeight: 20 };
 const box = {
   backgroundColor: theme.surface,
-  borderRadius: 24,
+  borderRadius: 15,
   padding: 22,
   gap: 16,
   ...cardShadow,
@@ -108,229 +87,6 @@ function tripMetrics(t) {
   };
 }
 
-function KoreaTripMap({
-  trips,
-  selectedProvince,
-  onSelectProvince,
-  onOpenTrip,
-  onCreateInProvince,
-  compact = false,
-}) {
-  const [hovered, setHovered] = useState(null);
-
-  const provinceStats = useMemo(() => {
-    const stats = {};
-    for (const t of trips) {
-      const prov = t.province;
-      if (!prov) continue;
-      if (!stats[prov]) stats[prov] = { visited: 0, planned: 0, trips: [] };
-      if (isTripCompleted(t)) stats[prov].visited += 1;
-      else stats[prov].planned += 1;
-      stats[prov].trips.push(t);
-    }
-    return stats;
-  }, [trips]);
-
-  const visitedCount = useMemo(
-    () => Object.values(provinceStats).filter((s) => s.visited > 0).length,
-    [provinceStats],
-  );
-  const plannedCount = useMemo(
-    () => Object.values(provinceStats).filter((s) => s.planned > 0).length,
-    [provinceStats],
-  );
-
-  const activeProv = selectedProvince || hovered;
-  const activeInfo = activeProv ? provinceStats[activeProv] : null;
-
-  return (
-    <View style={{ ...box, padding: compact ? 18 : 22, gap: 14 }}>
-      <View style={row}>
-        <View style={{ gap: 3, flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
-            나의 발자취
-          </Text>
-          <Text style={{ fontSize: 12, color: theme.inkSub, fontWeight: "600" }}>
-            {visitedCount > 0
-              ? `지금까지 ${visitedCount}개 지역 · ${trips.filter((t) => isTripCompleted(t)).length}번의 여행`
-              : trips.length > 0
-                ? `예정된 ${plannedCount}개 지역 · 총 ${trips.length}개의 여행`
-                : "지도를 눌러 첫 여행을 시작해 보세요"}
-          </Text>
-        </View>
-        <Badge
-          label={visitedCount > 0 ? `방문 ${visitedCount}` : `예정 ${plannedCount}`}
-          tone={visitedCount > 0 ? "green" : plannedCount > 0 ? "warn" : "neutral"}
-        />
-      </View>
-
-      <View
-        style={{
-          backgroundColor: "#F6FAF4",
-          borderRadius: 18,
-          paddingVertical: 12,
-          paddingHorizontal: 8,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <View
-          style={{
-            width: "100%",
-            maxWidth: compact ? 250 : 310,
-            aspectRatio: 800 / 759,
-          }}
-        >
-          <Svg
-            width="100%"
-            height="100%"
-            viewBox={maps.country.viewBox}
-            preserveAspectRatio="xMidYMid meet"
-          >
-            {maps.country.paths.map((p, idx) => {
-              const prov = MAP_ID_TO_PROVINCE[p.id] || p.id;
-              const info = provinceStats[prov];
-              const isSelected = selectedProvince === prov;
-              const isHovered = hovered === prov;
-
-              let fill = "#E6EFE1";
-              if (info?.planned > 0 && info?.visited > 0) fill = "#49B838";
-              else if (info?.planned > 0) fill = "#F0A055";
-              else if (info?.visited > 0) fill = "#66CC48";
-
-              if (isSelected) {
-                fill = info?.planned > 0 && !info?.visited ? "#D96B27" : theme.greenDark;
-              } else if (isHovered && !info) {
-                fill = "#D2E5C7";
-              }
-
-              return (
-                <Path
-                  key={p.id + "-" + idx}
-                  d={p.d}
-                  fill={fill}
-                  stroke={isSelected ? "#23531B" : "#FFFFFF"}
-                  strokeWidth={isSelected ? 3.5 : 1.8}
-                  strokeLinejoin="round"
-                  onPress={() =>
-                    onSelectProvince(selectedProvince === prov ? null : prov)
-                  }
-                  onMouseEnter={() => setHovered(prov)}
-                  onMouseLeave={() => setHovered((cur) => (cur === prov ? null : cur))}
-                />
-              );
-            })}
-          </Svg>
-        </View>
-
-        <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 14,
-            marginTop: 10,
-            justifyContent: "center",
-          }}
-        >
-          {[
-            { color: "#F0A055", label: "예정·계획" },
-            { color: "#66CC48", label: "다녀온 곳" },
-            { color: "#E6EFE1", label: "미방문" },
-          ].map((item) => (
-            <View
-              key={item.label}
-              style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-            >
-              <View
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: 99,
-                  backgroundColor: item.color,
-                }}
-              />
-              <Text style={{ fontSize: 11, color: theme.inkSub, fontWeight: "600" }}>
-                {item.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {selectedProvince ? (
-        <View
-          style={{
-            backgroundColor: theme.surfaceTint,
-            borderRadius: 16,
-            padding: 14,
-            gap: 12,
-          }}
-        >
-          <View style={row}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
-                {selectedProvince}
-              </Text>
-              <Text style={{ fontSize: 12, color: theme.inkSub }}>
-                {activeInfo
-                  ? `여행 ${activeInfo.trips.length}개 · 예정 ${activeInfo.planned} · 완료 ${activeInfo.visited}`
-                  : "첫 여행을 시작할 수 있어요"}
-              </Text>
-            </View>
-            <TossPressable
-              accessibilityLabel="지역 선택 해제"
-              onPress={() => onSelectProvince(null)}
-              style={{ padding: 6, borderRadius: 99, backgroundColor: theme.bg }}
-            >
-              <Icon name="x" size={14} color={theme.inkSub} />
-            </TossPressable>
-          </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {activeInfo?.trips.length === 1 && (
-              <TossButton
-                small
-                solid
-                title={`${activeInfo.trips[0].name} 열기`}
-                icon="arrow-up-right"
-                onPress={() => onOpenTrip(activeInfo.trips[0])}
-                style={{ flex: 1 }}
-              />
-            )}
-            <TossButton
-              small
-              solid={!activeInfo}
-              title={`${selectedProvince} 새 여행 추가`}
-              icon="plus"
-              onPress={() => onCreateInProvince(selectedProvince)}
-              style={{ flex: 1 }}
-            />
-          </View>
-        </View>
-      ) : (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 2,
-          }}
-        >
-          <Text style={{ fontSize: 12, color: theme.gray }}>
-            {hovered
-              ? `${hovered} · ${
-                  activeInfo ? `${activeInfo.trips.length}개 여행` : "아직 안 가본 지역"
-                }`
-              : `총 ${trips.length}개 여행 · ${Object.keys(provinceStats).length}개 시도`}
-          </Text>
-          <Text style={{ fontSize: 12, color: theme.green, fontWeight: "700" }}>
-            지역 눌러서 보기
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
 function sortTripsForHome(trips) {
   const rank = (t) => {
     const m = tripMetrics(t);
@@ -357,7 +113,7 @@ function MinimalTripRow({ trip, onPress, last }) {
     <TossPressable
       accessibilityLabel={trip.name + " 여행 열기"}
       onPress={onPress}
-      hoverBg="#FFFFFF"
+      hoverBg="#FFF6DB"
       scaleTo={0.98}
       style={{
         flexDirection: "row",
@@ -388,7 +144,7 @@ function MinimalTripRow({ trip, onPress, last }) {
           {overseas && (
             <View
               style={{
-                backgroundColor: "#EEF4FA",
+                backgroundColor: "#DDF1F3",
                 paddingHorizontal: 6,
                 paddingVertical: 2,
                 borderRadius: 5,
@@ -479,8 +235,8 @@ function MapVisitRow({ visit, onPress, last }) {
     <TossPressable
       accessibilityLabel={`${visit.name} 발자취 기록 보기`}
       onPress={onPress}
-      hoverBg="#FAFBFC"
-      pressBg="#F2F4F6"
+      hoverBg="#FFF6DB"
+      pressBg="#F9EED7"
       scaleTo={0.98}
       style={{
         flexDirection: "row",
@@ -702,7 +458,7 @@ function PassportStampPanel({
           ? { gap: 14 }
           : {
               backgroundColor: theme.surface,
-              borderRadius: 24,
+              borderRadius: 15,
               padding: 20,
               gap: 14,
               ...cardShadow,
@@ -912,141 +668,12 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
   const addForScope = (province) =>
     add(province, isOverseas || OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic");
 
-  const greetingTitle = !resumeTrip
-    ? "다음 산책길을 그려볼까요"
-    : resume.isOngoing
-      ? `지금 ${resumeTrip.name} 여행 중이에요`
-      : resume.delta === 0
-        ? `오늘 ${resumeTrip.name} 떠나는 날이에요`
-        : resume.delta !== null && resume.delta > 0
-          ? `${resumeTrip.name}까지 ${resume.delta}일 남았어요`
-          : `${resumeTrip.name} 일정을 준비해 볼까요`;
-
   const journeysColumn = (
-    <View style={{ flex: 1, minWidth: 0, gap: 24 }}>
-      {/* 시점 중심 설레는 인사 */}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
-        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark, letterSpacing: -0.1 }}>
-            준비 중인 여정 {activeCount}곳
-          </Text>
-          <Text
-            style={{
-              fontSize: isTablet ? 27 : 23,
-              fontWeight: "800",
-              color: theme.ink,
-              letterSpacing: -0.7,
-              lineHeight: isTablet ? 35 : 31,
-            }}
-          >
-            {greetingTitle}
-          </Text>
-        </View>
-        {isWide && (
-          <TossButton
-            small
-            solid
-            title="새 여정"
-            icon="plus"
-            onPress={() => addForScope(selectedProvince || undefined)}
-            style={{
-              backgroundColor: theme.ink,
-              minHeight: 38,
-              borderRadius: 999,
-              paddingHorizontal: 16,
-            }}
-          />
-        )}
+    <View style={{ minWidth: 0, gap: 14 }}>
+      <View style={row}>
+        <Text style={{...display,fontSize:23,paddingTop:4}}>여행 목록</Text>
+        {isWide&&query.trim()?<TossButton small solid icon="plus" title="새 여정" onPress={()=>addForScope(selectedProvince||undefined)}/>:<Text style={{fontSize:13,color:theme.inkSub,fontWeight:"700"}}>준비 중인 여정 {activeCount}곳</Text>}
       </View>
-
-      {/* 토스 스타일 다가오는 여정 히어로 카드 (카드 전체 클릭 · 테두리 없는 순백 면 분리) */}
-      {resumeTrip && !query.trim() && filter === "전체" && (
-        <TossPressable
-          accessibilityLabel={resumeTrip.name + " 일정 열기"}
-          onPress={() => select(resumeTrip)}
-          hoverBg="#FAFBFC"
-          pressBg="#F2F4F6"
-          scaleTo={0.98}
-          style={{
-            backgroundColor: theme.surface,
-            borderRadius: 24,
-            padding: 20,
-            gap: 16,
-            ...cardShadow,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray }}>
-              {resume.isOngoing ? "진행 중인 여정" : "다가오는 여정"}
-            </Text>
-            <View
-              style={{
-                backgroundColor: theme.greenSoft,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 999,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "700",
-                  color: theme.greenDark,
-                  fontVariant: ["tabular-nums"],
-                }}
-              >
-                {resume.ddayLabel}
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-            <RegionIcon trip={resumeTrip} size={48} />
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text
-                numberOfLines={1}
-                style={{ fontSize: 21, fontWeight: "800", letterSpacing: -0.5, color: theme.ink }}
-              >
-                {resumeTrip.name}
-              </Text>
-              <Text style={{ fontSize: 13, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-                {[resumeTrip.basic?.travelDate, resume.duration, `${resumeTrip.basic?.people || 2}명`]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-            </View>
-            <Icon name="chevron-right" size={18} color="#B0B8C1" />
-          </View>
-
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              paddingHorizontal: 14,
-              paddingVertical: 11,
-              borderRadius: 14,
-              backgroundColor: theme.surfaceTint,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-              <Icon name="map-pin" size={14} color={theme.greenDark} />
-              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub, flex: 1 }}>
-                {resume.nextPlace
-                  ? [resume.nextTime, resume.nextPlace].filter(Boolean).join(" · ")
-                  : "첫 일정을 추가해 보세요"}
-              </Text>
-            </View>
-            {resume.checkTotal > 0 && (
-              <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
-                준비물 {resume.checkDone}/{resume.checkTotal}
-              </Text>
-            )}
-          </View>
-        </TossPressable>
-      )}
-
       {/* PC 전용: 1일차 핵심 일정 미리보기 (GPT A안 흡수) */}
       {isWide && resumeTrip && resumeDay1Spots.length > 0 && !query.trim() && filter === "전체" && (
         <View style={{ gap: 10 }}>
@@ -1063,7 +690,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
               <TossPressable
                 key={spot.id || idx}
                 onPress={() => select(resumeTrip)}
-                hoverBg="#FFFFFF"
+                hoverBg="#FFF6DB"
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -1168,7 +795,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
             <View
               style={{
                 flexDirection: "row",
-                backgroundColor: "#E8ECEF",
+                backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
                 padding: 3,
                 borderRadius: 11,
                 gap: 2,
@@ -1183,10 +810,10 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                     accessibilityState={{ selected: active }}
                     onPress={() => switchScope(scope)}
                     style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
+                      paddingHorizontal: width<360?5:width<415?8:12,
+                      paddingVertical: 9,
                       borderRadius: 9,
-                      backgroundColor: active ? theme.surface : "transparent",
+                      backgroundColor: active ? theme.gold : "transparent",
                     }}
                   >
                     <Text
@@ -1214,8 +841,8 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                     accessibilityState={{ selected: active }}
                     onPress={() => F(st)}
                     style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 6,
+                      paddingHorizontal: width<360?4:width<415?6:10,
+                      paddingVertical: 9,
                       borderRadius: 9,
                       backgroundColor: active ? theme.greenSoft : "transparent",
                     }}
@@ -1236,7 +863,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                 <TossPressable
                   accessibilityLabel="여행 검색 열기"
                   onPress={() => setSearchOpen(true)}
-                  hoverBg="#E5E8EB"
+                  hoverBg="#EDDEBD"
                   style={{
                     width: 32,
                     height: 32,
@@ -1253,13 +880,13 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
         </View>
       </View>
 
-      {/* 토스 스타일 섹션 카드 목록 (테두리 없는 순백 카드 + ListRow) */}
+      {/* 날짜별 여행 기록 */}
       {timelineGroups.length > 0 ? (
         <View style={{ gap: 20 }}>
           {timelineGroups.map((group) => (
             <View key={group.key} style={{ gap: 8 }}>
               <View style={{ ...row, paddingHorizontal: 4 }}>
-                <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.inkSub }}>
+                <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
                   {group.title}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
@@ -1269,7 +896,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
               <View
                 style={{
                   backgroundColor: theme.surface,
-                  borderRadius: 22,
+                  borderRadius: 14,
                   paddingHorizontal: 16,
                   paddingVertical: 4,
                   ...cardShadow,
@@ -1352,12 +979,13 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
     <View
       style={{
         backgroundColor: theme.surface,
-        borderRadius: 24,
+        borderRadius: 15,
         padding: isWide ? 18 : 20,
         gap: 18,
         ...cardShadow,
       }}
     >
+      <Strip title="발자취" code="PASSPORT" icon="earth" color={theme.blue}/>
       <PassportStampPanel
         trips={trips}
         visitedCities={visitedCities}
@@ -1399,18 +1027,36 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
           maxWidth: isWide ? 1120 : 720,
           alignSelf: "center",
           paddingHorizontal: isTablet ? 28 : 18,
-          paddingTop: isTablet ? 32 : 20,
+          paddingTop: 0,
           paddingBottom: isWide ? 64 : 120,
         }}
       >
+        {(homeTab === "trips" || (isWide && homeTab !== "calendar")) && !query.trim() && (
+          <View style={{ marginHorizontal:isTablet?0:-18,marginBottom:16 }}>
+            <View style={{backgroundColor:theme.sky, borderBottomWidth:2,borderColor:theme.ink,
+              ...(isTablet?{borderWidth:2,borderRadius:18,marginTop:22,overflow:"hidden"}:{}),
+              flexDirection:isWide?"row":"column",alignItems:"center",justifyContent:"space-evenly"}}>
+              <Suitcase width={Math.min(width-(isTablet?64:0),isWide?width*.45:540)}/>
+              {isWide&&<View style={{width:"44%",gap:8}}>
+                <View style={row}><Text style={{...display,fontSize:23}}>다음 여행</Text>
+                  <TossButton solid small title="새 여정" icon="plus" onPress={()=>addForScope(selectedProvince||undefined)}/></View>
+                <BoardingPass trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
+              </View>}
+            </View>
+            {!isWide&&<View style={{marginHorizontal:isTablet?8:18,marginTop:14}}>
+              <BoardingPass small={width<380} trip={resumeTrip} metrics={resume} onPress={()=>resumeTrip?select(resumeTrip):addForScope()}/>
+            </View>}
+          </View>
+        )}
+        {((isWide?homeTab==="calendar":homeTab!=="trips")||!!query.trim())&&<View style={{height:18}}/>}
         {isWide ? (
-          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 38 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
             <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
               <View
                 style={{
                   flexDirection: "row",
                   alignSelf: "flex-start",
-                  backgroundColor: "#E8ECEF",
+                  backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
                   padding: 3,
                   borderRadius: 12,
                   gap: 2,
@@ -1434,7 +1080,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
                         paddingHorizontal: 14,
                         paddingVertical: 7,
                         borderRadius: 10,
-                        backgroundColor: active ? theme.surface : "transparent",
+                        backgroundColor: active ? theme.gold : "transparent",
                       }}
                     >
                       <Icon name={tab.icon} size={14} color={active ? theme.greenDark : theme.inkSub} />
@@ -1453,7 +1099,7 @@ export function TripList({ trips, selectedId, select, add, width, visitedCities 
               </View>
               <PageIn trigger={homeTab === "calendar"} skipFirst>{homeTab === "calendar" ? calendarColumn : journeysColumn}</PageIn>
             </View>
-            <View style={{ width: 336, flexShrink: 0 }}>{footprintsColumn}</View>
+            <View style={{ width: 352, flexShrink: 0 }}>{footprintsColumn}</View>
           </View>
         ) : (
           <PageIn trigger={homeTab} skipFirst>
@@ -1555,7 +1201,7 @@ export function ExpensePanel({
               <View
                 style={{
                   flexDirection: "row",
-                  backgroundColor: "#E8ECEF",
+                  backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
                   padding: 2,
                   borderRadius: 99,
                 }}
@@ -1574,7 +1220,7 @@ export function ExpensePanel({
                         paddingHorizontal: 9,
                         paddingVertical: 4,
                         borderRadius: 99,
-                        backgroundColor: active ? theme.surface : "transparent",
+                        backgroundColor: active ? theme.gold : "transparent",
                       }}
                     >
                       <Text
@@ -1595,13 +1241,13 @@ export function ExpensePanel({
               onPress={editBudget}
               hoverBg="#E4F1E9"
               style={{
-                backgroundColor: "#EDF6F0",
+                backgroundColor: "#FFE7A0",
                 paddingHorizontal: 11,
                 paddingVertical: 6,
                 borderRadius: 99,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#247A50" }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#195951" }}>
                 예산 수정
               </Text>
             </TossPressable>
@@ -1642,14 +1288,14 @@ export function ExpensePanel({
                   width: `${Math.round(ratio * 100)}%`,
                   height: "100%",
                   borderRadius: 99,
-                  backgroundColor: overBudget ? theme.danger : "#247A50",
+                  backgroundColor: overBudget ? theme.danger : "#195951",
                 }}
               />
             </View>
             <View style={row}>
               <Text
                 style={{
-                  color: overBudget ? theme.danger : "#247A50",
+                  color: overBudget ? theme.danger : "#195951",
                   fontSize: 13,
                   fontWeight: "700",
                   fontVariant: ["tabular-nums"],
@@ -1808,7 +1454,7 @@ export function ExpensePanel({
                   key={x.id}
                   accessibilityLabel={x.title + " 지출 수정"}
                   onPress={() => editExpense(x)}
-                  hoverBg="#F5FBF1"
+                  hoverBg="#FFF6DB"
                   scaleTo={0.98}
                   style={{
                     flexDirection: "row",
@@ -2250,7 +1896,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 accessibilityState={{ selected: active }}
                 onPress={() => chooseProvince(area)}
                 hitSlop={2}
-                hoverBg={active ? "#21642C" : "#E5E8EB"}
+                hoverBg={active ? "#113E3B" : "#EDDEBD"}
                 style={{
                   paddingHorizontal: 11,
                   paddingVertical: 6,

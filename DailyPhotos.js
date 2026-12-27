@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Image, ScrollView, Text, TextInput, View } from "react-native";
-import { theme as c, AppIcon as Icon, TossButton, TossPressable } from "./ui";
+import { Strip, display } from "./TravelArt";
+import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable } from "./ui";
 import { usePhotoUrl } from "./PhotoAlbum";
 import { pickPhotos, cancelPicking, addPhoto, removePhotos } from "./photoStore";
 const { photoIds, MAX_PHOTOS } = require("./photos");
@@ -8,7 +9,7 @@ const { photoIds, MAX_PHOTOS } = require("./photos");
 const pad = n => String(n).padStart(2, "0");
 const localDay = (d = new Date()) => [d.getFullYear(), pad(d.getMonth()+1), pad(d.getDate())].join("-");
 const row = { flexDirection: "row", alignItems: "center", gap: 8 };
-const card = { backgroundColor: c.surface, borderRadius: 24, padding: 16, gap: 14 };
+const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 14, ...cardShadow };
 const label = (fontSize, color = c.ink) => ({ fontSize, color, fontWeight: "700" });
 const center = { alignItems: "center", justifyContent: "center" };
 
@@ -52,7 +53,7 @@ function DayCard({ date, entry, canDownload, getData, onChange, today }) {
   };
   return <View style={card}>
     <View style={row}>
-      <Text style={label(18)}>{m}월 {d}일</Text>
+      <Text style={{...display,fontSize:21,paddingTop:4}}>{m}월 {d}일</Text>
       {today && <Text style={label(13, c.greenDark)}>오늘</Text>}
       <View style={{ flex: 1 }} />
       {entry && !busy && <TossPressable onPress={() => setConfirm(!confirm)} hitSlop={10}>
@@ -68,7 +69,7 @@ function DayCard({ date, entry, canDownload, getData, onChange, today }) {
     }} /> : <>
       <TextInput accessibilityLabel="하루 메모" placeholder="이날은 어떤 일이 있었나요?" placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
-        style={{ backgroundColor: c.surfaceTint, padding: 14, borderRadius: 14, color: c.ink, fontSize: 15, lineHeight: 22 }} />
+        style={{ backgroundColor: c.surfaceTint,borderWidth:1,borderColor:c.line, padding: 14, borderRadius: 14, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
         <View style={row}>
           <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={!!busy} onPress={save}
@@ -103,14 +104,15 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   };
   const open = day => { select(day); setRecap(false); };
   const entry = entries[date];
-  return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 12, paddingBottom: 70 }}>
-    <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 12 }}>
+  return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
+    <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 18 }}>
+      <Strip title={recap?"이달의 사진":"우리의 사진일기"} code="PHOTO DIARY" icon="camera" color={c.coral}/>
       <View style={card}>
         <View style={row}>
           <TossPressable accessibilityLabel="이전 달" onPress={() => move(-1)} style={{ ...center, width: 38, height: 44 }}>
             <Icon name="chevron-left" size={19} color={c.ink} />
           </TossPressable>
-          <Text style={label(18)}>{year}년 {month}월</Text>
+          <Text style={{...display,fontSize:21,paddingTop:4}}>{year}년 {month}월</Text>
           <TossPressable accessibilityLabel="다음 달" disabled={current} onPress={() => move(1)} style={{ ...center, width: 38, height: 44 }}>
             <Icon name="chevron-right" size={19} color={current ? c.line : c.ink} />
           </TossPressable>
@@ -140,11 +142,11 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
               const item = entries[day], selected = day === date;
               return <TossPressable key={day} accessibilityLabel={day + (item ? " 사진 있음" : "")}
                 accessibilityState={{ selected }} disabled={day > today} onPress={() => open(day)} style={{ width: "14.2857%", padding: 1 }}>
-                <View style={{ ...center, width: "100%", aspectRatio: 1, backgroundColor: day === today ? c.greenSoft : c.surfaceTint,
-                  borderRadius: 11, borderWidth: selected ? 2 : 0, borderColor: c.green, overflow: "hidden" }}>
+                <View style={{ ...center, width: "100%", aspectRatio: 1, backgroundColor: selected ? c.gold : day === today ? c.greenSoft : c.surfaceTint,
+                  borderRadius: 8, borderWidth: selected ? 2 : 0, borderColor: c.ink, overflow: "hidden" }}>
                   {item && <Picture id={item.id} canDownload={canDownload} />}
                   <Text style={item ? { ...label(11, "white"), position: "absolute", bottom: 1, right: 2, backgroundColor: "#0008", paddingHorizontal: 4, borderRadius: 6 }
-                    : label(14, day > today ? "#BDC4CC" : selected || day === today ? c.greenDark : c.inkSub)}>{i+1}</Text>
+                    : label(14, day > today ? "#B5A78B" : selected || day === today ? c.greenDark : c.inkSub)}>{i+1}</Text>
                 </View>
               </TossPressable>;
             })}

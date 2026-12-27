@@ -26,7 +26,7 @@ export function CategoryBadge({
 }) {
   const style = getCategoryStyle(type);
   const bg = completed
-    ? "#E5E8EB"
+    ? "#EDE3CC"
     : selected
       ? selectedColor || style.fg
       : style.bg;
