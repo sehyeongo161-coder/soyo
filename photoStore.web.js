@@ -1,5 +1,5 @@
 import { getApps } from "firebase/app";
-import { getFirestore, doc, getDoc, writeBatch, serverTimestamp, Bytes } from "firebase/firestore/lite";
+import { getFirestore, doc, getDocFromServer, onSnapshot, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
 const { readTakenAt, fitSize, removalJob, nextStep } = require("./photos");
 const { makeId } = require("./seed");
 
@@ -249,12 +249,22 @@ export async function loadPhoto(id, kind, canDownload) {
   let bytes = await readFile(id, kind).catch(() => null);
   if (!bytes && canDownload) {
     bytes = await limited(kind === "full", async () => {
-      const snap = await getDoc(doc(cloudDb(), COLLECTIONS[kind], id));
+      const snap = await getDocFromServer(doc(cloudDb(), COLLECTIONS[kind], id));
       return snap.exists() ? new Uint8Array(snap.data().data.toUint8Array()).buffer : null;
     });
     if (bytes) await withDb("readwrite", (files) => files.put(bytes, id + ":" + kind)).catch(() => {});
   }
   return bytes ? new Blob([bytes], { type: "image/jpeg" }) : null;
+}
+// 일정 문서가 사진보다 먼저 도착했을 때만 해당 파일을 구독한다.
+export function waitForPhoto(id, kind, onReady, onError) {
+  const ref = doc(cloudDb(), COLLECTIONS[kind], id);
+  return onSnapshot(ref, { includeMetadataChanges: true }, snap => {
+    if (snap.metadata.fromCache || snap.metadata.hasPendingWrites || !snap.exists()) return;
+    const bytes = new Uint8Array(snap.data().data.toUint8Array()).buffer;
+    withDb("readwrite", files => files.put(bytes, id + ":" + kind)).catch(() => {});
+    onReady(new Blob([bytes], { type: "image/jpeg" }));
+  }, onError);
 }
 export async function savePhoto(id, name, canDownload) {
   const onDevice = !!await readFile(id, "full").catch(() => null);

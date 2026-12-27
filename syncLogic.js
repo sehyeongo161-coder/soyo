@@ -8,7 +8,8 @@ function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
 }
 function isPristine(state) {
-  if(Object.keys(state?.dailyPhotos || {}).length)return false;
+  // 마지막 하루 사진을 지운 빈 달력도 사용자가 저장한 변경이다.
+  if(state?.dailyPhotos!==undefined)return false;
   if(Array.isArray(state?.visitedCities)&&state.visitedCities.length>0)return false;
   if(state?.visitedCityMeta&&typeof state.visitedCityMeta==="object"&&Object.keys(state.visitedCityMeta).length>0)return false;
   if(!pristineSignature)pristineSignature=signature(syncStatePlaces(createInitialState()));

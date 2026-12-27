@@ -86,3 +86,36 @@ test("cloud restore rolls storage back if a form opens during the write",async()
  await assert.rejects(restore(remote,syncPayload(local)),/local-changed/);
  assert.deepEqual(writes.at(-1),['key',local]);
 });
+
+test("deleting the final daily photo on a sample itinerary is synced",()=>{
+ const {isPristine,decideSharedSync}=require("./syncLogic");
+ const state=require("./model").syncStatePlaces(createInitialState());
+ const base={revision:1,payload:syncPayload({...state,dailyPhotos:{"2026-12-27":{id:"example",note:""}}})};
+ const cleared={...state,dailyPhotos:{}};
+ assert.equal(decideSharedSync(syncPayload(cleared),base,base,isPristine(cleared)),"push");
+});
+
+test("live updates ignore cache and pending writes, forward server snapshots, and detach",()=>{
+ const source=require("node:fs").readFileSync(require.resolve("./CloudSync.js"),"utf8");
+ const body=source.slice(source.indexOf("  let stopped=false,unsubscribe"),source.indexOf(" },[connected,sync]"));
+ const subscribe=new Function("doc","db","SHARED_COLLECTION","SHARED_DOCUMENT","onSnapshot","sync","window","document","baseline",body);
+ let receive,detached=false;
+ const calls=[],events={addEventListener(){},removeEventListener(){}};
+ const stop=subscribe(()=>({}),{},"collection","id",(_,options,callback)=>{
+   assert.equal(options.includeMetadataChanges,true);
+   receive=callback;
+   return ()=>{detached=true;};
+ },(...args)=>calls.push(args),events,events,{current:{revision:2}});
+ const snapshot=(revision,metadata={})=>({metadata,exists:()=>true,data:()=>({revision})});
+ receive(snapshot(3,{fromCache:true}));
+ receive(snapshot(3,{hasPendingWrites:true}));
+ receive(snapshot(1));
+ assert.equal(calls.length,0);
+ const fresh=snapshot(3);
+ receive(fresh);
+ assert.deepEqual(calls,[["auto",fresh]]);
+ stop();
+ receive(snapshot(4));
+ assert.equal(detached,true);
+ assert.equal(calls.length,1);
+});

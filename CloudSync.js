@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,useCallback} from "react";
 import {Platform} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initializeApp,getApps} from "firebase/app";
-import {getFirestore,doc,getDoc,runTransaction,serverTimestamp} from "firebase/firestore/lite";
+import {getFirestore,doc,getDocFromServer,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {startAuth,signIn,signOutDevice} from "./syncAuth";
 const {FIREBASE_CONFIG}=require("./seed");
 const {syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
@@ -17,7 +17,7 @@ const msgFor=error=>{
  if(error?.code==="permission-denied")return "공동 저장 권한을 확인해야 해요. 이 기기의 여행은 그대로 보존돼요.";
  return "동기화하지 못했어요. 이 기기의 여행은 저장되어 있어요. 인터넷 연결을 확인해 주세요.";
 };
-export function useCloudSync(data,applyCloud,isEditing) {
+export function useCloudSync(data,applyCloud,isEditing,formOpen) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공동 여행을 확인하고 있어요."});
  const [access,setAccess]=useState(supported?"checking":"open"),signedInRef=useRef(false);
  const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),editing=useRef(isEditing),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
@@ -47,7 +47,7 @@ export function useCloudSync(data,applyCloud,isEditing) {
   })();
   return()=>{mounted.current=false;stopAuth();};
  },[]);
- const sync=useCallback(async(action="auto")=>{
+ const sync=useCallback(async(action="auto",snapshot=null)=>{
   if(!supported||!latest.current||!ready||!signedInRef.current)return;
   if(working.current){
    // 진행 중인 동기화가 끝나면 강제 푸시/풀 요청을 누락하지 않고 이어서 실행
@@ -63,6 +63,7 @@ export function useCloudSync(data,applyCloud,isEditing) {
    while(curAction){
     const runAction=curAction;
     curAction=null;
+    if(!signedInRef.current||(runAction==="auto"&&editing.current?.()))break;
     if(runAction==="auto"&&typeof document!=="undefined"&&document.visibilityState==="hidden")break;
     const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
     const current=()=>mounted.current;
@@ -87,8 +88,10 @@ export function useCloudSync(data,applyCloud,isEditing) {
     };
     try{
      const state=latest.current,local=syncPayload(state);
-     const snap=await getDoc(ref);
-     if(!current())break;
+     // 알림에서 받은 서버 문서는 다시 읽지 않는다. 대기열에 들어간 요청은 최신 문서를 읽는다.
+     const snap=snapshot || await getDocFromServer(ref);
+     snapshot=null;
+     if(!current()||!signedInRef.current)break;
      const remote=snap.exists()?(runAction==="push-force"?recordEnvelope:recordValue)(snap.data()):null;
      const remoteIsLegacy=!!remote&&isLegacyPayload(remote.payload);
      // 전환기: 클라우드가 구버전(v7)이면 v7 기준으로 비교해 가짜 충돌을 막고, v8로 승격해 구버전 기기의 덮어쓰기를 영구 차단
@@ -184,24 +187,65 @@ export function useCloudSync(data,applyCloud,isEditing) {
    working.current=false;
   }
  },[ready]);
- useEffect(()=>{if(!ready||!data)return;const timer=setTimeout(()=>sync(),1500);return()=>clearTimeout(timer);},[ready,data,sync]);
+ const connected=ready&&access==="open"&&!!data;
  useEffect(()=>{
-  if(!ready)return;
-  const tick=()=>sync(),timer=setInterval(tick,15000);
-  if(typeof window!=="undefined"){
-   window.addEventListener("focus",tick);
-   window.addEventListener("online",tick);
-  }
-  if(typeof document!=="undefined")document.addEventListener("visibilitychange",tick);
-  return()=>{
-   clearInterval(timer);
-   if(typeof window!=="undefined"){
-    window.removeEventListener("focus",tick);
-    window.removeEventListener("online",tick);
-   }
-   if(typeof document!=="undefined")document.removeEventListener("visibilitychange",tick);
+  if(!connected||!signedInRef.current)return;
+  let stopped=false,unsubscribe,retry,offlineTimer;
+  const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
+  const listen=()=>{
+   unsubscribe=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+    if(stopped||snap.metadata.hasPendingWrites)return;
+    if(snap.metadata.fromCache){
+     // 연결이 오래 끊기면 서버 재확인을 시도한다. 캐시를 원격 기준으로 삼지 않는다.
+     if(!offlineTimer)offlineTimer=setTimeout(()=>{offlineTimer=null;sync();},5000);
+     return;
+    }
+    clearTimeout(offlineTimer);
+    offlineTimer=null;
+    // 서버 확인보다 앞서 로컬에서 보낸 쓰기나 이미 처리한 알림은 다시 적용하지 않는다.
+    const base=baseline.current;
+    if(base&&snap.exists()&&snap.data().revision<base.revision)return;
+    sync("auto",snap);
+   },error=>{
+    if(stopped)return;
+    S({kind:"error",text:msgFor(error),blocked:error.code==="permission-denied"});
+    retry=setTimeout(listen,30000);
+   });
   };
- },[ready,sync]);
+  listen();
+  const resume=()=>sync();
+  window.addEventListener("online",resume);
+  document.addEventListener("visibilitychange",resume);
+  return()=>{
+   stopped=true;
+   unsubscribe?.();
+   clearTimeout(retry);
+   clearTimeout(offlineTimer);
+   window.removeEventListener("online",resume);
+   document.removeEventListener("visibilitychange",resume);
+  };
+ },[connected,sync]);
+ // 입력이 연달아 들어오면 짧게 묶고, 편집 화면에서 보류한 변경도 닫자마자 확인한다.
+ const deferred=useRef(false);
+ useEffect(()=>{
+  if(!connected)return;
+  if(formOpen){deferred.current=true;return;}
+  const timer=setTimeout(()=>{
+   const force=deferred.current;
+   deferred.current=false;
+   if(!force&&baseline.current){
+    try{if(syncPayload(data)===baseline.current.payload)return;}catch{}
+   }
+   sync();
+  },100);
+  return()=>clearTimeout(timer);
+ },[connected,data,formOpen,sync]);
+ // 실패한 쓰기는 새 변경 알림이 없어도 다시 보낸다.
+ useEffect(()=>{
+  if(!connected||status.blocked||!["check","error"].includes(status.kind))return;
+  const timer=setTimeout(()=>sync(),status.kind==="check"?1500:20000);
+  return()=>clearTimeout(timer);
+ },[connected,status,sync]);
  useEffect(()=>{
   if(!ready||Platform.OS!=="web"||typeof window==="undefined")return;
   const onStorage=(e)=>{

@@ -189,7 +189,7 @@ function Planner() {
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
-  const cloud = useCloudSync(data,restoreCloud,isEditing);
+  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const [photoDayView, setPhotoDayView] = useState("all");

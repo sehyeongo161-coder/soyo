@@ -1,30 +1,51 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, TossPressable, TossButton, AppIcon as Icon } from "./ui";
-import { loadPhoto, savePhoto } from "./photoStore";
+import { loadPhoto, savePhoto, waitForPhoto } from "./photoStore";
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
-// 다른 기기가 아직 올리는 중인 사진은 간격을 늘려 가며 다시 확인한다.
+// 다른 기기가 올리는 중이면 파일 도착 알림을 받고, 연결 오류 때만 다시 시도한다.
 export function usePhotoUrl(id, kind, canDownload) {
   const [loaded, setLoaded] = useState({ id: "", url: "", missing: false });
   useEffect(() => {
-    let alive = true, url = "", timer, wait = 10000;
+    let alive = true, url = "", timer, unsubscribe, wait = 2000;
+    const show = blob => {
+      if (!alive || url) return;
+      unsubscribe?.();
+      clearTimeout(timer);
+      url = URL.createObjectURL(blob);
+      setLoaded({ id, url, missing: false });
+    };
+    const retry = () => {
+      if (!alive || url) return;
+      unsubscribe?.();
+      clearTimeout(timer);
+      timer = setTimeout(load, wait);
+      wait = Math.min(wait * 2, 300000);
+    };
     const load = async () => {
-      const blob = await loadPhoto(id, kind, canDownload).catch(() => null);
-      if (!alive) return;
-      if (blob) url = URL.createObjectURL(blob);
-      else {
-        timer = setTimeout(load, wait);
-        wait = Math.min(wait * 2, 300000);
+      try {
+        const blob = await loadPhoto(id, kind, canDownload);
+        if (!alive) return;
+        if (blob) return show(blob);
+        setLoaded({ id, url: "", missing: true });
+        if (canDownload) {
+          unsubscribe = waitForPhoto(id, kind, show, retry);
+          // 오래된 누락 파일마다 구독을 계속 유지하지 않는다.
+          timer = setTimeout(retry, 60000);
+        }
+      } catch {
+        if (alive) setLoaded({ id, url: "", missing: true });
+        retry();
       }
-      setLoaded({ id, url, missing: !blob });
     };
     load();
     return () => {
       alive = false;
+      unsubscribe?.();
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
