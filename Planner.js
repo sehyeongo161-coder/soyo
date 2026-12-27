@@ -1133,10 +1133,12 @@ function Planner() {
     }}>
  {page === 3 ? <DailyPhotos entries={data.dailyPhotos || {}} canDownload={photosOnline} uploads={uploads}
     getData={() => latestData.current}
-    onChange={(date, entry) => set(current => {
+    onChange={changes => set(current => {
       const dailyPhotos = { ...current.dailyPhotos };
-      if (entry) dailyPhotos[date] = entry;
-      else delete dailyPhotos[date];
+      for (const [k, entry] of Object.entries(changes)) {
+        if (entry) dailyPhotos[k] = entry;
+        else delete dailyPhotos[k];
+      }
       return { ...current, dailyPhotos };
     })} /> : page === 2 ? <TripList trips={all} selectedId={t?.id} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>

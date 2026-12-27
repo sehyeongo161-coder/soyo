@@ -20,7 +20,7 @@ function decideSharedSync(local,remote,base,pristine=false) {
   // 초기 상태로 돌아간 기기가 샘플 여행으로 공동 저장본을 덮어쓰거나 지우지 않게 한다.
   return pristine&&["choose","push","conflict"].includes(choice)?"pull":choice;
 }
-function syncPayload(state, payloadVersion = 8) {
+function syncPayload(state, version = 9) {
   validateState(state);
   const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
   const citySet = new Set(
@@ -76,7 +76,7 @@ function syncPayload(state, payloadVersion = 8) {
     }
   }
   const body = {
-    version: payloadVersion,
+    version,
     destinations: state.destinations,
     ...(state.dailyPhotos ? { dailyPhotos: state.dailyPhotos } : {}),
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
@@ -87,13 +87,26 @@ function syncPayload(state, payloadVersion = 8) {
   if(size>MAX_SYNC_BYTES)throw Error("여행 데이터가 너무 커 자동 동기화할 수 없어요. 지난 여행을 정리해 주세요.");
   return payload;
 }
+function payloadVersion(payload) {
+  try { return JSON.parse(payload)?.version; } catch { return undefined; }
+}
 function isLegacyPayload(payload) {
-  try { return JSON.parse(payload)?.version === 7; } catch { return false; }
+  return [7,8].includes(payloadVersion(payload));
+}
+// 클라우드가 구버전이면 그 버전으로 맞춰 비교해 가짜 충돌을 막는다. 기준 저장본도 비교하는 버전으로 바꾼다.
+function comparePayloads(state,local,remote,baseline) {
+  const version=remote&&isLegacyPayload(remote.payload)?payloadVersion(remote.payload):9;
+  return {
+    compareLocal:version===9?local:syncPayload(state,version),
+    compareBase:baseline&&payloadVersion(baseline.payload)!==version
+      ?{revision:baseline.revision,payload:syncPayload(readPayload(baseline.payload,state.selectedId),version)}
+      :baseline,
+  };
 }
 function readPayload(payload,selectedId) {
   if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
   const parsed=JSON.parse(payload);
-  const normalized=parsed&&parsed.version===8?{...parsed,version:7}:parsed;
+  const normalized=parsed&&[8,9].includes(parsed.version)?{...parsed,version:7}:parsed;
   return validateState(repairState({...normalized,selectedId}));
 }
 // 내용이 깨져 읽을 수 없는 저장본도 '이 기기 기준으로 저장'으로 교체할 수 있게 겉 정보만 읽는다.
@@ -122,4 +135,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,isLegacyPayload,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,payloadVersion,isLegacyPayload,comparePayloads,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};

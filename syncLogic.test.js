@@ -40,7 +40,7 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(isPristine(withFootprints),false);
  const metaOnly={...first,visitedCityMeta:{"서울:서울":{visits:[{id:"v1",date:"2026-05-01",spots:["롯데월드"]}]}}};
  const payload=JSON.parse(syncPayload(metaOnly));
- assert.equal(payload.version,8);
+ assert.equal(payload.version,9);
  assert.deepEqual(payload.visitedCities,["서울:서울"]);
  assert.deepEqual(payload.visitedCityMeta["서울:서울"].visits[0].spots,["롯데월드"]);
  assert.equal(readPayload(syncPayload(metaOnly),metaOnly.selectedId).version,7);
@@ -118,4 +118,33 @@ test("live updates ignore cache and pending writes, forward server snapshots, an
  receive(snapshot(4));
  assert.equal(detached,true);
  assert.equal(calls.length,1);
+});
+
+
+test("old payload versions stay readable while every new write is version 9",()=>{
+ const {isLegacyPayload}=require("./syncLogic"),{validateState}=require("./backup");
+ const state=require("./model").syncStatePlaces(createInitialState());
+ for(const version of [7,8,9]){
+  const payload=syncPayload(state,version);
+  assert.equal(readPayload(payload,state.selectedId).version,7);
+  assert.equal(isLegacyPayload(payload),version<9);
+ }
+ assert.equal(JSON.parse(syncPayload(state)).version,9);
+ // 열려 있던 v8 앱은 8만 7로 바꿔 읽으므로 9는 거부한다.
+ assert.throws(()=>validateState({...state,version:9}));
+});
+test("legacy cloud copies are compared in their own version",()=>{
+ const {comparePayloads,decideSharedSync}=require("./syncLogic");
+ const state=require("./model").syncStatePlaces(createInitialState());
+ const changed={...state,dailyPhotos:{"2026-12-27/세현":{id:"s",note:""}}};
+ for(const remoteVersion of [7,8,9])for(const baseVersion of [null,7,8,9]){
+  const remote={revision:2,payload:syncPayload(state,remoteVersion)};
+  const base=baseVersion&&{revision:2,payload:syncPayload(state,baseVersion)};
+  const compare=local=>{
+   const {compareLocal,compareBase}=comparePayloads(local,syncPayload(local),remote,base);
+   return decideSharedSync(compareLocal,remote,compareBase);
+  };
+  assert.equal(compare(state),"same");
+  assert.equal(compare(changed),base?"push":"choose");
+ }
 });

@@ -8,6 +8,13 @@ const GRACE = 7 * DAY;
 // 둘이 같은 계정을 쓰므로, 누구 사진인지는 올릴 때 고른 이름으로 남긴다.
 const PHOTO_OWNERS = ["세현", "장금"];
 const ALL_PHOTOS = "전체";
+// 하루 사진은 사람별 키로 두어야 기기 간 병합이 각자 따로 된다. 날짜만 있는 키는 주인을 모르는 예전 기록이다.
+const dailyKey = (date, owner) => owner ? date + "/" + owner : date;
+function parseDailyKey(key) {
+  const [date, owner, ...rest] = String(key).split("/");
+  if (rest.length || !dated(date) || (owner !== undefined && !PHOTO_OWNERS.includes(owner))) return null;
+  return {date, owner: owner || ""};
+}
 
 const isPhoto = x => x !== null && typeof x === "object" && typeof x.id === "string" && x.id.length > 0;
 const tripPhotos = trip => Array.isArray(trip?.photos) ? trip.photos.filter(isPhoto) : [];
@@ -141,4 +148,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, ALL_PHOTOS, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};
+module.exports = {PHOTO_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};

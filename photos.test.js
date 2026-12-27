@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews}=require("./photos");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews,dailyKey,parseDailyKey}=require("./photos");
 const {createInitialState}=require("./seed");
 const {syncStatePlaces,createVisitTrip,findVisitTrip}=require("./model");
 const {validateState,repairState}=require("./backup");
@@ -167,4 +167,36 @@ test("daily photos persist independently of trips and merge by calendar date", (
  delete edited.dailyPhotos["2028-02-29"];
  assert.deepEqual(mergeStates(restored,edited,restored).state.dailyPhotos,right.dailyPhotos);
  assert.deepEqual(repairState({...base,dailyPhotos:{"2027-02-29":{id:"bad"}}}).dailyPhotos,{});
+});
+
+
+test("daily photo keys parse only real dates and known owners", () => {
+ assert.equal(dailyKey("2026-12-27",""),"2026-12-27");
+ assert.equal(dailyKey("2026-12-27","세현"),"2026-12-27/세현");
+ assert.deepEqual(parseDailyKey("2026-12-27"),{date:"2026-12-27",owner:""});
+ assert.deepEqual(parseDailyKey("2026-12-27/장금"),{date:"2026-12-27",owner:"장금"});
+ for(const bad of ["2027-02-29","2027-02-29/세현","2026-12-27/","2026-12-27/x","2026-12-27/세현/장금","x"])assert.equal(parseDailyKey(bad),null,bad);
+});
+test("per-person daily photos and legacy bare dates survive repair and sync", () => {
+ const state=syncStatePlaces(createInitialState());
+ const good={"2026-12-26":{id:"old",note:"o"},"2026-12-27/세현":{id:"s",note:"a"},"2026-12-27/장금":{id:"j",note:"b"}};
+ state.dailyPhotos={...good,"2026-12-27/x":{id:"bad"},"2027-02-29/세현":{id:"bad2"}};
+ const restored=readPayload(syncPayload(repairState(state)),state.selectedId);
+ assert.deepEqual(restored.dailyPhotos,good);
+ assert.deepEqual([...photoIds(restored)].sort(),["j","old","s"]);
+});
+test("each person's daily photo merges independently across devices", () => {
+ const base=syncStatePlaces(createInitialState()),mine={id:"s",note:""},theirs={id:"j",note:""};
+ const left={...copy(base),dailyPhotos:{"2026-12-27/세현":mine}},right={...copy(base),dailyPhotos:{"2026-12-27/장금":theirs}};
+ const both=mergeStates(base,left,right);
+ assert.equal(both.clashes,0);
+ assert.deepEqual(both.state.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
+ // 한 사람이 지우는 동안 다른 사람이 추가하면 추가한 것만 남는다.
+ const removed={...copy(base),dailyPhotos:{}};
+ const added={...copy(base),dailyPhotos:{...left.dailyPhotos,...right.dailyPhotos}};
+ for(const [l,r] of [[removed,added],[added,removed]]){
+  const result=mergeStates(left,l,r);
+  assert.equal(result.clashes,0);
+  assert.deepEqual(result.state.dailyPhotos,right.dailyPhotos);
+ }
 });

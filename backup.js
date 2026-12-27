@@ -1,4 +1,4 @@
-const { dated } = require("./model");
+const { parseDailyKey } = require("./photos");
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const hasId = x => isObject(x) && typeof x.id === "string" && x.id.length > 0;
 const scalar = x => x === null || typeof x !== "object";
@@ -59,8 +59,8 @@ function repairState(state) {
   if (out.dailyPhotos !== undefined) {
     const entries = isObject(out.dailyPhotos) ? Object.entries(out.dailyPhotos) : [];
     out.dailyPhotos = Object.fromEntries(entries
-      .filter(([date, p]) => dated(date) && hasId(p) && /^[a-z0-9]+$/i.test(p.id))
-      .map(([date, p]) => [date, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "" }]));
+      .filter(([key, p]) => parseDailyKey(key) && hasId(p) && /^[a-z0-9]+$/i.test(p.id))
+      .map(([key, p]) => [key, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "" }]));
   }
   if (out.visitedCities !== undefined) out.visitedCities = Array.isArray(out.visitedCities) ? out.visitedCities.filter(x => typeof x === "string" && x) : [];
   if (out.visitedCityMeta !== undefined) out.visitedCityMeta = Object.fromEntries(Object.entries(isObject(out.visitedCityMeta) ? out.visitedCityMeta : {})

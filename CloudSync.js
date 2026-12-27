@@ -5,7 +5,7 @@ import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDocFromServer,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {startAuth,signIn,signOutDevice} from "./syncAuth";
 const {FIREBASE_CONFIG}=require("./seed");
-const {syncPayload,isLegacyPayload,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
+const {syncPayload,isLegacyPayload,comparePayloads,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
 const {mergeStates}=require("./mergeState");
 export const META_KEY="soyo.shared.baseline.v1";
 // 비밀번호로 들어온 기기 표시. 여행지에서 인터넷이 느려도 확인을 기다리지 않고 바로 연다.
@@ -94,11 +94,8 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
      if(!current()||!signedInRef.current)break;
      const remote=snap.exists()?(runAction==="push-force"?recordEnvelope:recordValue)(snap.data()):null;
      const remoteIsLegacy=!!remote&&isLegacyPayload(remote.payload);
-     // 전환기: 클라우드가 구버전(v7)이면 v7 기준으로 비교해 가짜 충돌을 막고, v8로 승격해 구버전 기기의 덮어쓰기를 영구 차단
-     const compareLocal=remoteIsLegacy?syncPayload(state,7):local;
-     const compareBase=baseline.current&&(remoteIsLegacy!==isLegacyPayload(baseline.current.payload))
-      ?{revision:baseline.current.revision,payload:syncPayload(readPayload(baseline.current.payload,state.selectedId),remoteIsLegacy?7:8)}
-      :baseline.current;
+     // 전환기: 클라우드가 구버전(v7, v8)이면 v9로 승격해, 사람별 하루 사진을 지우는 구버전 기기의 덮어쓰기를 막는다
+     const {compareLocal,compareBase}=comparePayloads(state,local,remote,baseline.current);
      const choice=decideSharedSync(compareLocal,remote,compareBase,isPristine(state));
      if(runAction==="push-force"){
       if(!baseline.current)await preserveOriginal(state);
