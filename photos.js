@@ -65,6 +65,20 @@ function addComment(state, photo, comment) {
   if (!clean || !dailyPhotoIds(state.dailyPhotos).has(photo) || list.some(x => x.id === clean.id)) return state;
   return withComments(state, {...state.photoComments, [photo]: [...list, clean]});
 }
+// 답글은 "원댓글번호R새번호"를 번호로 쓴다(makeId는 소문자와 숫자뿐이다). 저장 형식이 그대로라 답글을 모르는 앱도 댓글로 보존한다.
+// 답글에 단 답글도 같은 원댓글 아래에 둔다.
+const rootOf = id => id.split("R")[0];
+const replyId = (target, id) => rootOf(target) + "R" + id;
+// 원댓글을 지워도 상대가 쓴 답글은 남긴다. 그때 root는 null이다.
+function groupComments(list) {
+  const threads = new Map();
+  for (const comment of [...list].sort((a, b) => a.at - b.at)) {
+    const id = rootOf(comment.id);
+    if (!threads.has(id)) threads.set(id, {id, root: null, replies: []});
+    if (comment.id === id) threads.get(id).root = comment; else threads.get(id).replies.push(comment);
+  }
+  return [...threads.values()];
+}
 function removeComment(state, photo, id) {
   const list = commentsOf(state, photo), kept = list.filter(x => x.id !== id);
   if (kept.length === list.length) return state;
@@ -425,4 +439,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, groupComments};

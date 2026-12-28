@@ -743,3 +743,21 @@ test("a saved photo carries the original taken time, whatever day it is download
   assert.equal(withTakenAt(out, "2020-01-01T00:00:00"), out);
   for (const bad of ["", undefined, "2026-13-01T00:00:00", "어제"]) assert.equal(withTakenAt(jpeg, bad), jpeg);
 });
+
+test("replies stay under their comment, even when it is deleted or merged", () => {
+  const { replyId, groupComments, addComment, removeComment } = require("./photos");
+  const { makeId } = require("./seed"), { mergeStates } = require("./mergeState");
+  const say = (id, at, by = "세현") => ({ id, by, text: "t" + at, at });
+  const ids = list => groupComments(list).map(t => [t.root?.id || null, t.replies.map(x => x.id)]);
+  assert.match(makeId(), /^[a-z0-9]+$/);
+  const r1 = replyId("a", "x"), r2 = replyId(r1, "y");
+  assert.deepEqual([r1, r2], ["aRx", "aRy"]);
+  // 나중에 단 답글도 원댓글 아래에 모인다.
+  assert.deepEqual(ids([say("a", 1), say("b", 2), say(r2, 4), say(r1, 3)]), [["a", [r1, r2]], ["b", []]]);
+  const base = addComment({ ...require("./seed").createInitialState(), dailyPhotos: { "2026-05-01/세현": { id: "p1", note: "" } } }, "p1", say("a", 1));
+  // 한 명이 원댓글을 지우는 동안 다른 한 명이 답글을 달아도 답글은 남는다.
+  const { state } = mergeStates(base, removeComment(base, "p1", "a"), addComment(base, "p1", say(r1, 2, "장금")));
+  assert.deepEqual(ids(state.photoComments.p1), [[null, [r1]]]);
+  // 답글을 모르는 앱과 저장본도 번호를 그대로 지킨다.
+  assert.deepEqual(require("./backup").repairState(state).photoComments, state.photoComments);
+});

@@ -33,6 +33,8 @@ const {
   MAX_COMMENTS,
   dailyPhotoIds,
   commentsOf,
+  replyId,
+  groupComments,
 } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -202,35 +204,52 @@ const commentTime = at => {
 
 function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, getLatest, onAdd, onRemove } }) {
   // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 댓글이 남도록 화면 전체의 보관함에도 적어 둔다.
-  const [text, setText] = useState(() => drafts.get(photo) || "");
+  const [text, setText] = useState(() => drafts.get(photo)?.text || "");
+  const [target, setTarget] = useState(() => drafts.get(photo)?.target || null);
+  const inputRef = useRef(null);
   const [confirmId, setConfirmId] = useState("");
   const [error, setError] = useState("");
   const ready = !!text.trim() && !!author;
 
   const type = value => {
-    drafts.set(photo, value);
+    drafts.set(photo, { text: value, target });
     setText(value);
     setError("");
+  };
+  const replyTo = comment => {
+    drafts.set(photo, { text, target: comment });
+    setTarget(comment);
+    if (comment) inputRef.current?.focus();
   };
   const submit = () => {
     if (!ready) return;
     const latest = getLatest();
     if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError("그사이 사진이 바뀌어 댓글을 남기지 못했어요.");
     if (commentsOf(latest, photo).length >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
-    onAdd(photo, { id: makeId(), by: author, text: text.trim(), at: Date.now() });
-    type("");
+    onAdd(photo, { id: target ? replyId(target.id, makeId()) : makeId(), by: author, text: text.trim(), at: Date.now() });
+    drafts.delete(photo);
+    setText("");
+    setTarget(null);
+    setError("");
   };
 
-  return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
-    <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
-    {list.map((comment, index) => <View key={comment.id} style={{ gap: 2 }}>
+  const threads = groupComments(list);
+  const order = threads.flatMap(t => [...(t.root ? [t.root] : []), ...t.replies]);
+
+  const line = comment => {
+    const name = `${who} 댓글 ${order.indexOf(comment) + 1}`;
+    return <View key={comment.id} style={{ gap: 2 }}>
       <View style={{ ...row, flexWrap: "wrap" }}>
         <Text style={label(13)}>{comment.by}</Text>
         <Text style={{ fontSize: 12, fontWeight: "600", color: c.gray, flex: 1 }}>{commentTime(comment.at)}</Text>
-        {confirmId !== comment.id && <TossPressable accessibilityLabel={`${who} 댓글 ${index + 1} 삭제`}
-          onPress={() => setConfirmId(comment.id)} style={tapArea}>
-          <Text style={label(12, c.inkSub)}>삭제</Text>
-        </TossPressable>}
+        {confirmId !== comment.id && <View style={{ flexDirection: "row" }}>
+          <TossPressable accessibilityLabel={name + "에 답글"} onPress={() => replyTo(comment)} style={tapArea}>
+            <Text style={label(12, c.greenDark)}>답글</Text>
+          </TossPressable>
+          <TossPressable accessibilityLabel={name + " 삭제"} onPress={() => setConfirmId(comment.id)} style={tapArea}>
+            <Text style={label(12, c.inkSub)}>삭제</Text>
+          </TossPressable>
+        </View>}
       </View>
       <Text style={{ fontSize: 14, lineHeight: 20, color: c.ink, ...(WEB ? { overflowWrap: "anywhere" } : {}) }}>{comment.text}</Text>
       {confirmId === comment.id && <View style={{ ...row, justifyContent: "flex-end" }}>
@@ -238,7 +257,21 @@ function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, get
         <TossButton small title="취소" onPress={() => setConfirmId("")} />
         <TossButton small danger title="삭제" onPress={() => onRemove(photo, comment.id)} />
       </View>}
+    </View>;
+  };
+
+  return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
+    <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
+    {threads.map(({ id, root, replies }) => <View key={id} style={{ gap: 6 }}>
+      {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>지운 댓글이에요.</Text>}
+      {!!replies.length && <View style={{ gap: 6, marginLeft: 10, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line }}>{replies.map(line)}</View>}
     </View>)}
+    {!!target && <View style={{ ...row, backgroundColor: c.greenSoft, borderRadius: 8, paddingLeft: 10 }}>
+      <Text numberOfLines={1} style={{ ...label(12, c.greenDark), flex: 1 }}>{target.by}에게 답글: {target.text}</Text>
+      <TossPressable accessibilityLabel={who + " 답글 취소"} onPress={() => replyTo(null)} style={tapArea}>
+        <Text style={label(12, c.inkSub)}>취소</Text>
+      </TossPressable>
+    </View>}
     <View style={{ ...row, gap: 6 }}>
       {PHOTO_OWNERS.map(name => {
         const active = author === name;
@@ -249,7 +282,7 @@ function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, get
       })}
     </View>
     <View style={row}>
-      <TextInput accessibilityLabel={who + " 댓글"} placeholder="댓글을 남겨 보세요" placeholderTextColor={c.gray}
+      <TextInput ref={inputRef} accessibilityLabel={who + " 댓글"} placeholder={target ? "답글을 남겨 보세요" : "댓글을 남겨 보세요"} placeholderTextColor={c.gray}
         value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
         style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
       <TossButton small title="남기기" disabled={!ready} onPress={submit} />
