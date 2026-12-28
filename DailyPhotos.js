@@ -10,6 +10,7 @@ import {
   pickPhotos,
   cancelPicking,
   loadPhoto,
+  savePhoto,
   addPhoto,
   removePhotos,
   inspectPhotoFile,
@@ -35,6 +36,7 @@ const {
   commentsOf,
   replyId,
   groupComments,
+  dailyTakenAt,
 } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -367,6 +369,19 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     (a?.note || "") === (b?.note || "") &&
     (a?.place || "") === (b?.place || "");
 
+  const [saving, setSaving] = useState(false);
+  const saveToDevice = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      await savePhoto(entry.id, `하루한장-${date}${owner ? "-" + owner : ""}.jpg`, canDownload, dailyTakenAt(date, entry));
+    } catch (failure) {
+      if (mountedRef.current) setError(failure?.message === "tap-again" ? "사진을 불러왔어요. 사진 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.");
+    } finally {
+      if (mountedRef.current) setSaving(false);
+    }
+  };
+
   const pickForEdit = async () => {
     if (pickingRef.current || pendingPhoto) return;
     const baseEntry = entry;
@@ -548,6 +563,8 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         <TossButton icon="camera" solid disabled={locked} onPress={pickForEdit}
           title={owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
       )}
+      {entry && !pendingPhoto && busy !== "pick" && <TossButton small icon="download-outline" disabled={locked || saving} onPress={saveToDevice}
+        title={saving ? "저장하는 중…" : "사진 저장"} />}
       {entry && (!owner || owner === TOGETHER_OWNER) && !pendingPhoto && <View style={row}>
         {(owner ? PHOTO_OWNERS : DAILY_OWNERS).map(name => {
           const occupied = taken.includes(name);

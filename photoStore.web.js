@@ -431,8 +431,10 @@ export async function savePhoto(id, name, canDownload, takenAt = "") {
   const onDevice = !!await readFile(id, "full").catch(() => null);
   const stored = await loadPhoto(id, "full", canDownload);
   if (!stored) throw Error("missing");
-  const blob = new Blob([withTakenAt(await stored.arrayBuffer(), takenAt)], { type: "image/jpeg" });
-  const time = Date.parse(takenAt);
+  // 파일에 이미 촬영 시각이 있으면 그 시각이 우선이다.
+  const bytes = withTakenAt(await stored.arrayBuffer(), takenAt);
+  const blob = new Blob([bytes], { type: "image/jpeg" });
+  const time = Date.parse(readTakenAt(bytes.slice(0, 1024)) || takenAt);
   const file = new File([blob], name, { type: "image/jpeg", ...(time ? { lastModified: time } : {}) });
   // 휴대폰에서는 공유 창의 '이미지 저장'이 사진 앱으로 바로 들어간다.
   if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {

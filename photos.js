@@ -167,6 +167,12 @@ function withTakenAt(buffer, takenAt) {
   out.set(source.subarray(2), head.length);
   return out.buffer;
 }
+// 촬영 시각이 없는 예전 하루 사진에 넣을 시각. 사진번호 앞 8자는 올린 시각이라(makeId) 그날 올렸으면 그 시각을, 아니면 그날 정오를 쓴다.
+function dailyTakenAt(date, entry) {
+  const at = parseInt(String(entry.editOf || entry.id).slice(0, 8), 36), d = new Date(at), two = n => String(n).padStart(2, "0");
+  const day = [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join("-");
+  return date + "T" + (day === date ? [d.getHours(), d.getMinutes(), d.getSeconds()].map(two).join(":") : "12:00:00");
+}
 // EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 멀티-EXIF(썸네일+원본) 파일도 끝까지 탐색한다.
 function readTiffGps(view, start) {
   const order = view.getUint16(start);
@@ -439,4 +445,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, groupComments};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, groupComments, dailyTakenAt};

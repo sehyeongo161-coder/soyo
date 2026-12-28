@@ -761,3 +761,13 @@ test("replies stay under their comment, even when it is deleted or merged", () =
   // 답글을 모르는 앱과 저장본도 번호를 그대로 지킨다.
   assert.deepEqual(require("./backup").repairState(state).photoComments, state.photoComments);
 });
+
+test("an old daily photo is saved with its upload time, or noon when uploaded on another day", () => {
+  const { dailyTakenAt } = require("./photos");
+  const id = new Date(2026, 4, 1, 18, 30, 5).getTime().toString(36) + "abc123";
+  assert.equal(dailyTakenAt("2026-05-01", { id }), "2026-05-01T18:30:05");
+  assert.equal(dailyTakenAt("2026-04-20", { id }), "2026-04-20T12:00:00");
+  // 나중에 편집했어도 처음 올린 시각을 쓴다.
+  assert.equal(dailyTakenAt("2026-05-01", { id: "zzzzzzzz1", editOf: id }), "2026-05-01T18:30:05");
+  assert.equal(dailyTakenAt("2026-05-01", { id: "p" }), "2026-05-01T12:00:00");
+});
