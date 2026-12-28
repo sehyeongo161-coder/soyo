@@ -8,6 +8,7 @@ import PhotoEditorModal from "./PhotoEditorModal";
 import {
   pickPhotos,
   cancelPicking,
+  loadPhoto,
   addPhoto,
   removePhotos,
   inspectPhotoFile,
@@ -237,9 +238,37 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     }
   };
 
+  const editSavedPhoto = async () => {
+    if (!entry || busy || pendingPhoto) return;
+    setBusy("load");
+    setError("");
+    try {
+      const file = await loadPhoto(entry.id, "full", canDownload);
+      if (!mountedRef.current) return;
+      if (!sameEntry(entry, getData().dailyPhotos?.[key])) {
+        onConflict?.("사진을 불러오는 동안 기록이 바뀌었어요. 다시 확인해 주세요.");
+        return;
+      }
+      if (!file) {
+        setError("아직 사진을 불러올 수 없어요. 동기화가 끝나면 다시 시도해 주세요.");
+        return;
+      }
+      setPendingPhoto({ file, baseEntry: entry, editingSaved: true });
+    } catch {
+      if (mountedRef.current) setError("사진을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.");
+    } finally {
+      if (mountedRef.current) setBusy("");
+    }
+  };
+
   const attachPhoto = async edit => {
-    const { file, baseEntry, detectedPlace } = pendingPhoto;
-    const nextPlace = place.trim() || await detectedPlace;
+    const { file, baseEntry, detectedPlace, editingSaved } = pendingPhoto;
+    // 변경 없이 닫을 때는 기존 JPEG를 다시 압축하지 않는다.
+    if (editingSaved && !edit) {
+      setPendingPhoto(null);
+      return;
+    }
+    const nextPlace = editingSaved ? place : place.trim() || await detectedPlace;
     if (!mountedRef.current) return;
     if (!baseEntry && photoIds(getData()).size >= MAX_PHOTOS) {
       setPendingPhoto(null);
@@ -252,7 +281,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       await removePhotos([id]).catch(() => {});
       if (mountedRef.current) {
         setPendingPhoto(null);
-        onConflict?.("그사이 이날의 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
+        onConflict?.("그사이 이날의 기록이 바뀌어 사진을 저장하지 않았어요. 다시 확인해 주세요.");
       }
       return;
     }
@@ -286,7 +315,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       </TossPressable>}
     </View>
     {pendingPhoto && <PhotoEditorModal file={pendingPhoto.file}
-      action={pendingPhoto.baseEntry ? "교체" : "첨부"}
+      action={pendingPhoto.editingSaved ? "저장" : pendingPhoto.baseEntry ? "교체" : "첨부"}
       onCancel={() => setPendingPhoto(null)} onDone={attachPhoto} />}
     {entry ? (
       <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
@@ -297,6 +326,8 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       onChange({ [key]: null });
       removePhotos([entry.id]).catch(() => {});
     }} /> : <>
+      {entry && <TossButton icon="pencil" disabled={locked || !!pendingPhoto} onPress={editSavedPhoto}
+        title={busy === "load" ? "사진 불러오는 중…" : "자르기 · 회전"} />}
       <View style={{ ...row, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, paddingVertical: 6 }}>
         <PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />
         <TextInput
@@ -317,7 +348,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         (
           <View style={row}>
             <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={locked} onPress={pickForEdit}
-              title={busy ? "불러오는 중…" : entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
+              title={entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
             {dirty && <TossButton style={{ flex: 1 }} solid disabled={locked}
               title="저장" onPress={() => onChange({ [key]: buildEntry(entry, note, place) })} />}
           </View>
