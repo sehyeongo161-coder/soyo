@@ -2,12 +2,24 @@
 const {valid}=require("./route");
 const {routePadding,createMarkerNode,createCandidateNode,MARKER_WIDTH,MARKER_HEIGHT,CANDIDATE_SIZE}=require("./mapMarker");
 
-// 구글 기본 POI(호텔·미술관·공항·상점·정류장 등) 아이콘을 숨겨 내 저장 장소가 또렷하게 보이도록 정리
+// 구글 기본 POI(호텔·미술관·공항·상점·정류장 등) 아이콘을 숨기고, 앱과 어우러지는 은은한 파스텔 톤을 적용
 const CLEAN_MAP_STYLES=[
  {featureType:"poi",stylers:[{visibility:"off"}]},
+ {featureType:"poi.park",elementType:"geometry",stylers:[{visibility:"on"},{color:"#D7ECE1"}]},
  {featureType:"transit.station.airport",stylers:[{visibility:"off"}]},
  {featureType:"transit",elementType:"labels.icon",stylers:[{visibility:"off"}]},
  {featureType:"road",elementType:"labels.icon",stylers:[{visibility:"off"}]},
+ {featureType:"landscape",elementType:"geometry",stylers:[{color:"#FAF4E4"}]},
+ {featureType:"landscape.man_made",elementType:"geometry",stylers:[{color:"#F2E9D4"}]},
+ {featureType:"water",elementType:"geometry",stylers:[{color:"#BCE3EA"}]},
+ {featureType:"water",elementType:"labels.text.fill",stylers:[{color:"#3B7985"}]},
+ {featureType:"road",elementType:"geometry.fill",stylers:[{color:"#FFFDF7"}]},
+ {featureType:"road",elementType:"geometry.stroke",stylers:[{color:"#E3D3B3"}]},
+ {featureType:"road.highway",elementType:"geometry.fill",stylers:[{color:"#FFF6DC"}]},
+ {featureType:"road.highway",elementType:"geometry.stroke",stylers:[{color:"#D9C398"}]},
+ {featureType:"road",elementType:"labels.text.fill",stylers:[{color:"#5E4F40"}]},
+ {featureType:"administrative",elementType:"labels.text.fill",stylers:[{color:"#5E4F40"}]},
+ {elementType:"labels.text.stroke",stylers:[{color:"#FAF4E4"}]},
 ];
 
 // 지도 좌표와 경로는 그대로 둔다. 선택한 핀, 일정 번호, 후보 순으로 빈 자리를 찾는다.

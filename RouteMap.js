@@ -48,6 +48,27 @@ fit()
 map.attributionControl.addAttribution('<a target="_blank" href="https://openfreemap.org">OpenFreeMap</a> · © <a target="_blank" href="https://openmaptiles.org/">OpenMapTiles</a> · © <a target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
 try{
 const layer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attributionControl:false,interactive:false}).addTo(map)
+const glMap=layer.getMaplibreMap&&layer.getMaplibreMap()
+if(glMap){
+ const applyPastel=()=>{
+  try{
+   const layers=glMap.getStyle()?.layers||[]
+   for(const l of layers){
+    const id=l.id||''
+    if(l.type==='background')glMap.setPaintProperty(id,'background-color','#FAF4E4')
+    else if(l.type==='fill'){
+     if(/water|ocean|lake|river/i.test(id))glMap.setPaintProperty(id,'fill-color','#BCE3EA')
+     else if(/park|wood|grass|forest|garden|meadow|green|cemetery/i.test(id))glMap.setPaintProperty(id,'fill-color','#D7ECE1')
+     else if(/building/i.test(id))glMap.setPaintProperty(id,'fill-color','#F0E6CE')
+    }else if(l.type==='line'&&/waterway/i.test(id)){
+     glMap.setPaintProperty(id,'line-color','#BCE3EA')
+    }
+   }
+  }catch(_){}
+ }
+ glMap.once('styledata',applyPastel)
+ glMap.on('load',applyPastel)
+}
 }catch(e){hint.textContent='지도 로딩 오류';console.error(e)}
 if(pts.length>1){
  L.polyline(pts,{color:'white',weight:7,opacity:.92,interactive:false}).addTo(map)

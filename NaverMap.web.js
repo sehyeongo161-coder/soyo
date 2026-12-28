@@ -1,7 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {drawNaver} from './naverLayer'
 const client=process.env.EXPO_PUBLIC_NAVER_MAP_ID
-let loading,unavailable=false
+let loading,unavailable=false,warmStyleInjected=false
+function injectWarmStyle(){
+ if(warmStyleInjected||typeof document==='undefined')return
+ warmStyleInjected=true
+ const style=document.createElement('style')
+ style.textContent='.soyo-naver-warm{background:#F6F0E2}.soyo-naver-warm img[src*="pstatic.net"],.soyo-naver-warm img[src*="naver"]{filter:sepia(0.11) saturate(0.94) brightness(1.01) hue-rotate(-3deg)}'
+ document.head?.appendChild(style)
+}
 function sdk(){
  if(!loading)loading=new Promise((resolve,reject)=>{
   const script=document.createElement('script')
@@ -34,6 +41,7 @@ export default function NaverMap({children,onPick,onSelect,...options}){
  },[])
  useEffect(()=>{
   if(!enabled||failed||unavailable)return
+  injectWarmStyle()
   let active=true
   const next=JSON.parse(config)
   if(apiRef.current?.update){
@@ -52,5 +60,5 @@ export default function NaverMap({children,onPick,onSelect,...options}){
  },[config,failed,enabled])
  if(!enabled)return children
  if(failed||unavailable)return <div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column'}}><div role="status" style={{padding:4,fontSize:12,color:'#974721',background:'#FFF3CE'}}>네이버 지도 연결 실패 · 기본 지도 사용 중</div><div style={{flex:1,minHeight:0}}>{children}</div></div>
- return <div ref={root} aria-label="네이버 지도" style={{width:'100%',height:'100%'}}/>
+ return <div ref={root} className="soyo-naver-warm" aria-label="네이버 지도" style={{width:'100%',height:'100%'}}/>
 }
