@@ -86,31 +86,24 @@ test("SDK transient load failures remove scripts and permit retry",async()=>{
  scripts[1].onerror();await assert.rejects(second);
 });
 
-test("nearby candidates separate without moving the selected anchor or losing their positions on zoom",()=>{
- const {layoutPins}=require("./googleLayer");
- const pins=Array.from({length:8},(_,i)=>({x:120+i,y:240+i,w:32,h:32,priority:i===7?1000:1,
-   move(dx,dy){this.dx=dx;this.dy=dy}}));
- layoutPins(pins,390,700);
- assert.equal(pins[7].dx,0);
- assert.equal(pins[7].dy,0);
- for(const a of pins)for(const b of pins)if(a!==b)
-  assert.ok(Math.abs(a.x+a.dx-b.x-b.dx)>=37||Math.abs(a.y+a.dy-b.y-b.dy)>=37);
- pins.forEach((p,i)=>{p.x=30+45*i});
- layoutPins(pins,390,700);
- assert.ok(pins.every(p=>p.dx===0&&p.dy===0));
+test("dense pins stay at their coordinates and names reappear with room",()=>{
+ const {layoutNames,markerMarkup}=require("./mapMarker");
+ const pins=Array.from({length:8},(_,i)=>({x:120+i,y:240+i,priority:1,label:{style:{}}}));
+ layoutNames(pins,390,700);
+ assert.ok(pins.every((p,i)=>p.x===120+i&&p.y===240+i&&p.label.style.display==="none"));
+ pins.forEach((p,i)=>{p.x=70+120*(i%3);p.y=80+100*Math.floor(i/3)});
+ layoutNames(pins,390,700);
+ assert.ok(pins.every(p=>p.label.style.display==="block"));
+ pins[1].x=150;
+ pins[1].priority=2;
+ layoutNames(pins,390,700);
+ assert.equal(pins[0].label.style.display,"none");
+ assert.equal(pins[1].label.style.display,"block");
+ const html=markerMarkup(1,"카페","#196B62",false,"10:30  A&B <img>");
+ assert.ok(html.includes("A&amp;B &lt;img&gt;")&&!html.includes("10:30"));
 });
 
-test("dense schedule markers (56x34) disperse cleanly without collapsing back to origin, and OverlayView updates on idle pan without ResizeObserver clobbering user camera",()=>{
- const {layoutPins}=require("./googleLayer");
- const schedulePins=Array.from({length:12},(_,i)=>({x:195,y:340,w:56,h:34,priority:i===0?1000:2,
-   move(dx,dy){this.dx=dx;this.dy=dy}}));
- layoutPins(schedulePins,390,700);
- assert.equal(schedulePins[0].dx,0);
- assert.equal(schedulePins[0].dy,0);
- for(const a of schedulePins)for(const b of schedulePins)if(a!==b)
-  assert.ok(Math.abs(a.x+a.dx-b.x-b.dx)>=61||Math.abs(a.y+a.dy-b.y-b.dy)>=39);
-
- // OverlayView 경로: idle(팬) 시 좌표 재계산 및 ResizeObserver가 사용자 이동 후 카메라를 덮어쓰지 않음 확인
+test("OverlayView keeps identical coordinates and refreshes names without resetting camera",()=>{
  let observer,rafCb,fitCalls=0;
  const mapListeners=[];
  const createdNodes=[];
@@ -152,7 +145,10 @@ test("dense schedule markers (56x34) disperse cleanly without collapsing back to
  const stops=[{n:1,p:[35,127],title:"A",type:"카페"},{n:2,p:[35,127],title:"B",type:"관광"}];
  const api=drawGoogle(g,{clientWidth:390,clientHeight:700,replaceChildren(){}},{center:[35,127],zoom:14,stops});
  if(rafCb)rafCb();
- // 팬으로 화면 안으로 들어온 뒤 idle 이벤트 발생 -> 분산 계산 트리거
+ const overlays=createdNodes.filter(n=>n.style.position==='absolute');
+ assert.equal(overlays.length,2);
+ assert.ok(overlays.every(n=>n.style.left==='100px'&&n.style.top==='100px'&&n.children.length===1));
+ // 지도 이동 후 이름을 다시 배치한다.
  panShiftX=155;
  mapListeners.find(l=>l.type==="idle").fn();
  assert.ok(typeof rafCb==="function");

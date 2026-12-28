@@ -14,7 +14,7 @@ test('NAVER map adapter with a simulated SDK',()=>{
  const dispose=drawNaver(m,root,{center:[35,127],zoom:10,stops})
  assert.deepEqual(markers.map(p=>p.icon.content.innerHTML.match(/aria-label="(\d+)번/)[1]),['2','4','5'])
  assert(markers.every((p,i)=>p.icon.content.innerHTML.includes('<svg')&&p.icon.content.innerHTML.includes(stops[i].type)))
- assert.equal(markers[0].icon.anchor.o,28)
+ assert.equal(markers[0].icon.anchor.o,require("./mapMarker").MARKER_WIDTH/2)
  assert.deepEqual(lines[0].path.map(p=>[p.lat(),p.lng()]),stops.map(s=>s.p))
  dispose();assert.equal(listeners.length,0)
  const markerCount=markers.length,lineCount=lines.length

@@ -1,6 +1,5 @@
 const {valid}=require('./route')
-const {routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
-const {layoutPins}=require('./googleLayer')
+const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
 
 function drawNaver(m,root,initial,onPick,onSelect){
  const point=p=>new m.LatLng(p[0],p[1])
@@ -28,7 +27,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   pinRecords=[]
  }
 
- function spread(){
+ function refreshNames(){
   if(disposed||!pinRecords.length||typeof map.getProjection!=='function')return
   const proj=map.getProjection()
   if(!proj||typeof proj.fromCoordToOffset!=='function')return
@@ -39,13 +38,10 @@ function drawNaver(m,root,initial,onPick,onSelect){
    const offset=proj.fromCoordToOffset(rec.coord)
    if(!offset)continue
    pins.push({
-    x:offset.x,y:offset.y,w:rec.w,h:rec.h,priority:rec.priority,
-    move(dx,dy){
-     if(rec.el?.style)rec.el.style.transform=dx||dy?`translate(${dx}px,${dy}px)`:''
-    },
+    x:offset.x,y:offset.y,priority:rec.priority,label:rec.el.querySelector?.('[data-place-name]'),
    })
   }
-  if(pins.length>1)layoutPins(pins,width,height)
+  layoutNames(pins,width,height)
  }
 
  function fit(){
@@ -85,8 +81,8 @@ function drawNaver(m,root,initial,onPick,onSelect){
   const path=stops.map(s=>point(s.p))
   if(path.length>1)layers.push(new m.Polyline({map,path,strokeColor:tint,strokeWeight:4,strokeStyle:'shortdash',strokeOpacity:0.95}))
 
-  function marker(position,n,highlight,type){
-   const el=createMarkerNode(n,type,tint,highlight)
+  function marker(position,n,highlight,type,title){
+   const el=createMarkerNode(n,type,tint,highlight,title)
    const pin=new m.Marker({map,position,zIndex:highlight?1000:2,icon:{content:el,anchor:new m.Point((n==='+'?MARKER_HEIGHT:MARKER_WIDTH)/2,MARKER_HEIGHT/2)}})
    layers.push(pin)
    return {pin,el}
@@ -108,15 +104,15 @@ function drawNaver(m,root,initial,onPick,onSelect){
 
   validCandidates.forEach(s=>{
    const coord=point(s.p)
-   const el=createCandidateNode(s.type,s===selected)
+   const el=createCandidateNode(s.type,s===selected,s.title)
    const pin=new m.Marker({map,position:coord,zIndex:s===selected?1000:1,icon:{content:el,anchor:new m.Point(CANDIDATE_SIZE/2,CANDIDATE_SIZE/2)}})
    layers.push(pin)
-   pinRecords.push({coord,el,w:CANDIDATE_SIZE,h:CANDIDATE_SIZE,priority:s===selected?1000:1})
+   pinRecords.push({coord,el,priority:s===selected?1000:1})
    bind(pin,s,true)
   })
   stops.forEach((s,i)=>{
-   const {pin,el}=marker(path[i],s.n,s===selected,s.type)
-   pinRecords.push({coord:path[i],el,w:MARKER_WIDTH,h:MARKER_HEIGHT,priority:s===selected?1000:2})
+   const {pin,el}=marker(path[i],s.n,s===selected,s.type,s.title)
+   pinRecords.push({coord:path[i],el,priority:s===selected?1000:2})
    bind(pin,s,false)
   })
 
@@ -132,7 +128,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   })
 
   if(!keepCamera)fit()
-  spread()
+  refreshNames()
  }
 
  let timer
@@ -148,15 +144,15 @@ function drawNaver(m,root,initial,onPick,onSelect){
      if(selected)map.setCenter(point(selected.p))
      else fit()
     }
-    spread()
+    refreshNames()
    }
   },120)
  })
  observer.observe(host)
  update(initial)
  listenMap('dragstart',()=>{userMoved=true})
- listenMap('zoom_changed',()=>{if(!inFit)userMoved=true;spread()})
- listenMap('idle',spread)
+ listenMap('zoom_changed',()=>{if(!inFit)userMoved=true;refreshNames()})
+ listenMap('idle',refreshNames)
 
  function dispose(){
   disposed=true

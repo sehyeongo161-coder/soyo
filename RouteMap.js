@@ -81,10 +81,10 @@ if(pts.length>1){
  L.polyline(pts,{color:'white',weight:7,opacity:.92,interactive:false}).addTo(map)
  L.polyline(pts,{color:tint,weight:4,dashArray:'8 7',opacity:1,interactive:false}).addTo(map)
 }
-function badge(stop,offset){
+function badge(stop){
  const width=stop.candidate?candidateSize:stop.n==='+'?markerHeight:markerWidth
  const height=stop.candidate?candidateSize:markerHeight
- return L.divIcon({className:'soyo-marker',iconSize:[width,height],iconAnchor:[width/2-offset[0],height/2-offset[1]],html:stop.markerHtml})
+ return L.divIcon({className:'soyo-marker',iconSize:[width,height],iconAnchor:[width/2,height/2],html:stop.markerHtml})
 }
 function sendMsg(msg){
  if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))
@@ -99,7 +99,7 @@ const pins=all.map(s=>{
   e.stopPropagation()
   sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true}})
  })
- const m=L.marker(s.p,{icon:badge(s,[0,0]),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s===active?1000:s.candidate?0:20}).addTo(map)
+ const m=L.marker(s.p,{icon:badge(s),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s===active?1000:s.candidate?0:20}).addTo(map)
  m.bindPopup(btn,{closeButton:false,autoPan:false,offset:[0,-18],minWidth:20})
  m.on('click',()=>{
   m.openPopup()
@@ -107,41 +107,32 @@ const pins=all.map(s=>{
  })
  return m
 })
-let leaders=[]
-function spread(){
- leaders.forEach(l=>l.remove());leaders=[]
- const taken=[]
- const order=all.map((_,i)=>i).sort((a,b)=>(all[b]===active?1:0)-(all[a]===active?1:0))
- order.forEach(i=>{
- const m=pins[i]
- const a=map.latLngToLayerPoint(m.getLatLng())
- let q=a
- for(let k=0;k<180&&taken.some(b=>Math.abs(b.x-q.x)<markerWidth+3&&Math.abs(b.y-q.y)<markerHeight+3);k++){
- const angle=k*2.4,r=38+Math.floor(k/6)*19
- q=a.add([Math.cos(angle)*r,Math.sin(angle)*r])
- }
- taken.push(q)
- if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#806F5C':tint,weight:1.5,interactive:false}).addTo(map))
- const offset=q.subtract(a)
- m.setIcon(badge(all[i],[offset.x,offset.y]))
- if(m.getPopup()){
-  m.getPopup().options.offset=[offset.x,offset.y-18]
-  if(m.isPopupOpen&&m.isPopupOpen())m.getPopup().update()
- }
+function refreshNames(){
+ const size=map.getSize()
+ const points=pins.map(m=>map.latLngToContainerPoint(m.getLatLng()))
+ const names=[]
+ points.forEach(({x,y},i)=>{
+  const label=pins[i].getElement()?.querySelector('[data-place-name]')
+  if(!label)return
+  const show=x>=48&&x<=size.x-48&&y+38<=size.y&&y>=-24&&
+   !points.some((p,j)=>i!==j&&Math.abs(x-p.x)<72&&p.y>y-12&&p.y<y+62)&&
+   !names.some(p=>Math.abs(x-p.x)<100&&Math.abs(y-p.y)<22)
+  label.style.display=show?'block':'none'
+  if(show)names.push(points[i])
  })
 }
-map.on('zoomend',spread);spread()
+map.on('moveend',refreshNames);refreshNames()
 const activeIdx=all.indexOf(active)
 if(activeIdx>=0)pins[activeIdx].openPopup()
 let timer
-new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{if(!pick&&!userMoved)fit();spread()},130)}).observe(document.getElementById('map'))
+new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{if(!pick&&!userMoved)fit();refreshNames()},130)}).observe(document.getElementById('map'))
 if(pick){
- let marker=data.initialPin?L.marker(data.initialPin,{icon:badge({n:"+",markerHtml:pickMarkerHtml},[0,0]),interactive:false}).addTo(map):null
+ let marker=data.initialPin?L.marker(data.initialPin,{icon:badge({n:"+",markerHtml:pickMarkerHtml}),interactive:false}).addTo(map):null
  map.on('click',e=>{
  const p=[+e.latlng.lat.toFixed(6),+e.latlng.wrap().lng.toFixed(6)]
  if(Math.abs(p[0])>=85)return
  if(marker)marker.remove()
- marker=L.marker(p,{icon:badge({n:'+',markerHtml:pickMarkerHtml},[0,0]),interactive:false}).addTo(map)
+ marker=L.marker(p,{icon:badge({n:'+',markerHtml:pickMarkerHtml}),interactive:false}).addTo(map)
  const msg={type:'soyo-pin',p}
  if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))
  else parent.postMessage(msg,'*')
@@ -149,7 +140,7 @@ if(pick){
 }
 `
 export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}){
- const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,s.id===focusCandidate)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
+ const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus,s.title)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,s.id===focusCandidate,s.title)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
  const nonCameraKey=JSON.stringify({stops,candidates,day,tint,fitVersion,initialPin,pick:!!onPick})
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
  return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined} onSelect={onSelect} keepCamera={keepCamera} nonCameraKey={nonCameraKey}/></MapProvider>

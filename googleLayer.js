@@ -1,6 +1,6 @@
 // Stateful adapter: only markers and straight lines change between days.
 const {valid}=require("./route");
-const {routePadding,createMarkerNode,createCandidateNode,MARKER_WIDTH,MARKER_HEIGHT,CANDIDATE_SIZE}=require("./mapMarker");
+const {routePadding,createMarkerNode,createCandidateNode,layoutNames}=require("./mapMarker");
 
 // 구글 기본 POI(호텔·미술관·공항·상점·정류장 등) 아이콘을 숨기고, 앱과 어우러지는 은은한 파스텔 톤을 적용
 const CLEAN_MAP_STYLES=[
@@ -23,44 +23,7 @@ const CLEAN_MAP_STYLES=[
  {featureType:"water",elementType:"labels.text.stroke",stylers:[{color:"#E5F5F8"}]},
 ];
 
-// 지도 좌표와 경로는 그대로 둔다. 선택한 핀, 일정 번호, 후보 순으로 빈 자리를 찾는다.
-// 일정 마커(56x34)와 후보 마커(32x32) 모두 1칸부터 유효하게 분산되도록 가로/세로 간격을 맞춘다.
-const offsets = [[0,0]];
-for (let ring=1; ring<=5; ring++) {
-  for (let x=-ring; x<=ring; x++) for (let y=-ring; y<=ring; y++) {
-    if (Math.max(Math.abs(x),Math.abs(y))===ring) offsets.push([x*64,y*42]);
-  }
-}
-offsets.sort(([x,y],[a,b])=>x*x+y*y-a*a-b*b);
-function layoutPins(pins,width,height) {
- const placed=[];
- const sorted=[...pins].sort((a,b)=>b.priority-a.priority);
- const fits=(x,y,u,v,w,h)=>{
-   if((u||v) && (x+u<w/2+4 || x+u>width-w/2-4 || y+v<h/2+74 || y+v>height-h/2-68))return false;
-   return !placed.some(p=>Math.abs(x+u-p.x)<(w+p.w)/2+5 && Math.abs(y+v-p.y)<(h+p.h)/2+5);
- };
- for (const pin of sorted) {
-   const {x,y,w,h}=pin;
-   let dx=0,dy=0,found=false;
-   if(x>=0&&y>=0&&x<=width&&y<=height){
-     for(const [u,v] of offsets){
-       if(fits(x,y,u,v,w,h)){dx=u;dy=v;found=true;break;}
-     }
-     // 격자가 포화된 밀집 구간에서도 원점 겹침을 피하도록 나선 반경으로 확장 탐색한다.
-     if(!found){
-       for(let k=0;k<72;k++){
-         const angle=k*2.4, r=42+Math.floor(k/6)*22;
-         const u=Math.round(Math.cos(angle)*r), v=Math.round(Math.sin(angle)*r);
-         if(fits(x,y,u,v,w,h)){dx=u;dy=v;found=true;break;}
-       }
-     }
-     placed.push({x:x+dx,y:y+dy,w,h});
-   }
-   pin.move(dx,dy);
- }
-}
-
-function createOverlayMarker(g,map,position,content,title,zIndex,onClick,requestLayout,candidate){
+function createOverlayMarker(g,map,position,content,title,zIndex,onClick,requestLayout){
  class HtmlPin extends g.OverlayView{
   constructor(){super();this.div=null}
   onAdd(){
@@ -70,19 +33,6 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
    div.style.pointerEvents="none";
    content.style.pointerEvents="auto";
    content.style.cursor="pointer";
-   const leader=document.createElement("div");
-   leader.style.cssText="position:absolute;left:50%;top:50%;height:2px;background:#66482F;transform-origin:0 0;pointer-events:none;box-shadow:0 0 0 1px #FFFCF3";
-   div.appendChild(leader);
-   this.move=(dx,dy)=>{
-     if(this.shiftX===dx && this.shiftY===dy)return;
-     this.shiftX=dx;this.shiftY=dy;
-     content.style.transform="translate("+dx+"px,"+dy+"px)";
-     leader.style.width=Math.hypot(dx,dy)+"px";
-     leader.style.transform="rotate("+Math.atan2(dy,dx)+"rad)";
-     leader.style.display=dx||dy?"block":"none";
-   };
-   this.shiftX=null;
-   this.move(0,0);
    div.style.zIndex=String(zIndex||1);
    if(title)div.title=title;
    div.appendChild(content);
@@ -100,8 +50,7 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
    const latLng=new g.LatLng(position.lat,position.lng);
    const pixel=proj.fromLatLngToContainerPixel(latLng);
    if(!pixel)return false;
-   this.soyoAnchor={x:pixel.x,y:pixel.y,priority:zIndex,move:this.move,
-     w:this.size.w,h:this.size.h};
+   this.soyoAnchor={x:pixel.x,y:pixel.y,priority:zIndex,label:content.querySelector?.("[data-place-name]")};
    return true;
   }
   draw(){
@@ -121,8 +70,6 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
   }
  }
  const pin=new HtmlPin();
- pin.size=candidate
-   ? {w:CANDIDATE_SIZE,h:CANDIDATE_SIZE} : {w:MARKER_WIDTH,h:MARKER_HEIGHT};
  pin.setMap(map);
  return pin;
 }
@@ -147,13 +94,13 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    if(pendingFrame!==null||disposed)return;
    pendingFrame=requestAnimationFrame(()=>{
      pendingFrame=null;
-     layoutPins(markers.map(m=>m.soyoAnchor).filter(Boolean),root.clientWidth,root.clientHeight);
+     layoutNames(markers.map(m=>m.soyoAnchor).filter(Boolean),root.clientWidth,root.clientHeight);
    });
  };
  if(typeof map.addListener==="function"){
    mapHandles.push(map.addListener("dragstart",()=>{userMoved=true;}));
    mapHandles.push(map.addListener("zoom_changed",()=>{if(!inFit)userMoved=true;}));
-   // 팬 이동 후 화면에 새로 들어오거나 경계에서 벗어난 핀의 분산 오프셋을 재계산한다.
+   // 카메라 이동 후 보이는 장소명을 다시 계산한다.
    mapHandles.push(map.addListener("idle",()=>{
      if(!useCleanOverlay||disposed)return;
      let updated=false;
@@ -222,10 +169,10 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    candidates.forEach(s=>{
      const active=s.id===next.focusCandidate;
      const pos=latLng(s.p);
-     const content=createCandidateNode(s.type,active);
+     const content=createCandidateNode(s.type,active,s.title);
      if(useCleanOverlay){
        const show=()=>openLabel(pos,null,s.title,()=>onSelect({candidateId:s.id,openInfo:true}));
-       const marker=createOverlayMarker(g,map,pos,content,s.title,active?1000:1,()=>{show();onSelect({candidateId:s.id})},requestLayout,true);
+       const marker=createOverlayMarker(g,map,pos,content,s.title,active?1000:1,()=>{show();onSelect({candidateId:s.id})},requestLayout);
        markers.push(marker);if(active)show();
      }else{
        const marker=new g.marker.AdvancedMarkerElement({map,position:pos,title:s.title,content,anchorTop:"-50%",zIndex:active?1000:1});
@@ -236,10 +183,10 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    });
    stops.forEach(s=>{
      const pos=latLng(s.p);
-     const node=createMarkerNode(s.n,s.type,next.tint,s.n===next.focus);
+     const node=createMarkerNode(s.n,s.type,next.tint,s.n===next.focus,s.title);
      if(useCleanOverlay){
        const show=()=>openLabel(pos,null,s.title,()=>onSelect({n:s.n,openInfo:true}));
-       const marker=createOverlayMarker(g,map,pos,node,s.title,s.n===next.focus?1000:2,()=>{show();onSelect(s.n)},requestLayout,false);
+       const marker=createOverlayMarker(g,map,pos,node,s.title,s.n===next.focus?1000:2,()=>{show();onSelect(s.n)},requestLayout);
        markers.push(marker);if(s.n===next.focus)show();
      }else{
        const marker=new g.marker.AdvancedMarkerElement({map,position:pos,title:s.title,content:node,anchorTop:"-50%",zIndex:s.n===next.focus?1000:2});
@@ -280,4 +227,4 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
  update(initial);
  return {map,update,dispose(){disposed=true;clear();mapHandles.forEach(h=>h.remove());mapHandles=[];observer.disconnect();g.event.clearInstanceListeners(map);root.replaceChildren()}};
 }
-module.exports={drawGoogle,CLEAN_MAP_STYLES,layoutPins};
+module.exports={drawGoogle,CLEAN_MAP_STYLES};
