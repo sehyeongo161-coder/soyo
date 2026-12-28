@@ -542,3 +542,48 @@ test("shrink releases canvas dimensions when 2d context is unavailable", async (
  assert.equal(canvases.length, 1);
  assert.deepEqual([canvases[0].width, canvases[0].height], [0, 0]);
 });
+
+test("repairState keeps a valid editOf and drops a broken one", () => {
+ const state = syncStatePlaces(createInitialState());
+ state.dailyPhotos = {
+  "2026-12-27/함께": { id: "new1", note: "", editOf: "old1" },
+  "2026-12-28/세현": { id: "same", note: "", editOf: "same" },
+  "2026-12-28/장금": { id: "new2", note: "", editOf: "../bad" },
+  "2026-12-29/함께": { id: "new3", note: "", editOf: 7 },
+ };
+ const fixed = repairState(state).dailyPhotos;
+ assert.equal(fixed["2026-12-27/함께"].editOf, "old1");
+ for (const key of ["2026-12-28/세현", "2026-12-28/장금", "2026-12-29/함께"]) assert.equal("editOf" in fixed[key], false);
+});
+
+test("resolvePhotoPlace reports whether the place came from GPS or the trip", async () => {
+ const vm = require("node:vm"), fs = require("node:fs");
+ const source = fs.readFileSync(require.resolve("./photoStore.web.js"), "utf8");
+ const slice = source.slice(source.indexOf("export async function resolvePhotoPlace"), source.indexOf("export async function removePhotos"))
+  .replace("export async function", "async function");
+ let geocoded = "서울 성수동";
+ const ctx = { reverseGeocode: async () => geocoded, tripPlaceForDate: (trips, date) => date === "2026-05-01" ? "부산" : "" };
+ vm.createContext(ctx);
+ vm.runInContext(slice, ctx);
+ const found = async (gps, date) => { const x = await ctx.resolvePhotoPlace({ gps, date, trips: [] }); return [x.place, x.source]; };
+ assert.deepEqual(await found([37, 127], "2026-05-01"), ["서울 성수동", "gps"]);
+ geocoded = "";
+ assert.deepEqual(await found([37, 127], "2026-05-01"), ["부산", "trip"]);
+ assert.deepEqual(await found(null, "2026-05-02"), ["", ""]);
+});
+
+test("a failed photo edit releases its canvas", () => {
+ const vm = require("node:vm"), fs = require("node:fs");
+ const source = fs.readFileSync(require.resolve("./photoStore.web.js"), "utf8");
+ const slice = source.slice(source.indexOf("function applyPhotoEditToCanvas("), source.indexOf("// 편집된 사진의 미리보기"));
+ const { fitSize: fit } = require("./photos");
+ const edit = require("./photoEdit");
+ for (const pen of [null, { fillRect() { throw Error("draw failed"); } }]) {
+  const canvas = { width: 0, height: 0, getContext: () => pen };
+  const ctx = { ...edit, fitSize: fit, EDIT_EDGE: 3200, document: { createElement: () => canvas }, Math, Error };
+  vm.createContext(ctx);
+  vm.runInContext(slice, ctx);
+  assert.throws(() => ctx.applyPhotoEditToCanvas({ naturalWidth: 100, naturalHeight: 80 }, { rotation: 90, aspect: "free", crop: { x: 0, y: 0, w: 1, h: 1 } }), /canvas unavailable|draw failed/);
+  assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+ }
+});

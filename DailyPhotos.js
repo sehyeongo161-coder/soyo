@@ -175,7 +175,20 @@ function revokePreviewUrl(url) {
   }
 }
 
-function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange, onAssigned, onConflict, onEditingChange, today }) {
+// 편집본은 editOf로 처음 붙인 사진과 같은 사진임을 안다.
+const photoId = entry => entry?.editOf || entry?.id || "";
+
+// 장소 조회가 늦으면 기다리지 않고 장소 없이 저장한다.
+async function placeWithin(promise, ms) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise(resolve => { timer = setTimeout(() => resolve(""), ms); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
@@ -186,7 +199,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
   const mountedRef = useRef(true);
   const pickingRef = useRef(false);
   const assigningRef = useRef(false);
-  const syncedRef = useRef({ id: entry?.id || "", note: entry?.note || "", place: entry?.place || "" });
+  const syncedRef = useRef({ id: entry?.id || "", photo: photoId(entry), note: entry?.note || "", place: entry?.place || "" });
   const [, m, d] = date.split("-").map(Number);
 
   useEffect(() => {
@@ -208,28 +221,31 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     return () => onEditingChange?.(key, false);
   }, [active, key, onEditingChange]);
 
-  // 다른 사진으로 교체·이동·삭제되면 무조건 동기화하고, 같은 id일 때만 사용자가 입력 중인 초안을 보호한다.
+  // 다른 사진으로 교체·이동·삭제되면 무조건 동기화하고, 빈 칸이었거나 같은 사진(편집본 포함)이면 입력 중인 초안을 보호한다.
   useEffect(() => {
     const prev = syncedRef.current;
     const nextId = entry?.id || "";
     const nextNote = entry?.note || "";
     const nextPlace = entry?.place || "";
     if (prev.id === nextId && prev.note === nextNote && prev.place === nextPlace) return;
-    if (prev.id !== nextId) {
-      setNote(nextNote);
-      setPlace(nextPlace);
-      setConfirm(false);
-    } else {
+    const nextPhoto = entry?.editOf || nextId;
+    if (prev.id !== nextId) setConfirm(false);
+    if (!prev.id || (nextId && prev.photo === nextPhoto)) {
       if (note === prev.note) setNote(nextNote);
       if (place === prev.place) setPlace(nextPlace);
+      const kept = (note !== prev.note && note.trim() !== nextNote) || (place !== prev.place && place.trim() !== nextPlace);
+      if (prev.id !== nextId && kept) setError("그사이 이 칸의 사진이 바뀌었어요. 쓰던 글은 저장을 눌러야 남아요.");
+    } else {
+      setNote(nextNote);
+      setPlace(nextPlace);
     }
-    syncedRef.current = { id: nextId, note: nextNote, place: nextPlace };
-  }, [entry?.id, entry?.note, entry?.place, note, place]);
+    syncedRef.current = { id: nextId, photo: nextPhoto, note: nextNote, place: nextPlace };
+  }, [entry?.id, entry?.editOf, entry?.note, entry?.place, note, place]);
 
   const buildEntry = (base, nextNote, nextPlace) => {
     const cleanNote = nextNote.trim().slice(0, 100);
     const cleanPlace = nextPlace.trim().slice(0, 60);
-    return { id: base.id, note: cleanNote, ...(cleanPlace ? { place: cleanPlace } : {}) };
+    return { id: base.id, note: cleanNote, ...(cleanPlace ? { place: cleanPlace } : {}), ...(base.editOf ? { editOf: base.editOf } : {}) };
   };
 
   const sameEntry = (a, b) =>
@@ -255,7 +271,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       const detectedPlace = place.trim() || entry?.place ? "" :
         inspectPhotoFile(file, date).then(({ gps }) => resolvePhotoPlace({
           gps, date, trips: entry ? [] : (getData()?.destinations || []),
-        })).catch(() => "");
+        })).then(found => found.place).catch(() => "");
       setPendingPhoto({ file, baseEntry, detectedPlace });
     } catch {
       if (mountedRef.current) {
@@ -297,7 +313,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       setPendingPhoto(null);
       return;
     }
-    const nextPlace = editingSaved ? place : place.trim() || await detectedPlace;
+    const nextPlace = editingSaved ? place : place.trim() || await placeWithin(detectedPlace, 1500);
     if (!mountedRef.current) return;
     if (!baseEntry && photoIds(getData()).size >= MAX_PHOTOS) {
       setPendingPhoto(null);
@@ -305,7 +321,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       return;
     }
     const { id } = await addPhoto(file, { edit });
-    const latest = getData().dailyPhotos?.[key];
+    const latest = getLatest().dailyPhotos?.[key];
     if (!mountedRef.current || !sameEntry(baseEntry, latest)) {
       await removePhotos([id]).catch(() => {});
       if (mountedRef.current) {
@@ -314,7 +330,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       }
       return;
     }
-    const next = buildEntry({ id }, note, nextPlace);
+    const next = buildEntry({ id, editOf: editingSaved ? photoId(baseEntry) : "" }, note, nextPlace);
     setNote(next.note);
     setPlace(next.place || "");
     onConflict?.("");
@@ -447,7 +463,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
   </View>;
 }
 
-export default function DailyPhotos({ entries, canDownload, uploads, getData, onChange, onEditingChange }) {
+export default function DailyPhotos({ entries, canDownload, uploads, getData, getLatest, onChange, onEditingChange }) {
   const [today, setToday] = useState(() => localDay());
   const [date, select] = useState(today);
   const [recap, setRecap] = useState(false);
@@ -500,6 +516,12 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     setBatchProgress({ done: 0, total: 0 });
   };
 
+  // 사용자가 목록을 버리면 지난 실패 안내도 지운다. 담기에 성공했다는 안내는 남긴다.
+  const cancelBatch = () => {
+    clearBatch();
+    setBatchNotice(notice => ({ ...notice, error: "" }));
+  };
+
   const plannedBatch = useMemo(() => planDailyBatch(batchItems, entries, today), [batchItems, entries, today]);
   const editingItem = batchItems.find(x => x.uid === editingUid);
   const batchLocating = batchItems.some(x => x.locating);
@@ -537,6 +559,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           owner: defaultOwner,
           customOwner: false,
           place: "",
+          placeSource: "",
           placeEdited: false,
           locating: true,
           note: "",
@@ -570,16 +593,18 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     for (const item of inspected) {
       const cacheKey = item.gps ? `${item.gps[0].toFixed(3)},${item.gps[1].toFixed(3)}` : `date:${item.date}`;
       if (!placeCache.has(cacheKey)) {
-        const found = await resolvePhotoPlace({ gps: item.gps, date: item.date, trips }).catch(() => "");
+        const found = await resolvePhotoPlace({ gps: item.gps, date: item.date, trips }).catch(() => ({ place: "", source: "" }));
         if (!alive()) return;
         placeCache.set(cacheKey, found);
       }
       const detected = placeCache.get(cacheKey);
       setBatchItems(prev => prev.map(x => {
         if (x.uid !== item.uid) return x;
-        // GPS가 없으면 날짜로 찾은 여행 지역이므로, 그사이 날짜를 고쳤으면 쓰지 않는다.
-        const usable = detected && !x.placeEdited && !x.place.trim() && (x.gps || x.date === item.date);
-        return { ...x, locating: false, ...(usable ? { place: detected.slice(0, 60) } : {}) };
+        if (x.placeEdited || x.place.trim()) return { ...x, locating: false };
+        // 여행 지역은 날짜에 따라 다르므로, 캐시나 옛 날짜의 값 대신 지금 날짜로 다시 구한다.
+        const byGps = detected.source === "gps";
+        const found = byGps ? detected.place : tripPlaceForDate(trips, x.date) || "";
+        return { ...x, locating: false, place: found.slice(0, 60), placeSource: byGps ? "gps" : "trip" };
       }));
     }
   };
@@ -615,7 +640,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const removeBatchItem = (uid) => {
     const remaining = batchItems.filter(x => x.uid !== uid);
     if (remaining.length === 0) {
-      clearBatch();
+      cancelBatch();
       return;
     }
     if (editingUid === uid) setEditingUid("");
@@ -632,7 +657,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     if (committingRef.current) return;
     const targets = plannedBatch.filter(x => x.willUpload);
     if (!targets.length) return;
-    const currentCount = photoIds(getData()).size;
+    const currentCount = photoIds(getLatest()).size;
     const netAdds = targets.filter(x => !x.hasExisting).length;
     if (currentCount + netAdds > MAX_PHOTOS) {
       setBatchNotice({ ok: "", error: "사진은 최대 2,000장까지 남길 수 있어요. 오래된 사진을 정리해 주세요." });
@@ -669,7 +694,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         }
       }
       // 여러 장을 담는 동안 다른 기기에서 먼저 올렸을 수 있어, 기록에 넣기 직전에 한꺼번에 확인한다.
-      const latestMap = getData().dailyPhotos || {};
+      const latestMap = getLatest().dailyPhotos || {};
       const changes = {}, replacedIds = [], rejectedIds = [], saved = [];
       for (const { item, id } of stored) {
         const prevEntry = latestMap[item.key];
@@ -761,6 +786,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     const recorded = Object.keys(entries).map(parseDailyKey)
       .filter(p => p && p.date.startsWith(target) && (view === ALL_PHOTOS || p.owner === view)).map(p => p.date);
     select(target === today.slice(0, 7) ? today : recorded.sort().pop() || first);
+    setConflictMsg("");
   };
   const open = day => { select(day); setRecap(false); setConflictMsg(""); };
 
@@ -871,7 +897,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
                           editable={batchBusy !== "save"}
                           onChangeText={val => {
                             const nextDate = val.trim();
-                            const placePatch = !item.gps && !item.placeEdited
+                            const placePatch = (!item.gps || item.placeSource === "trip") && !item.placeEdited
                               ? { place: dated(nextDate) ? tripPlaceForDate(getData?.()?.destinations || [], nextDate) : "" }
                               : {};
                             updateBatchItem(item.uid, { date: nextDate, dateSource: "manual", ...placePatch, ...resetConsent });
@@ -996,7 +1022,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
               장소를 찾고 있어요. 기다리지 않고 바로 올려도 돼요.
             </Text>}
             <View style={row}>
-              <TossButton style={{ flex: 1 }} title="취소" disabled={batchBusy === "save"} onPress={clearBatch} />
+              <TossButton style={{ flex: 1 }} title="취소" disabled={batchBusy === "save"} onPress={cancelBatch} />
               <TossButton
                 style={{ flex: 1 }}
                 solid
@@ -1096,7 +1122,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
         return <DayCard
           key={`${date}:${owner}`}
-          {...{ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange }}
+          {...{ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange }}
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}

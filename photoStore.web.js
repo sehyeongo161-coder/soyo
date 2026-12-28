@@ -258,17 +258,24 @@ function applyPhotoEditToCanvas(image, edit) {
   const { sx, sy, sw, sh } = computeCropPixels(rotW, rotH, edit.crop);
   const { width, height } = fitSize(sw, sh, EDIT_EDGE);
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const pen = canvas.getContext("2d");
-  pen.fillStyle = "#FFFFFF";
-  pen.fillRect(0, 0, width, height);
-  pen.imageSmoothingQuality = "high";
-  pen.scale(width / sw, height / sh);
-  pen.translate(rotW / 2 - sx, rotH / 2 - sy);
-  pen.rotate((rotation * Math.PI) / 180);
-  pen.drawImage(image, -natW / 2, -natH / 2);
-  return { source: canvas, width, height, cleanup() { canvas.width = canvas.height = 0; } };
+  const cleanup = () => { canvas.width = canvas.height = 0; };
+  try {
+    canvas.width = width;
+    canvas.height = height;
+    const pen = canvas.getContext("2d");
+    if (!pen) throw new Error("canvas unavailable");
+    pen.fillStyle = "#FFFFFF";
+    pen.fillRect(0, 0, width, height);
+    pen.imageSmoothingQuality = "high";
+    pen.scale(width / sw, height / sh);
+    pen.translate(rotW / 2 - sx, rotH / 2 - sy);
+    pen.rotate((rotation * Math.PI) / 180);
+    pen.drawImage(image, -natW / 2, -natH / 2);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return { source: canvas, width, height, cleanup };
 }
 // 편집된 사진의 미리보기 URL을 생성한다. 호출 측이 URL.revokeObjectURL로 해제한다.
 export async function createEditedPreview(file, edit) {
@@ -360,9 +367,10 @@ export async function reverseGeocode(gps) {
 export async function resolvePhotoPlace({ gps, date, trips }) {
   if (gps) {
     const byGps = await reverseGeocode(gps);
-    if (byGps) return byGps;
+    if (byGps) return { place: byGps, source: "gps" };
   }
-  return tripPlaceForDate(trips, date) || "";
+  const byTrip = tripPlaceForDate(trips, date) || "";
+  return { place: byTrip, source: byTrip ? "trip" : "" };
 }
 export async function removePhotos(ids) {
   if (!ids.length) return;

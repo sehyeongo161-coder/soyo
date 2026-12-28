@@ -1228,6 +1228,11 @@ function Planner() {
     }}>
  {page === 3 ? <DailyPhotos entries={data.dailyPhotos || {}} canDownload={photosOnline} uploads={uploads}
     getData={() => latestData.current}
+    getLatest={() => {
+      // 편집 중이라 보류한 다른 탭의 변경까지 합쳐 본다.
+      const pending = pendingExternal.current;
+      return pending ? mergeStates(pending.base, latestData.current, pending.value).state : latestData.current;
+    }}
     onEditingChange={handleDailyEditingChange}
     onChange={(changes, validate) => set(current => {
       if (validate && !validate(current.dailyPhotos || {})) return current;

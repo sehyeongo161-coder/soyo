@@ -212,8 +212,10 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
     setError("");
     try {
       await onDone(hasPhotoEdit(edit) ? edit : null, finishAll);
-    } catch {
-      if (mountedRef.current) setError("편집한 사진을 만들지 못했어요. 다시 시도해 주세요.");
+    } catch (error) {
+      if (mountedRef.current) setError(error?.name === "QuotaExceededError"
+        ? "기기 저장 공간이 부족해요. 오래된 사진이나 브라우저 데이터를 정리해 주세요."
+        : "편집한 사진을 만들지 못했어요. 다시 시도해 주세요.");
     } finally {
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
@@ -258,7 +260,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
             <Text accessibilityRole="alert" style={{ ...text(14, MUTED), textAlign: "center", lineHeight: 21 }}>
               이 사진은 편집할 수 없어요.{"\n"}다른 사진으로 다시 시도해 주세요.
             </Text>
-            {total > 1 && onSkip && (
+            {onSkip && (
               <TossPressable accessibilityLabel="이 사진 건너뛰기" disabled={saving} onPress={() => { if (!savingRef.current) onSkip(); }} hoverBg="#33363B"
                 style={{ ...center, minHeight: 44, paddingHorizontal: 18, borderRadius: 10, backgroundColor: "#26292D" }}>
                 <Text style={text(14, ACCENT)}>이 사진 건너뛰기</Text>

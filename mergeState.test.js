@@ -163,6 +163,55 @@ test("moving a daily photo to together preserves concurrent note/place edits and
   assert.equal(bothMoved.state.dailyPhotos["2026-05-01"].id, "u1");
 });
 
+const SLOT = "2026-05-01/세현", MOVED = "2026-05-01/함께";
+const photoMerge = (b, l, r) => {
+  const [base, local, remote] = three();
+  base.dailyPhotos = b; local.dailyPhotos = l; remote.dailyPhotos = r;
+  const before = JSON.stringify([base, local, remote]);
+  const result = mergeStates(base, local, remote);
+  assert.equal(JSON.stringify([base, local, remote]), before);
+  return [result.state.dailyPhotos, result.clashes];
+};
+const original = { id: "p1", note: "old" }, edited = { id: "p2", note: "old", editOf: "p1" };
+
+test("an edited photo keeps a concurrent note change from either device", () => {
+  const b = { [SLOT]: original }, e = { [SLOT]: edited }, n = { [SLOT]: { id: "p1", note: "new" } };
+  for (const [l, r] of [[e, n], [n, e]])
+    assert.deepEqual(photoMerge(b, l, r), [{ [SLOT]: { id: "p2", note: "new", editOf: "p1" } }, 0]);
+});
+
+test("an edited photo follows a concurrent move without being duplicated", () => {
+  const b = { [SLOT]: original }, e = { [SLOT]: edited };
+  for (const note of ["old", "new"]) {
+    const m = { [MOVED]: { id: "p1", note } };
+    for (const [l, r] of [[e, m], [m, e]])
+      assert.deepEqual(photoMerge(b, l, r), [{ [MOVED]: { id: "p2", note, editOf: "p1" } }, 0]);
+  }
+  // 옮기면서 그대로 두고, 편집한 쪽이 메모도 고친 경우
+  const en = { [SLOT]: { ...edited, note: "new" } }, m = { [MOVED]: original };
+  for (const [l, r] of [[en, m], [m, en]])
+    assert.deepEqual(photoMerge(b, l, r), [{ [MOVED]: { id: "p2", note: "new", editOf: "p1" } }, 0]);
+});
+
+test("two edits of the same photo keep this device's version as one clash", () => {
+  const other = { id: "p3", note: "old", editOf: "p1" };
+  assert.deepEqual(photoMerge({ [SLOT]: original }, { [SLOT]: edited }, { [SLOT]: other }), [{ [SLOT]: edited }, 1]);
+});
+
+test("a replaced photo never takes the previous photo's note", () => {
+  const replaced = { [SLOT]: { id: "p9", note: "" } };
+  const noted = { [SLOT]: { id: "p1", note: "new" } };
+  assert.deepEqual(photoMerge({ [SLOT]: original }, replaced, noted), [replaced, 1]);
+  assert.deepEqual(photoMerge({ [SLOT]: original }, noted, replaced), [noted, 1]);
+});
+
+test("editOf dropped by an older app is restored when it moves an edited photo", () => {
+  const b = { [SLOT]: edited }, moved = { [MOVED]: { id: "p2", note: "old" } };
+  const noted = { [SLOT]: { ...edited, note: "new" } };
+  for (const [l, r] of [[noted, moved], [moved, noted]])
+    assert.deepEqual(photoMerge(b, l, r), [{ [MOVED]: { id: "p2", note: "new", editOf: "p1" } }, 0]);
+});
+
 test("a displaced remote move never overwrites a new local photo in its original slot", () => {
   const [b, l, r] = three();
   b.dailyPhotos = { "2026-05-01": { id: "u1", note: "b" } };

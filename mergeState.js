@@ -10,6 +10,9 @@ const GROUPS = [
   ["amount", "originalAmount", "originalCurrency"],
   ["province", "municipality", "scope"],
 ];
+// 편집한 사진은 새 id를 받으므로, 처음 붙인 사진의 id(editOf)로 같은 사진인지 판단한다.
+const PHOTO_GROUP = ["id", "editOf"];
+const photoId = x => x?.editOf || x?.id;
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const keyOf = x => !isObject(x) ? null
   : typeof x.id === "string" && x.id ? "id:" + x.id
@@ -27,7 +30,7 @@ function merge3(base, local, remote, stats) {
   if (local === undefined) return remote;
   if (remote === undefined) return local;
   // 하루 사진을 교체할 때 이전 사진의 메모와 섞이지 않게 한다.
-  if (typeof local?.note === "string" && typeof remote?.note === "string" && local.id && remote.id && local.id !== remote.id) {
+  if (typeof local?.note === "string" && typeof remote?.note === "string" && local.id && remote.id && photoId(local) !== photoId(remote)) {
     stats.clashes++;
     return local;
   }
@@ -38,7 +41,9 @@ function merge3(base, local, remote, stats) {
 }
 function mergeObject(base, local, remote, stats) {
   const out = {}, done = new Set();
-  for (const group of GROUPS) {
+  // 편집본의 id와 editOf는 따로 섞이면 안 된다.
+  const groups = [base, local, remote].some(o => o?.editOf !== undefined) ? [...GROUPS, PHOTO_GROUP] : GROUPS;
+  for (const group of groups) {
     const l = pick(local, group), r = pick(remote, group), b = pick(base, group);
     group.forEach(k => done.add(k));
     if (same(l, r) || same(l, b)) Object.assign(out, r);
@@ -123,16 +128,17 @@ function dedupeDailyPhotos(merged, localMap, stats) {
   const byId = new Map();
   for (const [key, entry] of Object.entries(merged)) {
     if (!isObject(entry) || typeof entry.id !== "string" || !entry.id) continue;
-    if (!byId.has(entry.id)) byId.set(entry.id, []);
-    byId.get(entry.id).push(key);
+    const id = photoId(entry);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(key);
   }
   let changed = false;
   const out = { ...merged };
   for (const [id, keys] of byId.entries()) {
     if (keys.length <= 1) continue;
     // 같은 사진 ID가 두 슬롯으로 나뉘어 이동됐으면 이 기기(local)의 배정을 우선 유지한다.
-    const keep = keys.find(k => localMap?.[k]?.id === id && k.includes("/"))
-      || keys.find(k => localMap?.[k]?.id === id)
+    const keep = keys.find(k => photoId(localMap?.[k]) === id && k.includes("/"))
+      || keys.find(k => photoId(localMap?.[k]) === id)
       || keys.find(k => k.includes("/"))
       || keys[0];
     for (const k of keys) {
@@ -150,18 +156,29 @@ function findPhotoMoves(baseMap, nextMap) {
   if (!isObject(baseMap) || !isObject(nextMap)) return moves;
   const baseById = new Map();
   for (const [k, v] of Object.entries(baseMap)) {
-    if (isObject(v) && typeof v.id === "string" && v.id) baseById.set(v.id, k);
+    if (isObject(v) && typeof v.id === "string" && v.id) baseById.set(photoId(v), k);
   }
   for (const [k, v] of Object.entries(nextMap)) {
     if (!isObject(v) || typeof v.id !== "string" || !v.id) continue;
-    const from = baseById.get(v.id);
-    if (from && from !== k && nextMap[from]?.id !== v.id) {
-      moves.set(v.id, { from, to: k, entry: v });
+    const id = photoId(v), from = baseById.get(id);
+    if (from && from !== k && photoId(nextMap[from]) !== id) {
+      moves.set(id, { from, to: k, entry: v });
     }
   }
   return moves;
 }
-function mergeDailyPhotos(base, local, remote, stats) {
+// 구버전 앱은 editOf를 지우고 저장할 수 있어, 다른 저장본에 남은 값으로 채운다. 입력은 바꾸지 않는다.
+function restoreEditOf(maps) {
+  const known = new Map();
+  for (const map of maps) {
+    for (const v of Object.values(isObject(map) ? map : {})) if (v?.id && v.editOf) known.set(v.id, v.editOf);
+  }
+  if (!known.size) return maps;
+  return maps.map(map => isObject(map) ? Object.fromEntries(Object.entries(map).map(([k, v]) =>
+    [k, isObject(v) && !v.editOf && known.has(v.id) ? { ...v, editOf: known.get(v.id) } : v])) : map);
+}
+function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
+  const [base, local, remote] = restoreEditOf([rawBase, rawLocal, rawRemote]);
   const bMap = isObject(base) ? base : {};
   const lMap = isObject(local) ? local : {};
   const rMap = isObject(remote) ? remote : {};
@@ -177,26 +194,26 @@ function mergeDailyPhotos(base, local, remote, stats) {
     const rm = rMoves.get(id);
     if (lm && rm) {
       // 양쪽이 같은 사진을 옮겼으면 이 기기가 고른 슬롯에 두고, 각자 고친 메모·장소는 합친다.
-      if (out[lm.to]?.id === id) out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rm.entry, stats);
+      if (photoId(out[lm.to]) === id) out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rm.entry, stats);
     } else if (lm) {
       // 한쪽이 이동하는 사이 다른 쪽이 원래 슬롯에서 메모·장소를 수정했으면 이동된 슬롯에 함께 병합한다.
       const rOld = rMap[lm.from];
-      if (rOld?.id === id && out[lm.to]?.id === id) {
+      if (photoId(rOld) === id && photoId(out[lm.to]) === id) {
         out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rOld, stats);
-        if (out[lm.from]?.id === id) delete out[lm.from];
+        if (photoId(out[lm.from]) === id) delete out[lm.from];
       }
     } else {
       const lOld = lMap[rm.from];
-      if (lOld?.id === id && out[rm.to]?.id === id) {
+      if (photoId(lOld) === id && photoId(out[rm.to]) === id) {
         out[rm.to] = mergeObject(bMap[rm.from], lOld, rm.entry, stats);
-        if (out[rm.from]?.id === id) delete out[rm.from];
-      } else if (out[rm.to]?.id !== id && out[rm.from]?.id === id) {
+        if (photoId(out[rm.from]) === id) delete out[rm.from];
+      } else if (photoId(out[rm.to]) !== id && photoId(out[rm.from]) === id) {
         // 원격 이동이 대상 슬롯 충돌로 탈락해 원위치에 남은 경우에도 원격의 독립 note/place 편집분을 보존한다.
         out[rm.from] = mergeObject(bMap[rm.from], out[rm.from], rm.entry, stats);
       }
       // 다른 사진(local)이 같은 대상 슬롯을 차지해 원격 이동 사진이 탈락했다면 원래 슬롯에 보존해 고아화·유실을 막는다.
       // 원래 슬롯에 이 기기가 새 사진을 담았으면 그 사진을 덮어쓰지 않는다.
-      if (!out[rm.from] && out[rm.to]?.id !== id && !Object.values(out).some(x => x?.id === id)) {
+      if (!out[rm.from] && photoId(out[rm.to]) !== id && !Object.values(out).some(x => photoId(x) === id)) {
         out[rm.from] = rm.entry;
       }
     }

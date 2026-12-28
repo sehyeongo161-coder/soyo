@@ -13,6 +13,6 @@ export const waitForPhoto = () => () => {};
 export const savePhoto = unavailable;
 export const runUploads = async () => NO_UPLOADS;
 export const reverseGeocode = async () => "";
-export const resolvePhotoPlace = async () => "";
+export const resolvePhotoPlace = async () => ({ place: "", source: "" });
 export const inspectPhotoFile = async () => ({ takenAt: "", gps: null, date: "", source: "fallback" });
 export const createEditedPreview = async () => "";
