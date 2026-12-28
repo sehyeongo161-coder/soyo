@@ -99,3 +99,69 @@ test("nearby candidates separate without moving the selected anchor or losing th
  layoutPins(pins,390,700);
  assert.ok(pins.every(p=>p.dx===0&&p.dy===0));
 });
+
+test("dense schedule markers (56x34) disperse cleanly without collapsing back to origin, and OverlayView updates on idle pan without ResizeObserver clobbering user camera",()=>{
+ const {layoutPins}=require("./googleLayer");
+ const schedulePins=Array.from({length:12},(_,i)=>({x:195,y:340,w:56,h:34,priority:i===0?1000:2,
+   move(dx,dy){this.dx=dx;this.dy=dy}}));
+ layoutPins(schedulePins,390,700);
+ assert.equal(schedulePins[0].dx,0);
+ assert.equal(schedulePins[0].dy,0);
+ for(const a of schedulePins)for(const b of schedulePins)if(a!==b)
+  assert.ok(Math.abs(a.x+a.dx-b.x-b.dx)>=61||Math.abs(a.y+a.dy-b.y-b.dy)>=39);
+
+ // OverlayView 경로: idle(팬) 시 좌표 재계산 및 ResizeObserver가 사용자 이동 후 카메라를 덮어쓰지 않음 확인
+ let observer,rafCb,fitCalls=0;
+ const mapListeners=[];
+ const createdNodes=[];
+ global.document={createElement:()=>{
+   const node={style:{},children:[],appendChild(c){this.children.push(c);c.parentNode=this},removeChild(){},addEventListener(){}};
+   createdNodes.push(node);
+   return node;
+ }};
+ global.ResizeObserver=class{constructor(fn){observer=fn}observe(){}disconnect(){}};
+ global.requestAnimationFrame=fn=>{rafCb=fn;return 1};
+ global.cancelAnimationFrame=()=>{rafCb=null};
+ let panShiftX=500;
+ class OverlayView{
+   setMap(m){
+     this._map=m;
+     if(m){this.onAdd();this.draw();}else{this.onRemove();}
+   }
+   getPanes(){return {overlayMouseTarget:{appendChild(){}}}}
+   getProjection(){
+     return {
+       fromLatLngToDivPixel:()=>({x:100,y:100}),
+       fromLatLngToContainerPixel:ll=>({x:ll.lat*10-panShiftX,y:250}),
+     };
+   }
+ }
+ class MapMock{
+   constructor(){this.zoom=14}
+   addListener(type,fn){const h={type,fn,remove(){this.removed=true}};mapListeners.push(h);return h}
+   setCenter(p){this.center=p}
+   setZoom(z){this.zoom=z}
+   getZoom(){return this.zoom}
+   fitBounds(){fitCalls++}
+ }
+ const g={
+   Map:MapMock,OverlayView,LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng}},
+   LatLngBounds:class{extend(){}},Polyline:class{setMap(){}},InfoWindow:class{close(){}setContent(){}setPosition(){}setOptions(){}open(){}},
+   Size:class{},event:{trigger(){},clearInstanceListeners(){},addListenerOnce:()=>({remove(){}})},
+ };
+ const stops=[{n:1,p:[35,127],title:"A",type:"카페"},{n:2,p:[35,127],title:"B",type:"관광"}];
+ const api=drawGoogle(g,{clientWidth:390,clientHeight:700,replaceChildren(){}},{center:[35,127],zoom:14,stops});
+ if(rafCb)rafCb();
+ // 팬으로 화면 안으로 들어온 뒤 idle 이벤트 발생 -> 분산 계산 트리거
+ panShiftX=155;
+ mapListeners.find(l=>l.type==="idle").fn();
+ assert.ok(typeof rafCb==="function");
+ rafCb();
+ // 사용자가 드래그한 뒤 ResizeObserver가 발생해도 fit()이 강제 호출되지 않음
+ mapListeners.find(l=>l.type==="dragstart").fn();
+ const beforeFit=fitCalls;
+ observer();
+ assert.equal(fitCalls,beforeFit);
+ api.dispose();
+ delete global.document;delete global.ResizeObserver;delete global.requestAnimationFrame;delete global.cancelAnimationFrame;
+});

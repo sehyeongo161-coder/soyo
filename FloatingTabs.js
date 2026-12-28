@@ -73,6 +73,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                 accessibilityRole="tab"
                 accessibilityLabel={tab.label + " 탭"}
                 accessibilityState={{ selected: active }}
+                aria-selected={active}
                 onPress={() => onChange(tab.id)}
                 onLayout={(e) => {
                   const { x, width } = e.nativeEvent.layout;

@@ -96,7 +96,7 @@ function Album({ photos, view, canDownload, open }) {
   </View>;
 }
 
-function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, today }) {
+function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, onConflict, today }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [confirm, setConfirm] = useState(false);
@@ -118,8 +118,10 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
       const latest = getData().dailyPhotos?.[key];
       if (entry?.id !== latest?.id || entry?.note !== latest?.note) {
         await removePhotos([id]);
+        onConflict?.("그사이 다른 기기에서 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
         return;
       }
+      onConflict?.("");
       onChange({ [key]: { id, note: note.trim() } });
       if (entry) removePhotos([entry.id]).catch(() => {});
     } catch {
@@ -152,7 +154,7 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, to
       onChange({ [key]: null });
       removePhotos([entry.id]).catch(() => {});
     }} /> : <>
-      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder="이날 기억에 남는 일은?" placeholderTextColor={c.gray}
+      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
@@ -177,6 +179,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const [date, select] = useState(today);
   const [recap, setRecap] = useState(false);
   const [view, setView] = useState(ALL_PHOTOS);
+  const [conflictMsg, setConflictMsg] = useState("");
   useEffect(() => {
     const timer = setInterval(() => setToday(localDay()), 30000);
     return () => clearInterval(timer);
@@ -203,7 +206,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
       .filter(p => p && p.date.startsWith(target) && (view === ALL_PHOTOS || p.owner === view)).map(p => p.date);
     select(target === today.slice(0, 7) ? today : recorded.sort().pop() || first);
   };
-  const open = day => { select(day); setRecap(false); };
+  const open = day => { select(day); setRecap(false); setConflictMsg(""); };
   const owners = view !== ALL_PHOTOS ? [view] : entries[date] ? ["", ...PHOTO_OWNERS] : PHOTO_OWNERS;
   const taken = PHOTO_OWNERS.filter(name => entries[dailyKey(date, name)]);
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
@@ -252,9 +255,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         </>}
       </View>
       {recap && <Album {...{ photos, view, canDownload, open }}/>}
+      {!!conflictMsg && <Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text>}
       {!recap && owners.map(owner => {
         const entry = entries[dailyKey(date, owner)];
-        return <DayCard key={JSON.stringify([date, owner, entry])} {...{ date, owner, entry, taken, canDownload, getData, onChange }} today={today === date} />;
+        return <DayCard key={JSON.stringify([date, owner, entry])} {...{ date, owner, entry, taken, canDownload, getData, onChange }} onConflict={setConflictMsg} today={today === date} />;
       })}
       {!!(uploads.error || uploads.pending) && <Text style={label(13, c.inkSub)}>{uploads.error || "사진 동기화 중…"}</Text>}
     </View>

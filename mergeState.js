@@ -87,14 +87,77 @@ function mergeArray(base, local, remote, stats) {
   stats.clashes++;
   return local;
 }
+function visitsOfMeta(entry) {
+  if (!isObject(entry)) return [];
+  if (Array.isArray(entry.visits)) return entry.visits;
+  if (entry.date || entry.endDate || entry.note || (Array.isArray(entry.spots) && entry.spots.length)) {
+    return [{
+      id: "legacy-v1",
+      ...(entry.date ? { date: entry.date } : {}),
+      ...(entry.endDate ? { endDate: entry.endDate } : {}),
+      ...(Array.isArray(entry.spots) && entry.spots.length ? { spots: entry.spots } : {}),
+      ...(entry.note ? { note: entry.note } : {}),
+    }];
+  }
+  return [];
+}
+function mergeVisitedCityMeta(base, local, remote, stats) {
+  const bMap = isObject(base) ? base : {};
+  const lMap = isObject(local) ? local : {};
+  const rMap = isObject(remote) ? remote : {};
+  const keys = new Set([...Object.keys(rMap), ...Object.keys(lMap), ...Object.keys(bMap)]);
+  if (!keys.size) return undefined;
+  const out = {};
+  for (const cid of keys) {
+    const bVisits = visitsOfMeta(bMap[cid]);
+    const lVisits = visitsOfMeta(lMap[cid]);
+    const rVisits = visitsOfMeta(rMap[cid]);
+    if (!bVisits.length && !lVisits.length && !rVisits.length) continue;
+    const merged = mergeArray(bVisits, lVisits, rVisits, stats);
+    if (merged.length) out[cid] = { visits: merged };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+function dedupeDailyPhotos(merged, localMap, stats) {
+  if (!isObject(merged)) return merged;
+  const byId = new Map();
+  for (const [key, entry] of Object.entries(merged)) {
+    if (!isObject(entry) || typeof entry.id !== "string" || !entry.id) continue;
+    if (!byId.has(entry.id)) byId.set(entry.id, []);
+    byId.get(entry.id).push(key);
+  }
+  let changed = false;
+  const out = { ...merged };
+  for (const [id, keys] of byId.entries()) {
+    if (keys.length <= 1) continue;
+    // 같은 사진 ID가 두 슬롯으로 나뉘어 이동됐으면 이 기기(local)의 배정을 우선 유지한다.
+    const keep = keys.find(k => localMap?.[k]?.id === id && k.includes("/"))
+      || keys.find(k => localMap?.[k]?.id === id)
+      || keys.find(k => k.includes("/"))
+      || keys[0];
+    for (const k of keys) {
+      if (k !== keep) {
+        delete out[k];
+        changed = true;
+        stats.clashes++;
+      }
+    }
+  }
+  return changed ? out : merged;
+}
 function mergeStates(base, local, remote) {
   const stats = { clashes: 0 };
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
   if (!destinations.length) stats.clashes++;
   const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
-  for (const k of ["visitedCities", "visitedCityMeta", "dailyPhotos"]) {
+  for (const k of ["visitedCities", "dailyPhotos"]) {
     const value = merge3(base[k], local[k], remote[k], stats);
     if (value === undefined) delete state[k]; else state[k] = value;
+  }
+  if (state.dailyPhotos) state.dailyPhotos = dedupeDailyPhotos(state.dailyPhotos, local.dailyPhotos, stats);
+  if (base.visitedCityMeta !== undefined || local.visitedCityMeta !== undefined || remote.visitedCityMeta !== undefined) {
+    const metaValue = mergeVisitedCityMeta(base.visitedCityMeta, local.visitedCityMeta, remote.visitedCityMeta, stats);
+    if (metaValue === undefined) delete state.visitedCityMeta; else state.visitedCityMeta = metaValue;
   }
   // 기록이 남은 도시는 목록에도 남긴다.
   if (isObject(state.visitedCityMeta) && Object.keys(state.visitedCityMeta).length)

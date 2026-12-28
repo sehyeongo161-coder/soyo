@@ -187,13 +187,15 @@ function MinimalTripRow({ trip, onPress, last, featured = false }) {
 
 function visitRows(areas) {
   return Object.entries(areas).flatMap(([province, stats]) => stats.visits.map(visit => {
-    const { city, cityId, date = "", endDate = "", spots = [], note = "" } = visit;
+    const { city, cityId, spots = [], note = "", planned = false } = visit;
+    const date = typeof visit.date === "string" ? visit.date : "";
+    const endDate = typeof visit.endDate === "string" ? visit.endDate : "";
     const nights = date && endDate > date ? diffDaysYmd(date, endDate) : 0;
     return {
       isMapVisit: true,
       id: visit.legacyCheck ? "check-" + cityId : visitTripId(cityId, visit),
-      cityId, province, date, endDate, spots, note,
-      name: city.replace(/(시|군)$/, "") || province,
+      cityId, province, date, endDate, spots, note: typeof note === "string" ? note : "", planned: !!planned,
+      name: String(city || "").replace(/(시|군)$/, "") || province,
       duration: !date ? "" : nights ? `${nights}박 ${nights + 1}일` : "당일치기",
     };
   }));
@@ -205,7 +207,7 @@ function MapVisitRow({ visit, onPress, last }) {
     .filter(Boolean)
     .join(" · ");
   // 기간은 detail에 있으므로, 좁은 화면에서 이름이 잘리지 않게 시작일만 보여 준다.
-  const dateHint = visit.date.replaceAll("-", ".") || "날짜 미기록";
+  const dateHint = String(visit.date || "").replaceAll("-", ".") || "날짜 미기록";
   return (
     <TossPressable
       accessibilityLabel={`${visit.name} 발자취 기록 보기`}
@@ -354,9 +356,11 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
   );
 }
 
-export function TripList({ trips, selectedId, featuredTripId, onFeature, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos, photosOnline }) {
+export function TripList({ trips, selectedId, featuredTripId, onFeature, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos, photosOnline, homeTab: controlledHomeTab, onHomeTabChange, footprint: controlledFootprint, onFootprintChange, onVisitEditingChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [homeTab, setHomeTab] = useState("trips");
+  const [localHomeTab, setLocalHomeTab] = useState("trips");
+  const homeTab = controlledHomeTab ?? localHomeTab;
+  const setHomeTab = onHomeTabChange || setLocalHomeTab;
   const homeScroll = useRef(null);
   const switchTab = (tab) => {
     homeScroll.current?.scrollTo({ y: 0, animated: false });
@@ -365,23 +369,39 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
-  const [footprint, setFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국" });
+  const [localFootprint, setLocalFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
+  const footprint = controlledFootprint ?? localFootprint;
+  const setFootprint = onFootprintChange || setLocalFootprint;
   const selectedProvince = footprint.province;
   const [showAll, setShowAll] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const focusCityOnMap = (cityId) => {
-    if (cityId) {
-      const [prov] = String(cityId).split(":");
-      if (prov) setFootprint({ province: prov, cityId, group: regionGroupOf(prov),
-        view: OVERSEAS_AREAS.includes(prov) ? "스티커북" : "지도" });
-    }
-    switchTab("footprints");
-  };
-
   const isWide = width >= 1024;
   const isTablet = width >= 768;
   const isOverseas = scopeTab === "해외";
+
+  const records = useMemo(
+    () => footprintIndex(trips, visitedCities, visitedCityMeta),
+    [trips, visitedCities, visitedCityMeta],
+  );
+
+  const focusCityOnMap = (cityId) => {
+    if (cityId) {
+      const [prov] = String(cityId).split(":");
+      if (prov) {
+        const foreign = records.overseas.includes(prov);
+        setFootprint((prev) => ({
+          province: prov,
+          cityId,
+          group: regionGroupOf(prov),
+          view: foreign ? "스티커북" : "지도",
+          foreign,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      }
+    }
+    if (!isWide) switchTab("footprints");
+  };
 
   const scopedTrips = useMemo(
     () =>
@@ -421,25 +441,25 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
   }, [scopedTrips, selectedId, featured]);
 
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
-  const records = useMemo(
-    () => footprintIndex(trips, visitedCities, visitedCityMeta),
-    [trips, visitedCities, visitedCityMeta],
-  );
 
   const visibleList =
     showAll || query.trim() || filter !== "전체" ? list : list.filter((t, i) => i < PREVIEW_LIMIT || isVisitTrip(t));
 
   // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온 + 지도 발자취 날짜 기록)
   const mapVisits = useMemo(() => {
-    if (filter !== "전체" && filter !== "지난 여행") return [];
     const q = query.trim().toLowerCase();
-    return visitRows(records.areas).filter(
-      (v) =>
-        (scopeTab === "전체" || OVERSEAS_AREAS.includes(v.province) === isOverseas) && (!q ||
+    return visitRows(records.areas).filter((v) => {
+      if (filter === "지난 여행" && v.planned) return false;
+      if (filter === "떠날 여행" && !v.planned) return false;
+      if (scopeTab !== "전체" && records.overseas.includes(v.province) !== isOverseas) return false;
+      if (!q) return true;
+      return (
         v.name.toLowerCase().includes(q) ||
         v.province.toLowerCase().includes(q) ||
-        v.note.toLowerCase().includes(q) || v.spots.some(spot => spot.toLowerCase().includes(q))),
-    );
+        v.note.toLowerCase().includes(q) ||
+        v.spots.some((spot) => spot.toLowerCase().includes(q))
+      );
+    });
   }, [records, scopeTab, isOverseas, filter, query]);
 
   const timelineGroups = useMemo(() => {
@@ -452,13 +472,20 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
       else if (m.isOngoing || (m.delta !== null && m.delta >= 0)) upcoming.push(t);
       else undecided.push(t);
     }
-    const mergedCompleted = [...completed, ...mapVisits].sort((a, b) => {
+    const plannedVisits = mapVisits.filter((v) => v.planned);
+    const completedVisits = mapVisits.filter((v) => !v.planned);
+    const mergedUpcoming = [...upcoming, ...plannedVisits].sort((a, b) => {
+      const da = a.isMapVisit ? a.date : (a.basic?.travelDate || "");
+      const db = b.isMapVisit ? b.date : (b.basic?.travelDate || "");
+      return da.localeCompare(db);
+    });
+    const mergedCompleted = [...completed, ...completedVisits].sort((a, b) => {
       const da = a.isMapVisit ? a.date : (a.basic?.travelDate || "");
       const db = b.isMapVisit ? b.date : (b.basic?.travelDate || "");
       return db.localeCompare(da);
     });
     return [
-      { key: "upcoming", title: "떠날 여행", items: upcoming },
+      { key: "upcoming", title: "떠날 여행", items: mergedUpcoming },
       { key: "undecided", title: "날짜 미정", items: undecided },
       { key: "completed", title: "지난 여행", items: mergedCompleted },
     ].filter((g) => g.items.length > 0);
@@ -823,11 +850,12 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         visitedCityMeta={visitedCityMeta}
         selection={footprint}
         onSelection={setFootprint}
+        onEditingChange={onVisitEditingChange}
         onToggleVisited={onToggleVisited}
         onVisitPhotos={onVisitPhotos}
         photosOnline={photosOnline}
         onOpenTrip={select}
-        onCreateInCity={(prov, city) => add(prov, OVERSEAS_AREAS.includes(prov) ? "overseas" : "domestic", city)}
+        onCreateInCity={(prov, city) => add(prov, records.overseas.includes(prov) ? "overseas" : "domestic", city)}
         embedded
         compact={isWide}
       />
@@ -884,6 +912,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                       key={tab.id}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
+                      aria-selected={active}
                       onPress={() => switchTab(tab.id)}
                       style={{
                         flexDirection: "row",

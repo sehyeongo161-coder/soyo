@@ -107,9 +107,9 @@ test("storage events merge behind pending writes without changing the active tri
  remote.selectedId=remote.destinations[1].id;
  let release,saved;
  const queue={current:new Promise(resolve=>{release=resolve})},latestData={current:local};
- const build=new Function('key','queue','commonStored','latestData','formRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
+ const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
  source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
- const handler=build('key',queue,{current:base},latestData,{current:null},{current:null},()=>{},
+ const handler=build('key',queue,{current:base},latestData,{current:null},{current:false},{current:null},()=>{},
  {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeStates,{current:null},syncPayload);
  handler({key:'key',newValue:JSON.stringify(remote)});
  assert.equal(saved,undefined);release();await queue.current;
@@ -125,8 +125,8 @@ test("cloud restore rolls storage back if a form opens during the write",async()
  const formRef={current:null},writes=[];
  const storage={setItem:async(k,v)=>{writes.push([k,JSON.parse(v)]);if(k==='key'&&writes.length===2)formRef.current={};}};
  const body=source.slice(source.indexOf('  async function restoreCloud('),source.indexOf('  if (loadFailed)'));
- const restore=new Function('queue','formRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N',body+';return restoreCloud')(
- {current:Promise.resolve()},formRef,{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{});
+ const restore=new Function('queue','formRef','visitEditingRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N',body+';return restoreCloud')(
+ {current:Promise.resolve()},formRef,{current:false},{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{});
  await assert.rejects(restore(remote,syncPayload(local)),/local-changed/);
  assert.deepEqual(writes.at(-1),['key',local]);
 });

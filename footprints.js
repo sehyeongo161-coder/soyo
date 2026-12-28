@@ -1,5 +1,5 @@
 const mapData = require("./koreaCitiesMap.json");
-const { isTripCompleted, visitTripId, isOverseasTrip, OVERSEAS_AREAS } = require("./model");
+const { isTripCompleted, visitTripId, findVisitTrip, isOverseasTrip, OVERSEAS_AREAS, offset } = require("./model");
 
 const METRO_PROVINCES = new Set([
   "서울",
@@ -35,6 +35,15 @@ function stripUnit(name) {
     .replace(/(특별시|광역시|특별자치시|특별자치도|시|군)$/, "");
 }
 
+function matchesCityToken(text, cityName) {
+  const base = stripUnit(cityName);
+  if (!base) return false;
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // 앞뒤가 문자열 끝·공백·구분자이거나 시/군이 붙는 경우만 매칭해 "여주인공" 같은 부분 문자열 오인을 막는다.
+  const re = new RegExp(`(?:^|[\\s·,/\\-()\\[\\]])${escaped}(?:시|군)?(?:$|[\\s·,/\\-()\\[\\]])`);
+  return re.test(text);
+}
+
 function matchTripCityId(trip) {
   if (!trip || !trip.province) return null;
   const prov = trip.province;
@@ -53,14 +62,18 @@ function matchTripCityId(trip) {
 
   const tripName = String(trip.name || "").trim();
   if (tripName) {
-    const byName = provCities.find((c) => {
-      const base = stripUnit(c.city);
-      return base && tripName.includes(base);
-    });
+    const byName = provCities.find((c) => matchesCityToken(tripName, c.city));
     if (byName) return byName.id;
   }
 
   return null;
+}
+
+function isFutureVisit(visit) {
+  const d = typeof visit?.date === "string" ? visit.date.trim() : "";
+  if (!d) return false;
+  const delta = offset(d);
+  return delta !== null && delta > 0;
 }
 
 function getCityVisits(entry) {
@@ -75,6 +88,7 @@ function getCityVisits(entry) {
 }
 
 const provinces = REGION_GROUPS.flatMap(group => group.provinces || []);
+const domesticProvinces = new Set(provinces);
 const citiesById = new Map(mapData.cities.map(city => [city.id, city]));
 
 function emptyStats() {
@@ -82,12 +96,15 @@ function emptyStats() {
 }
 
 // 여행과 수동 방문을 한 번씩만 집계한다. 시·군이 불분명한 여행은 도 전체에만 포함한다.
-function footprintIndex(trips, visitedCities, meta) {
+function footprintIndex(trips = [], visitedCities = [], meta = {}) {
+  const safeTrips = Array.isArray(trips) ? trips : [];
+  const safeVisited = Array.isArray(visitedCities) ? visitedCities : [];
+  const safeMeta = meta && typeof meta === "object" ? meta : {};
   const areas = Object.create(null);
   const cities = Object.create(null);
   const overseas = new Set(OVERSEAS_AREAS);
-  const ids = new Set(trips.map(t => t.id));
-  for (const trip of trips) {
+  const ids = new Set(safeTrips.map(t => t.id));
+  for (const trip of safeTrips) {
     const province = trip.province;
     if (!province) continue;
     const foreign = isOverseasTrip(trip);
@@ -100,19 +117,22 @@ function footprintIndex(trips, visitedCities, meta) {
       stats[status]++;
     }
   }
-  const checked = new Set(visitedCities);
-  for (const cityId of new Set([...checked, ...Object.keys(meta)])) {
-    const [province, city] = cityId.split(":");
+  const checked = new Set(safeVisited);
+  for (const cityId of new Set([...checked, ...Object.keys(safeMeta)])) {
+    const [province, city] = String(cityId).split(":");
     if (!province || !city) continue;
-    const records = getCityVisits(meta[cityId]);
+    if (!domesticProvinces.has(province)) overseas.add(province);
+    const records = getCityVisits(safeMeta[cityId]);
     if (!records.length && !checked.has(cityId)) continue;
     const visits = records.length ? records : [{ legacyCheck: true }];
     for (const visit of visits) {
       if (ids.has(visitTripId(cityId, visit))) continue;
-      const row = { ...visit, cityId, city };
+      if (!visit.legacyCheck && findVisitTrip(safeTrips, cityId, visit)) continue;
+      const future = isFutureVisit(visit);
+      const row = { ...visit, cityId, city, ...(future ? { planned: true } : {}) };
       for (const stats of [areas[province] ??= emptyStats(), cities[cityId] ??= emptyStats()]) {
         stats.visits.push(row);
-        stats.visited++;
+        stats[future ? "planned" : "visited"]++;
       }
     }
   }
@@ -122,4 +142,4 @@ function footprintIndex(trips, visitedCities, meta) {
   return { areas, cities, overseas: [...overseas] };
 }
 
-module.exports = { provinces, REGION_GROUPS, regionGroupOf, citiesById, getCityVisits, footprintIndex };
+module.exports = { provinces, REGION_GROUPS, regionGroupOf, citiesById, getCityVisits, isFutureVisit, footprintIndex };

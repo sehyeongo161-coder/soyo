@@ -11,24 +11,35 @@ const CLEAN_MAP_STYLES=[
 ];
 
 // 지도 좌표와 경로는 그대로 둔다. 선택한 핀, 일정 번호, 후보 순으로 빈 자리를 찾는다.
+// 일정 마커(56x34)와 후보 마커(32x32) 모두 1칸부터 유효하게 분산되도록 가로/세로 간격을 맞춘다.
 const offsets = [[0,0]];
-for (let ring=1; ring<=3; ring++) {
+for (let ring=1; ring<=5; ring++) {
   for (let x=-ring; x<=ring; x++) for (let y=-ring; y<=ring; y++) {
-    if (Math.max(Math.abs(x),Math.abs(y))===ring) offsets.push([x*40,y*40]);
+    if (Math.max(Math.abs(x),Math.abs(y))===ring) offsets.push([x*64,y*42]);
   }
 }
 offsets.sort(([x,y],[a,b])=>x*x+y*y-a*a-b*b);
 function layoutPins(pins,width,height) {
  const placed=[];
  const sorted=[...pins].sort((a,b)=>b.priority-a.priority);
+ const fits=(x,y,u,v,w,h)=>{
+   if((u||v) && (x+u<w/2+4 || x+u>width-w/2-4 || y+v<h/2+74 || y+v>height-h/2-68))return false;
+   return !placed.some(p=>Math.abs(x+u-p.x)<(w+p.w)/2+5 && Math.abs(y+v-p.y)<(h+p.h)/2+5);
+ };
  for (const pin of sorted) {
    const {x,y,w,h}=pin;
-   let dx=0,dy=0;
+   let dx=0,dy=0,found=false;
    if(x>=0&&y>=0&&x<=width&&y<=height){
      for(const [u,v] of offsets){
-       if((u||v) && (x+u<w/2+4 || x+u>width-w/2-4 || y+v<h/2+74 || y+v>height-h/2-68))continue;
-       if(placed.some(p=>Math.abs(x+u-p.x)<(w+p.w)/2+5 && Math.abs(y+v-p.y)<(h+p.h)/2+5))continue;
-       dx=u;dy=v;break;
+       if(fits(x,y,u,v,w,h)){dx=u;dy=v;found=true;break;}
+     }
+     // 격자가 포화된 밀집 구간에서도 원점 겹침을 피하도록 나선 반경으로 확장 탐색한다.
+     if(!found){
+       for(let k=0;k<72;k++){
+         const angle=k*2.4, r=42+Math.floor(k/6)*22;
+         const u=Math.round(Math.cos(angle)*r), v=Math.round(Math.sin(angle)*r);
+         if(fits(x,y,u,v,w,h)){dx=u;dy=v;found=true;break;}
+       }
      }
      placed.push({x:x+dx,y:y+dy,w,h});
    }
@@ -69,6 +80,17 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
    const panes=this.getPanes();
    (panes?.overlayMouseTarget||panes?.overlayLayer)?.appendChild(div);
   }
+  refreshAnchor(){
+   if(!this.div)return false;
+   const proj=this.getProjection();
+   if(!proj)return false;
+   const latLng=new g.LatLng(position.lat,position.lng);
+   const pixel=proj.fromLatLngToContainerPixel(latLng);
+   if(!pixel)return false;
+   this.soyoAnchor={x:pixel.x,y:pixel.y,priority:zIndex,move:this.move,
+     w:this.size.w,h:this.size.h};
+   return true;
+  }
   draw(){
    if(!this.div)return;
    const proj=this.getProjection();
@@ -78,12 +100,7 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
    if(!pt)return;
    this.div.style.left=Math.round(pt.x)+"px";
    this.div.style.top=Math.round(pt.y)+"px";
-   const pixel=proj.fromLatLngToContainerPixel(latLng);
-   if(pixel){
-     this.soyoAnchor={x:pixel.x,y:pixel.y,priority:zIndex,move:this.move,
-       w:this.size.w,h:this.size.h};
-     requestLayout();
-   }
+   if(this.refreshAnchor())requestLayout();
   }
   onRemove(){
    if(this.div&&this.div.parentNode)this.div.parentNode.removeChild(this.div);
@@ -111,7 +128,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
   ...(useCleanOverlay?{styles:CLEAN_MAP_STYLES}:{mapId:"DEMO_MAP_ID"}),
  };
  const map=new g.Map(root,mapOptions);
- let options=initial,markers=[],lines=[],handles=[],disposed=false;
+ let options=initial,markers=[],lines=[],handles=[],mapHandles=[],disposed=false,userMoved=false,inFit=false;
  let pendingFrame=null;
  const requestLayout=()=>{
    if(pendingFrame!==null||disposed)return;
@@ -120,6 +137,17 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
      layoutPins(markers.map(m=>m.soyoAnchor).filter(Boolean),root.clientWidth,root.clientHeight);
    });
  };
+ if(typeof map.addListener==="function"){
+   mapHandles.push(map.addListener("dragstart",()=>{userMoved=true;}));
+   mapHandles.push(map.addListener("zoom_changed",()=>{if(!inFit)userMoved=true;}));
+   // 팬 이동 후 화면에 새로 들어오거나 경계에서 벗어난 핀의 분산 오프셋을 재계산한다.
+   mapHandles.push(map.addListener("idle",()=>{
+     if(!useCleanOverlay||disposed)return;
+     let updated=false;
+     for(const m of markers)if(m.refreshAnchor?.())updated=true;
+     if(updated)requestLayout();
+   }));
+ }
  const info=new g.InfoWindow({headerDisabled:true,disableAutoPan:true});
  const makeLabel=(title,onOpen)=>{
    const label=document.createElement("span");
@@ -157,14 +185,20 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    lines.forEach(l=>l.setMap(null));lines=[];
  }
  function fit(){
-   const stops=options.stops||[],candidates=options.candidates||[],all=[...stops,...candidates];
-   const active=stops.find(s=>s.n===options.focus)||candidates.find(s=>s.id===options.focusCandidate);
-   if(active){map.setCenter(latLng(active.p));map.setZoom(16)}
-   else if(all.length>1&&new Set(all.map(s=>String(s.p))).size>1){
-     const bounds=new g.LatLngBounds();all.forEach(s=>bounds.extend(latLng(s.p)));
-     map.fitBounds(bounds,routePadding(root.clientHeight));
-     handles.push(g.event.addListenerOnce(map,"idle",()=>{if(map.getZoom()>16)map.setZoom(16)}));
-   }else{map.setCenter(latLng(all[0]?.p||options.center));map.setZoom(all.length?15:options.zoom||12)}
+   inFit=true;
+   userMoved=false;
+   try{
+     const stops=options.stops||[],candidates=options.candidates||[],all=[...stops,...candidates];
+     const active=stops.find(s=>s.n===options.focus)||candidates.find(s=>s.id===options.focusCandidate);
+     if(active){map.setCenter(latLng(active.p));map.setZoom(16)}
+     else if(all.length>1&&new Set(all.map(s=>String(s.p))).size>1){
+       const bounds=new g.LatLngBounds();all.forEach(s=>bounds.extend(latLng(s.p)));
+       map.fitBounds(bounds,routePadding(root.clientHeight));
+       handles.push(g.event.addListenerOnce(map,"idle",()=>{inFit=true;try{if(map.getZoom()>16)map.setZoom(16)}finally{inFit=false}}));
+     }else{map.setCenter(latLng(all[0]?.p||options.center));map.setZoom(all.length?15:options.zoom||12)}
+   }finally{
+     inFit=false;
+   }
  }
  function update(next){
    if(disposed)return;
@@ -217,9 +251,20 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    }
    if(!next.keepCamera)fit();
  }
- const observer=new ResizeObserver(()=>{g.event.trigger(map,"resize");fit()});
+ const observer=new ResizeObserver(()=>{
+   g.event.trigger(map,"resize");
+   // 사용자가 지도를 움직였거나 위치 선택/카메라 고정 중이면 시점을 초기화하지 않고 핀 분산만 다시 맞춘다.
+   if(options.keepCamera||options.pick||userMoved){
+     if(useCleanOverlay){
+       for(const m of markers)m.refreshAnchor?.();
+       requestLayout();
+     }
+     return;
+   }
+   fit();
+ });
  observer.observe(root);
  update(initial);
- return {map,update,dispose(){disposed=true;clear();observer.disconnect();g.event.clearInstanceListeners(map);root.replaceChildren()}};
+ return {map,update,dispose(){disposed=true;clear();mapHandles.forEach(h=>h.remove());mapHandles=[];observer.disconnect();g.event.clearInstanceListeners(map);root.replaceChildren()}};
 }
 module.exports={drawGoogle,CLEAN_MAP_STYLES,layoutPins};

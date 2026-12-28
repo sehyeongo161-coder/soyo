@@ -143,7 +143,9 @@ export function injectWebStyles() {
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1")
   ) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const rawBase = String(process.env.EXPO_PUBLIC_BASE_URL || "").trim().replace(/^\/+|\/+$/g, "");
+    const basePath = rawBase ? `/${rawBase}/` : "/";
+    navigator.serviceWorker.register(`${basePath}sw.js`, { scope: basePath }).catch(() => {});
   }
 }
 
@@ -178,6 +180,13 @@ export function TossPressable({
   };
 
   const activeBg = pressed ? (pressBg || hoverBg) : hovered ? hoverBg : null;
+  const webAria = Platform.OS === "web" && accessibilityState ? {
+    ...(accessibilityState.selected !== undefined
+      ? (accessibilityRole === "button" ? { "aria-pressed": !!accessibilityState.selected } : { "aria-selected": !!accessibilityState.selected })
+      : null),
+    ...(accessibilityState.expanded !== undefined ? { "aria-expanded": !!accessibilityState.expanded } : null),
+    ...(accessibilityState.checked !== undefined ? { "aria-checked": accessibilityState.checked } : null),
+  } : null;
 
   return (
     <AnimatedPressable
@@ -185,6 +194,7 @@ export function TossPressable({
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
+      {...webAria}
       style={[style,activeBg?{backgroundColor:activeBg}:null,
         {transform:[{scale:Platform.OS==="web"?(pressed?scaleTo:1):scale}]},webTransition("transform, background-color",TIME.press),Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
@@ -350,6 +360,7 @@ export function SegmentedControl({ options, value, onChange, style }) {
             key={opt}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
+            aria-selected={active}
             onPress={() => onChange(opt)}
             style={{
               flex: 1,

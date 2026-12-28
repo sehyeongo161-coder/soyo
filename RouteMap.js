@@ -28,15 +28,21 @@ const pts=stops.map(x=>x.p)
 const all=[...stops,...candidates]
 const fitPts=all.map(x=>x.p)
 const active=stops.find(x=>x.n===focus)||candidates.find(x=>x.id===focusCandidate)
+let userMoved=false,inFit=false
 function fit(){
  if(map.getSize().y<120)return
- if(active)map.setView(active.p,16,{animate:false})
- else if(new Set(fitPts.map(String)).size>1){
-  const edge=Math.min(104,Math.floor(map.getSize().y*.3))
-  map.fitBounds(fitPts,{paddingTopLeft:[45,edge],paddingBottomRight:[65,edge],maxZoom:16,animate:false})
- }
- else map.setView(fitPts[0]||center,fitPts.length?15:zoom,{animate:false})
+ inFit=true;userMoved=false
+ try{
+  if(active)map.setView(active.p,16,{animate:false})
+  else if(new Set(fitPts.map(String)).size>1){
+   const edge=Math.min(104,Math.floor(map.getSize().y*.3))
+   map.fitBounds(fitPts,{paddingTopLeft:[45,edge],paddingBottomRight:[65,edge],maxZoom:16,animate:false})
+  }
+  else map.setView(fitPts[0]||center,fitPts.length?15:zoom,{animate:false})
+ }finally{inFit=false}
 }
+map.on('dragstart',()=>{userMoved=true})
+map.on('zoomstart',()=>{if(!inFit)userMoved=true})
 map.setView(center,zoom)
 fit()
 map.attributionControl.addAttribution('<a target="_blank" href="https://openfreemap.org">OpenFreeMap</a> · © <a target="_blank" href="https://openmaptiles.org/">OpenMapTiles</a> · © <a target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
@@ -71,14 +77,15 @@ const pins=all.map(s=>{
   m.openPopup()
   sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id}:{n:s.n}})
  })
- if(s===active)m.openPopup()
  return m
 })
 let leaders=[]
 function spread(){
  leaders.forEach(l=>l.remove());leaders=[]
  const taken=[]
- pins.forEach((m,i)=>{
+ const order=all.map((_,i)=>i).sort((a,b)=>(all[b]===active?1:0)-(all[a]===active?1:0))
+ order.forEach(i=>{
+ const m=pins[i]
  const a=map.latLngToLayerPoint(m.getLatLng())
  let q=a
  for(let k=0;k<180&&taken.some(b=>Math.abs(b.x-q.x)<markerWidth+3&&Math.abs(b.y-q.y)<markerHeight+3);k++){
@@ -89,12 +96,17 @@ function spread(){
  if(q!==a)leaders.push(L.polyline([m.getLatLng(),map.layerPointToLatLng(q)],{color:all[i].candidate?'#806F5C':tint,weight:1.5,interactive:false}).addTo(map))
  const offset=q.subtract(a)
  m.setIcon(badge(all[i],[offset.x,offset.y]))
- if(m.getPopup())m.getPopup().options.offset=[offset.x,offset.y-18]
+ if(m.getPopup()){
+  m.getPopup().options.offset=[offset.x,offset.y-18]
+  if(m.isPopupOpen&&m.isPopupOpen())m.getPopup().update()
+ }
  })
 }
 map.on('zoomend',spread);spread()
+const activeIdx=all.indexOf(active)
+if(activeIdx>=0)pins[activeIdx].openPopup()
 let timer
-new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{fit();spread()},130)}).observe(document.getElementById('map'))
+new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{if(!pick&&!userMoved)fit();spread()},130)}).observe(document.getElementById('map'))
 if(pick){
  let marker=data.initialPin?L.marker(data.initialPin,{icon:badge({n:"+",markerHtml:pickMarkerHtml},[0,0]),interactive:false}).addTo(map):null
  map.on('click',e=>{

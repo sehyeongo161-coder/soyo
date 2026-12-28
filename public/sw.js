@@ -1,4 +1,4 @@
-const CACHE_NAME = "soyo-pwa-v7";
+const CACHE_NAME = "soyo-pwa-v8";
 // 하위 경로(/soyo/)에 배포돼도 동작하도록 서비스 워커 스코프를 기준 경로로 사용한다.
 const BASE = self.registration.scope;
 const BASE_PATH = new URL(BASE).pathname;
@@ -55,7 +55,9 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (
           response.ok &&
-          (url.pathname.startsWith(BASE_PATH + "_expo/") || url.pathname.startsWith(BASE_PATH + "icons/"))
+          (url.pathname.startsWith(BASE_PATH + "_expo/") ||
+            url.pathname.startsWith(BASE_PATH + "assets/") ||
+            url.pathname.startsWith(BASE_PATH + "icons/"))
         ) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});

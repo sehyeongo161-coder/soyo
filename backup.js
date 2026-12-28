@@ -46,6 +46,49 @@ function repairTrip(t, i) {
   }
   return out;
 }
+function repairVisit(x, i, seenIds) {
+  const out = {};
+  let id = typeof x.id === "string" && x.id.trim()
+    ? x.id.trim()
+    : x.id !== undefined && x.id !== null && scalar(x.id) && String(x.id).trim()
+      ? String(x.id).trim()
+      : "v-" + (i + 1);
+  if (seenIds) {
+    while (seenIds.has(id)) id += "-copy";
+    seenIds.add(id);
+  }
+  out.id = id;
+  for (const k of ["date", "endDate", "note"]) {
+    if (x[k] === undefined || x[k] === null) continue;
+    if (!scalar(x[k])) continue;
+    const val = String(x[k]).trim();
+    if (val) out[k] = val;
+  }
+  if (Array.isArray(x.spots)) {
+    const spots = x.spots.filter(s => s !== null && s !== undefined && scalar(s)).map(s => String(s).trim()).filter(Boolean);
+    if (spots.length) out.spots = spots;
+  }
+  return out;
+}
+function repairCityMetaEntry(entry) {
+  if (Array.isArray(entry.visits)) {
+    const seen = new Set();
+    const visits = entry.visits.filter(isObject).map((v, i) => repairVisit(v, i, seen));
+    return { ...entry, visits };
+  }
+  const out = repairRecord(entry, 0);
+  for (const k of ["date", "endDate", "note"]) {
+    if (out[k] !== undefined && out[k] !== null && typeof out[k] !== "string") {
+      out[k] = scalar(out[k]) ? String(out[k]).trim() : "";
+    }
+  }
+  if (out.spots !== undefined) {
+    out.spots = Array.isArray(out.spots)
+      ? out.spots.filter(s => s !== null && s !== undefined && scalar(s)).map(s => String(s).trim()).filter(Boolean)
+      : [];
+  }
+  return out;
+}
 // 일부가 손상된 저장본도 읽을 수 있는 내용은 살린다.
 function repairState(state) {
   if (!isObject(state) || !Array.isArray(state.destinations)) return state;
@@ -70,7 +113,7 @@ function repairState(state) {
   }
   if (out.visitedCities !== undefined) out.visitedCities = Array.isArray(out.visitedCities) ? out.visitedCities.filter(x => typeof x === "string" && x) : [];
   if (out.visitedCityMeta !== undefined) out.visitedCityMeta = Object.fromEntries(Object.entries(isObject(out.visitedCityMeta) ? out.visitedCityMeta : {})
-    .filter(([, v]) => isObject(v)).map(([k, v]) => [k, Array.isArray(v.visits) ? {...v, visits:repairList(v.visits)} : repairRecord(v, 0)]));
+    .filter(([, v]) => isObject(v)).map(([k, v]) => [k, repairCityMetaEntry(v)]));
   return JSON.stringify(out) === JSON.stringify(state) ? state : out;
 }
 function validateState(state) {

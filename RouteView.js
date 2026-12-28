@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/refs -- 네이티브 WebView가 같은 HTML 객체 참조를 유지해야 카메라만 바뀐 렌더에서 지도가 새로고침되지 않는다. */
 import React,{useRef} from 'react'
 import {WebView} from 'react-native-webview'
 export default function RouteView({html,onPick,onSelect,keepCamera,nonCameraKey}){

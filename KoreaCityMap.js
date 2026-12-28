@@ -56,10 +56,12 @@ function parseYmd(str) {
 }
 
 function formatVisitRange(meta) {
-  if (!meta?.date) return "";
-  const start = meta.date.replaceAll("-", ".");
-  if (meta.endDate && meta.endDate > meta.date) {
-    return `${start} ~ ${meta.endDate.replaceAll("-", ".")}`;
+  const rawDate = typeof meta?.date === "string" ? meta.date : "";
+  const rawEnd = typeof meta?.endDate === "string" ? meta.endDate : "";
+  if (!rawDate) return "";
+  const start = rawDate.replaceAll("-", ".");
+  if (rawEnd && rawEnd > rawDate) {
+    return `${start} ~ ${rawEnd.replaceAll("-", ".")}`;
   }
   return start;
 }
@@ -97,6 +99,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
   };
 
   const handleDayPress = (ymd) => {
+    if (ymd > today.ymd) return;
     if (!startDate || (startDate && endDate)) {
       onChange(ymd, "");
       return;
@@ -191,18 +194,22 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
               const isEnd = ymd === endDate;
               const isInRange = !!(startDate && endDate && ymd > startDate && ymd < endDate);
               const isToday = ymd === today.ymd;
+              const isFuture = ymd > today.ymd;
               const active = isStart || isEnd;
               return (
                 <Pressable
                   key={ymd}
+                  disabled={isFuture}
                   accessibilityRole="button"
-                  accessibilityLabel={ymd}
+                  accessibilityLabel={isFuture ? `${ymd} (미래 날짜 선택 불가)` : ymd}
+                  accessibilityState={{ disabled: isFuture, selected: active }}
                   onPress={() => handleDayPress(ymd)}
                   style={{
                     flex: 1,
                     height: 34,
                     alignItems: "center",
                     justifyContent: "center",
+                    opacity: isFuture ? 0.32 : 1,
                     backgroundColor: isInRange ? theme.greenSoft : "transparent",
                     borderRadius: isInRange ? 0 : 99,
                   }}
@@ -286,11 +293,13 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
     };
 
     const onWheel = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
       const cur = viewRef.current;
       const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
       const nextZoom = clampVal(Math.round(cur.zoom * factor * 100) / 100, 1, 4);
+      // 100% 배율에서 아래로 스크롤하는 등 배율 변화가 없으면 페이지 스크롤을 막지 않는다.
+      if (nextZoom === cur.zoom) return;
+      e.preventDefault();
+      e.stopPropagation();
       if (nextZoom <= 1.01) {
         setView({ zoom: 1, x: 0, y: 0 });
         return;
@@ -594,9 +603,13 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           justifyContent: "center",
           backgroundColor: "#D5EFF1",
           position: "relative",
-          cursor: dragging ? "grabbing" : "grab",
-          userSelect: "none",
-          touchAction: view.zoom > 1 ? "none" : "pan-y",
+          ...(Platform.OS === "web"
+            ? {
+                cursor: dragging ? "grabbing" : "grab",
+                userSelect: "none",
+                touchAction: view.zoom > 1 ? "none" : "pan-y",
+              }
+            : null),
         }}
       >
         <View
@@ -700,20 +713,26 @@ export default function KoreaCityMap({
   onToggleVisited,
   onOpenTrip,
   onCreateInCity,
+  onEditingChange,
   selection, onSelection, photosOnline,
   embedded = false,
   compact = false,
 }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideModal = winWidth >= 820;
-  const { province, cityId: selectedId, group: zoomProv, view } = selection;
+  const { province, cityId: selectedId, group: zoomProv, view, seq } = selection;
   const [choosingCity, setChoosingCity] = useState(false);
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [showCityList, setShowCityList] = useState(false);
   const [citySearch, setCitySearch] = useState({ region: "전국", text: "" });
   const [editingVisit, setEditingVisit] = useState(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
   const suppressClickRef = useRef(false);
+  useEffect(() => {
+    onEditingChange?.(!!editingVisit);
+  }, [editingVisit, onEditingChange]);
+  useEffect(() => () => { onEditingChange?.(false); }, [onEditingChange]);
   const { cities: tripCityStats, areas, overseas } = records;
   const foreign = province ? overseas.includes(province) : !!selection.foreign;
   const domesticKeys = areas["기타"] ? [...provinces, "기타"] : provinces;
@@ -888,7 +907,7 @@ export default function KoreaCityMap({
                       stroke={stroke}
                       strokeWidth={strokeWidth}
                       strokeLinejoin="round"
-                      style={{ cursor: "pointer" }}
+                      style={Platform.OS === "web" ? { cursor: "pointer" } : undefined}
                       {...(Platform.OS === "web"
                         ? { onPress: null, onClick: () => !suppressClickRef.current && handleCityPress(c) }
                         : { onPress: () => !suppressClickRef.current && handleCityPress(c) })}
@@ -920,7 +939,7 @@ export default function KoreaCityMap({
                       dominantBaseline="central"
                       alignmentBaseline="central"
                       pointerEvents="none"
-                      style={{ pointerEvents: "none", userSelect: "none" }}
+                      style={Platform.OS === "web" ? { pointerEvents: "none", userSelect: "none" } : undefined}
                     >
                       {label}
                     </SvgText>
@@ -966,9 +985,10 @@ export default function KoreaCityMap({
       cardRef.current?.scrollIntoView?.({block: "nearest", inline: "nearest"});
     });
     return () => cancelAnimationFrame(frame);
-  }, [province, selectedId, view, fullscreen, isEditingSelected, choosingCity]);
+  }, [province, selectedId, view, seq, fullscreen, isEditingSelected, choosingCity]);
 
   const openVisitEditor = (cityObj, targetVisit = null) => {
+    setConfirmDeleteKey(null);
     setEditingVisit({
       cityId: cityObj.id,
       visitId: targetVisit?.id || null,
@@ -992,42 +1012,30 @@ export default function KoreaCityMap({
     const cleanNote = note.trim();
     const hasContent = !!(cleanDate || cleanEnd || cleanSpots.length || cleanNote);
 
-    let nextVisits = existing;
     if (!hasContent && (visitId || existing.length)) {
       setEditingVisit({ ...editingVisit, error: "날짜나 장소, 메모 중 하나를 입력해 주세요." });
       return;
     }
-    if (visitId) {
-      nextVisits = existing.map((v) =>
-            v.id === visitId
-              ? { id: visitId, date: cleanDate, endDate: cleanEnd, spots: cleanSpots, note: cleanNote }
-              : v,
-          );
-    } else if (hasContent) {
-      nextVisits = [
-        {
-          id: "v-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-          date: cleanDate,
-          endDate: cleanEnd,
-          spots: cleanSpots,
-          note: cleanNote,
-        },
-        ...existing,
-      ];
-    }
-    onToggleVisited(cityId, { visits: nextVisits });
+    onToggleVisited(cityId, {
+      upsertVisit: {
+        id: visitId || (hasContent ? "v-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6) : ""),
+        date: cleanDate,
+        endDate: cleanEnd,
+        spots: cleanSpots,
+        note: cleanNote,
+      },
+    });
     setEditingVisit(null);
   };
 
   const removeSingleVisit = (cityId, visitId) => {
     if (!onToggleVisited) return;
-    const existing = getCityVisits(visitedCityMeta[cityId]);
-    const nextVisits = existing.filter((v) => v.id !== visitId);
-    if (nextVisits.length === 0) {
+    setConfirmDeleteKey(null);
+    if (!visitId) {
       onToggleVisited(cityId, null);
-    } else {
-      onToggleVisited(cityId, { visits: nextVisits });
+      return;
     }
+    onToggleVisited(cityId, { removeVisitId: visitId });
   };
 
   const renderSelectionCard = (closeOnAction = false) =>
@@ -1215,40 +1223,65 @@ export default function KoreaCityMap({
                     </Text>
                   )}
                 </View>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-                  {onVisitPhotos && !v.legacyCheck && (
-                    <TossPressable
-                      accessibilityLabel="방문 기록에 사진 담기"
-                      onPress={() => {
-                        if (closeOnAction) setFullscreen(false);
-                        onVisitPhotos(v.cityId, v);
-                      }}
-                      hoverBg={theme.greenSoftHover}
-                      style={{ flexDirection: "row", gap: 4, height: 32, paddingHorizontal: 9, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}
-                    >
-                      <Icon name="camera" size={13} color={theme.greenDark} />
-                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>사진</Text>
-                    </TossPressable>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
+                  {confirmDeleteKey === (v.cityId + ":" + (v.id || "check")) ? (
+                    <>
+                      <TossPressable
+                        accessibilityLabel="삭제 취소"
+                        onPress={() => setConfirmDeleteKey(null)}
+                        hoverBg={theme.inputBg}
+                        style={{ height: 34, paddingHorizontal: 10, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>취소</Text>
+                      </TossPressable>
+                      <TossPressable
+                        accessibilityLabel="방문 기록 삭제 확인"
+                        onPress={() => removeSingleVisit(v.cityId, v.id)}
+                        hoverBg={theme.dangerSoft}
+                        style={{ height: 34, paddingHorizontal: 11, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.dangerSoft }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: theme.danger }}>삭제 확인</Text>
+                      </TossPressable>
+                    </>
+                  ) : (
+                    <>
+                      {onVisitPhotos && !v.legacyCheck && (
+                        <TossPressable
+                          accessibilityLabel="방문 기록에 사진 담기"
+                          onPress={() => {
+                            if (closeOnAction) setFullscreen(false);
+                            onVisitPhotos(v.cityId, v);
+                          }}
+                          hoverBg={theme.greenSoftHover}
+                          style={{ flexDirection: "row", gap: 4, height: 34, paddingHorizontal: 10, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}
+                        >
+                          <Icon name="camera" size={13} color={theme.greenDark} />
+                          <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>사진</Text>
+                        </TossPressable>
+                      )}
+                      <TossPressable
+                        accessibilityLabel="방문 기록 수정"
+                        hitSlop={6}
+                        onPress={() => {
+                          choose(province, v.cityId);
+                          openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v);
+                        }}
+                        hoverBg={theme.inputBg}
+                        style={{ width: 36, height: 36, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <Icon name="edit-2" size={14} color={theme.inkSub} />
+                      </TossPressable>
+                      <TossPressable
+                        accessibilityLabel="방문 기록 삭제"
+                        hitSlop={6}
+                        onPress={() => setConfirmDeleteKey(v.cityId + ":" + (v.id || "check"))}
+                        hoverBg={theme.dangerSoft}
+                        style={{ width: 36, height: 36, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <Icon name="x" size={15} color={theme.gray} />
+                      </TossPressable>
+                    </>
                   )}
-                  <TossPressable
-                    accessibilityLabel="방문 기록 수정"
-                    onPress={() => {
-                      choose(province, v.cityId);
-                      openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v);
-                    }}
-                    hoverBg={theme.inputBg}
-                    style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
-                  >
-                    <Icon name="edit-2" size={13} color={theme.inkSub} />
-                  </TossPressable>
-                  <TossPressable
-                    accessibilityLabel="방문 기록 삭제"
-                    onPress={() => removeSingleVisit(v.cityId, v.id)}
-                    hoverBg={theme.dangerSoft}
-                    style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
-                  >
-                    <Icon name="x" size={14} color={theme.gray} />
-                  </TossPressable>
                 </View>
               </View>
             ))}

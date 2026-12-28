@@ -15,7 +15,7 @@ import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, mark
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { View, Text, Pressable, ScrollView, TextInput, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -180,6 +180,15 @@ function Planner() {
   const [form, F] = useState(null);
   const formRef = useRef(null);
   useEffect(() => { formRef.current = form; }, [form]);
+  const [visitEditing, setVisitEditing] = useState(false);
+  const visitEditingRef = useRef(false);
+  const handleVisitEditingChange = useCallback((editing) => {
+    const flag = !!editing;
+    visitEditingRef.current = flag;
+    setVisitEditing(flag);
+  }, []);
+  const [homeTab, setHomeTab] = useState("trips");
+  const [footprint, setFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
   const externalRef = useRef(null);
   const pendingExternal = useRef(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -192,7 +201,7 @@ function Planner() {
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
-  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form);
+  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const [photoDayView, setPhotoDayView] = useState("all");
@@ -240,15 +249,30 @@ function Planner() {
     if (!data) return;
     if (externalRef.current === data) return;
     queue.current = queue.current.then(async () => {
-      await AsyncStorage.setItem(key, JSON.stringify(data));
-      commonStored.current = data;
-      if ((data.visitedCities && data.visitedCities.length > 0) || (data.visitedCityMeta && Object.keys(data.visitedCityMeta).length > 0)) {
+      let toWrite = data;
+      // 같은 브라우저의 다른 탭이 그사이 저장한 변경이 있으면 마지막 공통 기준(commonStored)으로 합쳐 덮어쓰기를 막는다.
+      try {
+        const storedRaw = await AsyncStorage.getItem(key);
+        if (storedRaw && commonStored.current) {
+          const storedState = syncStatePlaces(validateState(repairState(JSON.parse(storedRaw))));
+          if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
+            const merged = mergeStates(commonStored.current, data, storedState).state;
+            toWrite = merged;
+            latestData.current = merged;
+            externalRef.current = merged;
+            setData(merged);
+          }
+        }
+      } catch {}
+      await AsyncStorage.setItem(key, JSON.stringify(toWrite));
+      commonStored.current = toWrite;
+      if ((toWrite.visitedCities && toWrite.visitedCities.length > 0) || (toWrite.visitedCityMeta && Object.keys(toWrite.visitedCityMeta).length > 0)) {
         // 기존 영구 발자취 백업과 합쳐서 저장(축소/덮어쓰기 방지)
         let prevFp = {};
         try { prevFp = JSON.parse((await AsyncStorage.getItem(footprintsBackupKey)) || "{}") || {}; } catch {}
-        const mergedCities = [...new Set([...(Array.isArray(prevFp.visitedCities) ? prevFp.visitedCities : []), ...(data.visitedCities || [])])];
+        const mergedCities = [...new Set([...(Array.isArray(prevFp.visitedCities) ? prevFp.visitedCities : []), ...(toWrite.visitedCities || [])])];
         const mergedMeta = { ...(prevFp.visitedCityMeta || {}) };
-        for (const [cid, entry] of Object.entries(data.visitedCityMeta || {})) {
+        for (const [cid, entry] of Object.entries(toWrite.visitedCityMeta || {})) {
           mergedMeta[cid] = entry;
         }
         await AsyncStorage.setItem(
@@ -265,14 +289,14 @@ function Planner() {
       if (e.key !== key || !e.newValue) return;
       try {
         const parsed = syncStatePlaces(validateState(repairState(JSON.parse(e.newValue))));
-        if (formRef.current) {
+        if (formRef.current || visitEditingRef.current) {
           // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
           pendingExternal.current = { base: pendingExternal.current?.base || commonStored.current || latestData.current, value: parsed };
           return;
         }
         queue.current = queue.current.then(async () => {
           const base = commonStored.current || latestData.current;
-          if (formRef.current) {
+          if (formRef.current || visitEditingRef.current) {
             pendingExternal.current = { base, value: parsed };
             return;
           }
@@ -293,18 +317,18 @@ function Planner() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
-    if (form || !pendingExternal.current) return;
+    if (form || visitEditing || !pendingExternal.current) return;
     const { base, value } = pendingExternal.current;
     pendingExternal.current = null;
     set(current => mergeStates(base, current, value).state);
-  }, [form]);
+  }, [form, visitEditing]);
   useEffect(() => {
     scroll.current?.scrollTo({
       y: 0,
       animated: false
     });
   }, [page, data?.selectedId]);
-  function isEditing() { return !!formRef.current; }
+  function isEditing() { return !!formRef.current || visitEditingRef.current; }
   async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
@@ -317,11 +341,11 @@ function Planner() {
       };
     }
     const work=queue.current.then(async()=>{
-      if(formRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
-      if(formRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(key,JSON.stringify(next));
-      if(formRef.current||syncPayload(latestData.current)!==expected){
+      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected){
         await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
       }
       // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
@@ -946,6 +970,69 @@ function Planner() {
     set((current) => {
       const prev = Array.isArray(current.visitedCities) ? current.visitedCities : [];
       const prevMeta = current.visitedCityMeta && typeof current.visitedCityMeta === "object" ? current.visitedCityMeta : {};
+      const normalizeVisitItem = (v, i = 0) => {
+        const id = typeof v.id === "string" && v.id ? v.id : makeId() + "-" + i;
+        const date = typeof v.date === "string" ? v.date.trim() : "";
+        const endDate = typeof v.endDate === "string" ? v.endDate.trim() : "";
+        const note = typeof v.note === "string" ? v.note.trim() : "";
+        const spots = Array.isArray(v.spots)
+          ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
+          : [];
+        return {
+          id,
+          ...(date ? { date } : {}),
+          ...(endDate && endDate !== date ? { endDate } : {}),
+          ...(spots.length ? { spots } : {}),
+          ...(note ? { note } : {}),
+        };
+      };
+      const existingVisitsOf = (entry) => {
+        if (!entry || typeof entry !== "object") return [];
+        if (Array.isArray(entry.visits)) return entry.visits;
+        if (entry.date || entry.endDate || entry.note || entry.spots?.length) {
+          return [normalizeVisitItem({ id: "legacy-v1", ...entry })];
+        }
+        return [];
+      };
+      // 개별 방문 기록을 최신 상태(current) 기준으로 원자적으로 삭제한다.
+      if (meta && typeof meta === "object" && typeof meta.removeVisitId === "string") {
+        const currentVisits = existingVisitsOf(prevMeta[cityId]);
+        const nextVisits = currentVisits.filter((v) => v.id !== meta.removeVisitId);
+        const nextMeta = { ...prevMeta };
+        if (nextVisits.length) {
+          nextMeta[cityId] = { visits: nextVisits };
+          return { ...current, visitedCities: prev.includes(cityId) ? prev : [...prev, cityId], visitedCityMeta: nextMeta };
+        }
+        delete nextMeta[cityId];
+        return { ...current, visitedCities: prev.filter((x) => x !== cityId), visitedCityMeta: nextMeta };
+      }
+      // 개별 방문 기록을 최신 상태(current) 기준으로 원자적으로 추가/수정해 동시 편집 유실을 막는다.
+      if (meta && typeof meta === "object" && meta.upsertVisit && typeof meta.upsertVisit === "object") {
+        const currentVisits = existingVisitsOf(prevMeta[cityId]);
+        const clean = normalizeVisitItem(meta.upsertVisit);
+        const hasContent = !!(clean.date || clean.endDate || clean.note || clean.spots?.length);
+        const nextList = prev.includes(cityId) ? prev : [...prev, cityId];
+        const nextMeta = { ...prevMeta };
+        if (meta.upsertVisit.id) {
+          const found = currentVisits.some((v) => v.id === clean.id);
+          const nextVisits = found
+            ? currentVisits.map((v) => (v.id === clean.id ? clean : v))
+            : hasContent
+              ? [clean, ...currentVisits]
+              : currentVisits;
+          if (nextVisits.length) nextMeta[cityId] = { visits: nextVisits };
+          else delete nextMeta[cityId];
+          return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };
+        }
+        if (hasContent) {
+          nextMeta[cityId] = { visits: [clean, ...currentVisits] };
+        } else if (currentVisits.length) {
+          nextMeta[cityId] = { visits: currentVisits };
+        } else {
+          delete nextMeta[cityId];
+        }
+        return { ...current, visitedCities: nextList, visitedCityMeta: nextMeta };
+      }
       // meta === null 이거나, meta 없이 이미 체크된 도시를 다시 누르면 체크 해제
       if (meta === null || (meta === undefined && prev.includes(cityId))) {
         const nextMeta = { ...prevMeta };
@@ -962,22 +1049,7 @@ function Planner() {
         if (Array.isArray(meta.visits)) {
           const visits = meta.visits
             .filter((v) => v && typeof v === "object")
-            .map((v, i) => {
-              const id = typeof v.id === "string" && v.id ? v.id : makeId() + "-" + i;
-              const date = typeof v.date === "string" ? v.date.trim() : "";
-              const endDate = typeof v.endDate === "string" ? v.endDate.trim() : "";
-              const note = typeof v.note === "string" ? v.note.trim() : "";
-              const spots = Array.isArray(v.spots)
-                ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
-                : [];
-              return {
-                id,
-                ...(date ? { date } : {}),
-                ...(endDate && endDate !== date ? { endDate } : {}),
-                ...(spots.length ? { spots } : {}),
-                ...(note ? { note } : {}),
-              };
-            })
+            .map((v, i) => normalizeVisitItem(v, i))
             .filter((v) => v.date || v.endDate || v.note || v.spots?.length);
           if (visits.length) nextMeta[cityId] = { visits };
           else delete nextMeta[cityId];
@@ -1009,7 +1081,7 @@ function Planner() {
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <View style={{flexDirection:"row",gap:isDesktop?16:width<380?8:12}}>
-      {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
+      {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} aria-selected={mode===tab} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
         style={{minHeight:44,justifyContent:"center",borderBottomWidth:3,borderColor:mode===tab?theme.danger:"transparent",paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"900":"600",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
@@ -1152,7 +1224,7 @@ function Planner() {
         else delete dailyPhotos[k];
       }
       return { ...current, dailyPhotos };
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

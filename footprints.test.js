@@ -43,3 +43,33 @@ test("metro and overseas visits share the same counters and keep the right scope
   assert.equal(data.areas.대구.visited, 1);
   assert.ok(data.overseas.includes("일본"));
 });
+
+test("deduplicates regular trip matching same date/city, avoids substring false positives, and classifies future visits and non-standard overseas", () => {
+  // 1. 일반 여행과 같은 날짜·시군의 수동 방문은 2회로 중복 집계하지 않는다.
+  const regular = create("구례", "전남", 2, "구례군");
+  regular.basic.travelDate = "2024-11-01";
+  regular.basic.status = "여행 완료";
+  const sameDay = footprintIndex([regular], ["전남:구례군"], {
+    "전남:구례군": { visits: [{ id: "manual-1", date: "2024-11-01" }] },
+  });
+  assert.equal(sameDay.areas.전남.visited, 1);
+  assert.equal(sameDay.cities["전남:구례군"].visited, 1);
+  assert.equal(sameDay.cities["전남:구례군"].visits.length, 0);
+
+  // 2. 시군 없는 여행 제목의 부분 문자열("여주인공")을 여주시로 오인하지 않는다.
+  const ambig = create("여주인공 테마 여행", "경기", 1);
+  const ambigRes = footprintIndex([ambig], [], {});
+  assert.equal(ambigRes.areas.경기.planned, 1);
+  assert.equal(ambigRes.cities["경기:여주시"], undefined);
+
+  // 3. 미래 날짜 수동 방문은 완료가 아닌 예정으로 집계하고, 기본 인자 없이도 안전하게 동작한다.
+  const futureRes = footprintIndex([], ["전남:구례군", "스위스:스위스"], {
+    "전남:구례군": { visits: [{ id: "fut", date: "2099-05-01" }] },
+    "스위스:스위스": { visits: [{ id: "ch", date: "2024-07-10" }] },
+  });
+  assert.equal(futureRes.areas.전남.visited, 0);
+  assert.equal(futureRes.areas.전남.planned, 1);
+  assert.equal(futureRes.areas.전남.visits[0].planned, true);
+  assert.ok(futureRes.overseas.includes("스위스"));
+  assert.deepEqual(footprintIndex().areas, Object.create(null));
+});

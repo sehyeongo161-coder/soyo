@@ -306,18 +306,22 @@ async function erase(id, inCloud) {
   }
   await withDb("readwrite", (files) => { files.delete(id + ":full"); files.delete(id + ":thumb"); });
 }
-function uploadMessage(error) {
+function uploadMessage(error, op = "upload") {
   if (error?.code === "missing-photo") return error.message;
-  if (error?.code === "permission-denied") return "사진 공동 저장 권한이 아직 없어요. 사진은 이 기기에 저장되어 있어요.";
+  if (error?.code === "permission-denied") return op === "erase"
+    ? "사진 공동 삭제 권한이 아직 없어요. 잠시 후 다시 시도할게요."
+    : "사진 공동 저장 권한이 아직 없어요. 사진은 이 기기에 저장되어 있어요.";
   if (error?.code === "resource-exhausted") return "오늘 쓸 수 있는 무료 저장 한도를 넘었어요. 나중에 이어서 올릴게요.";
-  return "사진을 올리지 못했어요. 인터넷이 연결되면 다시 올릴게요.";
+  return op === "erase"
+    ? "사진 정리를 마치지 못했어요. 인터넷이 연결되면 다시 시도할게요."
+    : "사진을 올리지 못했어요. 인터넷이 연결되면 다시 올릴게요.";
 }
 // 밀린 추가·삭제를 처리하고 남은 장수를 알려 준다. getContext는 그때그때 최신 상태를 돌려준다.
 let working = null, again = false;
 export function runUploads(getContext, onChange) {
   if (working) { again = true; return working; }
   working = (async () => {
-    let error = "", pending = 0;
+    let error = "", pending = 0, failedJobs = 0, lastOp = "upload";
     try {
       const jobs = await withDb("readonly", (files, list) => list.getAll());
       const waitingPut = (job) => getContext().shared && job.op === "put" && getContext().ids.has(job.id);
@@ -327,24 +331,27 @@ export function runUploads(getContext, onChange) {
         const { ids, shared, canUpload, settled } = getContext();
         const step = nextStep(job, { used: ids.has(job.id), canUpload: shared && canUpload, settled: !shared || (canUpload && settled), now: Date.now() });
         if (step === "wait") continue;
+        lastOp = step === "erase" ? "erase" : "upload";
         try {
           if (step === "upload") await upload(job.id);
           if (step === "erase") await erase(job.id, shared);
         } catch (failure) {
+          failedJobs++;
           // 권한·한도·연결 문제는 모두 똑같이 실패하므로 멈추고, 한 장만의 문제면 다음 사진을 이어서 올린다.
           if (!navigator.onLine || ["permission-denied", "resource-exhausted", "unavailable", "unauthenticated"].includes(failure?.code)) throw failure;
-          error = uploadMessage(failure);
+          error = uploadMessage(failure, lastOp);
           continue;
         }
         await finishJob(job);
         if (step === "upload") onChange({ pending: pending = Math.max(0, pending - 1), error });
       }
     } catch (failure) {
-      error = uploadMessage(failure);
+      failedJobs++;
+      error = uploadMessage(failure, lastOp);
     } finally {
       working = null;
     }
-    const result = { pending, error: pending ? error : "" };
+    const result = { pending, error: (pending || failedJobs) ? error : "" };
     onChange(result);
     // 처리하는 동안 추가된 사진을 이어서 올린다.
     if (again) { again = false; return runUploads(getContext, onChange); }

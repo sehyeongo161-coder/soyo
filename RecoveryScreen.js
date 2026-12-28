@@ -39,6 +39,8 @@ export default function RecoveryScreen({ storageKeys, onRetry }) {
     try {
       await preserve().catch(() => {});
       await AsyncStorage.setItem(storageKeys[0], JSON.stringify(backup));
+      // 과거 백업이 기존 동기화 기준(META_KEY)으로 자동 업로드돼 최신 클라우드를 덮어쓰지 않도록 기준을 초기화한다.
+      if (storageKeys[2]) await AsyncStorage.removeItem(storageKeys[2]);
       reopen();
     } catch { setMessage("백업을 복원하지 못했어요. 다시 시도해 주세요."); }
   };
