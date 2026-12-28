@@ -188,7 +188,7 @@ async function placeWithin(promise, ms) {
   }
 }
 
-function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, onDraftChange, today }) {
+function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
@@ -220,14 +220,6 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     onEditingChange?.(key, true);
     return () => onEditingChange?.(key, false);
   }, [active, key, onEditingChange]);
-
-  // 빈 칸에 쓰던 글이 있으면 부모가 이 카드를 계속 보여 준다.
-  const hasDraft = !entry && !!(note.trim() || place.trim());
-  useEffect(() => {
-    if (!hasDraft) return undefined;
-    onDraftChange?.(key, true);
-    return () => onDraftChange?.(key, false);
-  }, [hasDraft, key, onDraftChange]);
 
   // 다른 사진으로 교체·이동·삭제되면 무조건 동기화하고, 빈 칸이었거나 같은 사진(편집본 포함)이면 입력 중인 초안을 보호한다.
   useEffect(() => {
@@ -478,7 +470,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [view, setView] = useState(ALL_PHOTOS);
   const [conflictMsg, setConflictMsg] = useState("");
   const [batchNotice, setBatchNotice] = useState({ ok: "", error: "" });
-  const [dayModeByDate, setDayModeByDate] = useState({});
 
   // 날짜 자동 분류 일괄 업로드 상태
   const [batchItems, setBatchItems] = useState([]);
@@ -493,10 +484,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   // 새로 고르거나 비울 때마다 올려, 이전 묶음의 작업이 새 묶음이나 저장 상태를 건드리지 못하게 한다.
   const batchGenRef = useRef(0);
   const [editingCards, setEditingCards] = useState({});
-  const [draftCards, setDraftCards] = useState({});
-  const handleCardDraft = useCallback((cardKey, drafting) => {
-    setDraftCards(prev => ({ ...prev, [cardKey]: drafting }));
-  }, []);
   const handleCardEditing = useCallback((cardKey, editing) => {
     setEditingCards(prev => ({ ...prev, [cardKey]: editing }));
   }, []);
@@ -776,7 +763,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     }
   };
 
-  const [year, month, dayNum] = date.split("-").map(Number);
+  const [year, month] = date.split("-").map(Number);
   const prefix = date.slice(0, 7);
   const start = new Date(year, month - 1, 1).getDay();
   const length = new Date(year, month, 0).getDate();
@@ -808,35 +795,14 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
 
   const hasTogether = !!entries[dailyKey(date, TOGETHER_OWNER)];
   const soloRecorded = PHOTO_OWNERS.filter(name => !!entries[dailyKey(date, name)]);
-  const hasSolo = soloRecorded.length > 0;
-  const isTripDay = !!tripPlaceForDate(getData?.()?.destinations || [], date);
-  const explicitMode = dayModeByDate[date];
-  const dayMode = explicitMode || (hasTogether ? "together" : hasSolo ? "solo" : isTripDay ? "together" : "solo");
-
-  const owners = (() => {
-    if (view !== ALL_PHOTOS) return [view];
-    const base = dayMode === "together" ? [TOGETHER_OWNER] : [...PHOTO_OWNERS];
-    const extra = [];
-    // 이미 올라온 다른 슬롯 사진이 숨겨지지 않도록 함께 보여 준다.
-    if (entries[date]) extra.push("");
-    if (hasTogether && !base.includes(TOGETHER_OWNER)) extra.unshift(TOGETHER_OWNER);
-    for (const name of soloRecorded) {
-      if (!base.includes(name)) extra.push(name);
-    }
-    // 다른 기기의 사진으로 모드가 저절로 바뀌어도 쓰던 글이 있는 칸은 닫지 않는다.
-    if (!explicitMode) for (const name of DAILY_OWNERS) {
-      if (draftCards[dailyKey(date, name)] && !base.includes(name) && !extra.includes(name)) extra.push(name);
-    }
-    return [...extra, ...base];
-  })();
+  // 칸이 늘 같은 자리에 있어야 쓰던 글이 사라지지 않는다. 미분류는 사진이 있을 때만 보여 준다.
+  const owners = view !== ALL_PHOTOS ? [view] : [...(entries[date] ? [""] : []), ...DAILY_OWNERS];
   const taken = DAILY_OWNERS.filter(name => entries[dailyKey(date, name)]);
 
   const handleAssigned = (targetOwner) => {
     if (targetOwner === TOGETHER_OWNER) {
-      setDayModeByDate(prev => ({ ...prev, [date]: "together" }));
       if (PHOTO_OWNERS.includes(view)) setView(TOGETHER_OWNER);
     } else if (PHOTO_OWNERS.includes(targetOwner)) {
-      setDayModeByDate(prev => ({ ...prev, [date]: "solo" }));
       if (view === TOGETHER_OWNER) setView(targetOwner);
     }
   };
@@ -1110,32 +1076,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         </>}
       </View>
       {recap && <Album {...{ photos, view, canDownload, open }}/>}
-      {!recap && view === ALL_PHOTOS && (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 2 }}>
-          <Text style={label(14, c.ink)}>{month}월 {dayNum}일</Text>
-          <View style={{ flexDirection: "row", backgroundColor: c.inputBg, borderRadius: 10, padding: 3, gap: 3 }}>
-            {[
-              { id: "together", text: "함께" },
-              { id: "solo", text: "각자" },
-            ].map(opt => {
-              const active = dayMode === opt.id;
-              return <TossPressable
-                key={opt.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => setDayModeByDate(prev => ({ ...prev, [date]: opt.id }))}
-                style={{
-                  ...tapArea,
-                  borderRadius: 8,
-                  backgroundColor: active ? c.gold : "transparent",
-                }}
-              >
-                <Text style={label(12.5, active ? c.ink : c.inkSub)}>{opt.text}</Text>
-              </TossPressable>;
-            })}
-          </View>
-        </View>
-      )}
       {!!conflictMsg && <Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text>}
       {!recap && owners.map(owner => {
         const entry = entries[dailyKey(date, owner)];
@@ -1146,7 +1086,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}
-          onDraftChange={handleCardDraft}
           today={today === date}
         />;
       })}
