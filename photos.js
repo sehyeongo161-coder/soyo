@@ -7,12 +7,14 @@ const MAX_PHOTOS = 2000;
 const GRACE = 7 * DAY;
 // 둘이 같은 계정을 쓰므로, 누구 사진인지는 올릴 때 고른 이름으로 남긴다.
 const PHOTO_OWNERS = ["세현", "장금"];
+const TOGETHER_OWNER = "함께";
+const DAILY_OWNERS = [TOGETHER_OWNER, ...PHOTO_OWNERS];
 const ALL_PHOTOS = "전체";
-// 하루 사진은 사람별 키로 두어야 기기 간 병합이 각자 따로 된다. 날짜만 있는 키는 주인을 모르는 예전 기록이다.
+// 하루 사진은 사람별(또는 둘이 함께) 키로 두어야 기기 간 병합이 각자 따로 된다. 날짜만 있는 키는 주인을 모르는 예전 기록이다.
 const dailyKey = (date, owner) => owner ? date + "/" + owner : date;
 function parseDailyKey(key) {
   const [date, owner, ...rest] = String(key).split("/");
-  if (rest.length || !dated(date) || (owner !== undefined && !PHOTO_OWNERS.includes(owner))) return null;
+  if (rest.length || !dated(date) || (owner !== undefined && !DAILY_OWNERS.includes(owner))) return null;
   return {date, owner: owner || ""};
 }
 
@@ -25,10 +27,22 @@ const photoIds = state => new Set([
   ...Object.values(state?.dailyPhotos || {}).filter(isPhoto).map(p => p.id),
 ]);
 
-// 사진 파일 앞부분에서 촬영 시각을 읽는다. 카메라가 적은 현지 시각이라 시간대를 바꾸지 않는다.
+// 사진 파일 앞부분에서 촬영 시각과 GPS 좌표를 읽는다.
+function findExifStart(view) {
+  // JPEG와 HEIC 모두 "Exif\0\0" 다음에 TIFF 구조가 이어진다.
+  for (let i = 0; i + 14 < view.byteLength; i++) {
+    if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
+    const start = i + 6;
+    const order = view.getUint16(start);
+    if (order !== 0x4949 && order !== 0x4d4d) continue;
+    const little = order === 0x4949;
+    if (view.getUint16(start + 2, little) !== 42) continue;
+    return { start, little };
+  }
+  return null;
+}
 function readTakenAt(buffer) {
   const view = new DataView(buffer);
-  // JPEG와 HEIC 모두 "Exif\0\0" 다음에 TIFF 구조가 이어진다.
   for (let i = 0; i + 14 < view.byteLength; i++) {
     if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
     try {
@@ -60,6 +74,123 @@ function readTiff(view, start) {
   const root = u32(4), exif = find(root, 0x8769);
   // 0x9003은 촬영 시각, 0x0132는 파일이 바뀐 시각이다.
   return (exif && text(find(u32(exif + 8), 0x9003))) || text(find(root, 0x0132));
+}
+// EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 실패하거나 좌표가 없으면 null.
+function readExifGps(buffer) {
+  if (!buffer || buffer.byteLength < 20) return null;
+  const view = new DataView(buffer);
+  const header = findExifStart(view);
+  if (!header) return null;
+  const { start, little } = header;
+  try {
+    const u16 = at => view.getUint16(start + at, little);
+    const u32 = at => view.getUint32(start + at, little);
+    const find = (dir, tag) => {
+      const count = u16(dir);
+      for (let i = 0; i < count; i++) if (u16(dir + 2 + i * 12) === tag) return dir + 2 + i * 12;
+      return 0;
+    };
+    const root = u32(4);
+    const gpsPtr = find(root, 0x8825);
+    if (!gpsPtr) return null;
+    const gpsDir = u32(gpsPtr + 8);
+    const latRefEntry = find(gpsDir, 0x0001);
+    const latEntry = find(gpsDir, 0x0002);
+    const lngRefEntry = find(gpsDir, 0x0003);
+    const lngEntry = find(gpsDir, 0x0004);
+    if (!latEntry || !lngEntry) return null;
+    const readDms = (entry) => {
+      const off = u32(entry + 8);
+      if (start + off + 24 > view.byteLength) return NaN;
+      const rat = (k) => {
+        const num = u32(off + k * 8), den = u32(off + k * 8 + 4);
+        return den ? num / den : NaN;
+      };
+      return rat(0) + rat(1) / 60 + rat(2) / 3600;
+    };
+    const latRef = latRefEntry ? String.fromCharCode(view.getUint8(start + latRefEntry + 8)).toUpperCase() : "N";
+    const lngRef = lngRefEntry ? String.fromCharCode(view.getUint8(start + lngRefEntry + 8)).toUpperCase() : "E";
+    let lat = readDms(latEntry);
+    let lng = readDms(lngEntry);
+    if (latRef === "S") lat = -lat;
+    if (lngRef === "W") lng = -lng;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+    return [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
+  } catch {
+    return null;
+  }
+}
+
+const KR_PROVINCE_SHORT = {
+  서울특별시: "서울", 부산광역시: "부산", 대구광역시: "대구", 인천광역시: "인천",
+  광주광역시: "광주", 대전광역시: "대전", 울산광역시: "울산", 세종특별자치시: "세종",
+  경기도: "경기", 강원특별자치도: "강원", 강원도: "강원",
+  충청북도: "충북", 충청남도: "충남",
+  전북특별자치도: "전북", 전라북도: "전북", 전라남도: "전남",
+  경상북도: "경북", 경상남도: "경남", 제주특별자치도: "제주", 제주도: "제주",
+};
+function shortenKrRegion(name) {
+  const s = String(name || "").trim();
+  return KR_PROVINCE_SHORT[s] || s;
+}
+// 역지오코딩 응답(Nominatim 또는 BigDataCloud)에서 보기 좋은 짧은 장소명을 만든다.
+function formatReversePlace(data) {
+  if (!data || typeof data !== "object") return "";
+  const parts = [];
+  const push = (v) => {
+    const s = shortenKrRegion(v);
+    if (!s || parts.includes(s) || parts.some(p => p.includes(s) || s.includes(p))) return;
+    parts.push(s);
+  };
+  if (data.address && typeof data.address === "object") {
+    const a = data.address;
+    const isKr = String(a.country_code || "").toLowerCase() === "kr";
+    if (isKr) {
+      push(a.city || a.province || a.state);
+      push(a.county || a.borough || a.city_district);
+      const local = a.neighbourhood || a.quarter || a.suburb || a.town || a.village;
+      if (local) {
+        // 예: "서울 성동구 성수동" 대신 "서울 성수동"처럼 간결하게 줄인다.
+        if (parts.length >= 2) parts.pop();
+        push(local);
+      }
+      if (typeof data.name === "string" && data.name.trim() && !/^\d/.test(data.name.trim()) && parts.length < 2) {
+        push(data.name.trim());
+      }
+    } else {
+      push(a.country);
+      push(a.city || a.town || a.state || a.province);
+      if (parts.length < 2) push(a.borough || a.suburb || a.neighbourhood || a.village);
+    }
+  } else {
+    const isKr = String(data.countryCode || "").toUpperCase() === "KR";
+    if (isKr) {
+      push(data.principalSubdivision || data.city);
+      push(data.locality || data.city);
+    } else {
+      push(data.countryName);
+      push(data.city || data.locality || data.principalSubdivision);
+    }
+  }
+  return parts.slice(0, 2).join(" ").slice(0, 60);
+}
+// 해당 날짜가 진행 중인 여행 기간에 속하면 여행 지역명을 기본 장소로 제안한다.
+function tripPlaceForDate(trips, date) {
+  if (!Array.isArray(trips) || !dated(date)) return "";
+  const targetMs = Date.parse(date);
+  for (const t of trips) {
+    const start = t?.basic?.travelDate || "";
+    if (!dated(start)) continue;
+    const startMs = Date.parse(start);
+    const len = Math.max(1, Array.isArray(t.days) ? t.days.length : 1);
+    const endMs = startMs + (len - 1) * DAY;
+    if (targetMs >= startMs && targetMs <= endMs) {
+      const region = [shortenKrRegion(t.province), String(t.municipality || "").trim()].filter(Boolean).join(" ");
+      return (region || String(t.name || "").trim()).slice(0, 60);
+    }
+  }
+  return "";
 }
 
 const dateOf = time => { const date = String(time || "").slice(0, 10); return dated(date) ? date : ""; };
@@ -148,4 +279,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};

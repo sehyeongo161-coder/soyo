@@ -1,6 +1,6 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDocFromServer, onSnapshot, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
-const { readTakenAt, fitSize, removalJob, nextStep } = require("./photos");
+const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, fitSize, removalJob, nextStep } = require("./photos");
 const { makeId } = require("./seed");
 
 export const PHOTOS_SUPPORTED = true;
@@ -201,10 +201,16 @@ function localTime(ms) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
-export async function addPhoto(file) {
-  let takenAt = readTakenAt(await step("read", 60, () => file.slice(0, 524288).arrayBuffer()));
-  // HEIC는 촬영 정보가 파일 뒤쪽에 있을 수 있다.
-  if (!takenAt && /hei[cf]/i.test(file.type + file.name)) takenAt = readTakenAt(await step("read", 60, () => file.arrayBuffer()));
+export async function addPhoto(file, { readGps = false } = {}) {
+  const headBuf = await step("read", 60, () => file.slice(0, 524288).arrayBuffer());
+  let takenAt = readTakenAt(headBuf);
+  let gps = readGps ? readExifGps(headBuf) : null;
+  // HEIC는 촬영 정보·GPS가 파일 뒤쪽에 있을 수 있다.
+  if ((!takenAt || (readGps && !gps)) && /hei[cf]/i.test(file.type + file.name)) {
+    const fullBuf = await step("read", 60, () => file.arrayBuffer());
+    if (!takenAt) takenAt = readTakenAt(fullBuf);
+    if (readGps && !gps) gps = readExifGps(fullBuf);
+  }
   const image = await step("open", 60, () => decode(file));
   const full = await step("shrink", 60, () => shrink(image, image.naturalWidth, image.naturalHeight, FULL_EDGE, MAX_FULL_BYTES));
   const thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
@@ -217,7 +223,83 @@ export async function addPhoto(file) {
     files.put(thumb.bytes, id + ":thumb");
     jobs.put({ id, op: "put", at });
   }));
-  return { id, width: full.width, height: full.height, addedAt: at, ...(takenAt ? { takenAt } : { savedAt: localTime(file.lastModified) }) };
+  return {
+    id,
+    width: full.width,
+    height: full.height,
+    addedAt: at,
+    ...(takenAt ? { takenAt } : { savedAt: localTime(file.lastModified) }),
+    ...(gps ? { gps } : {}),
+  };
+}
+async function fetchJsonWithTimeout(url, ms = 4000) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: controller?.signal, headers: { Accept: "application/json" } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export async function reverseGeocode(gps) {
+  if (!Array.isArray(gps) || gps.length !== 2) return "";
+  const [lat, lng] = gps;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "";
+  const nom = await fetchJsonWithTimeout(
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=ko&zoom=16`,
+    4000,
+  );
+  const fromNom = formatReversePlace(nom);
+  if (fromNom) return fromNom;
+  const bdc = await fetchJsonWithTimeout(
+    `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=ko`,
+    4000,
+  );
+  return formatReversePlace(bdc);
+}
+export function detectCurrentLocation(timeoutMs = 5000) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (val) => { if (!done) { done = true; resolve(val); } };
+    const timer = setTimeout(() => finish(null), timeoutMs + 500);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clearTimeout(timer);
+          const lat = pos?.coords?.latitude, lng = pos?.coords?.longitude;
+          finish(Number.isFinite(lat) && Number.isFinite(lng) ? [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5] : null);
+        },
+        () => { clearTimeout(timer); finish(null); },
+        { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 300000 },
+      );
+    } catch {
+      clearTimeout(timer);
+      finish(null);
+    }
+  });
+}
+// 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역 → 3) 오늘 사진이면 현재 기기 위치.
+export async function resolvePhotoPlace({ gps, date, today, trips }) {
+  if (gps) {
+    const byGps = await reverseGeocode(gps);
+    if (byGps) return byGps;
+  }
+  const byTrip = tripPlaceForDate(trips, date);
+  if (byTrip) return byTrip;
+  if (date && today && date === today) {
+    const current = await detectCurrentLocation(4500);
+    if (current) {
+      const byCur = await reverseGeocode(current);
+      if (byCur) return byCur;
+    }
+  }
+  return "";
 }
 export async function removePhotos(ids) {
   if (!ids.length) return;

@@ -109,7 +109,10 @@ function repairState(state) {
     const entries = isObject(out.dailyPhotos) ? Object.entries(out.dailyPhotos) : [];
     out.dailyPhotos = Object.fromEntries(entries
       .filter(([key, p]) => parseDailyKey(key) && hasId(p) && /^[a-z0-9]+$/i.test(p.id))
-      .map(([key, p]) => [key, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "" }]));
+      .map(([key, p]) => {
+        const place = typeof p.place === "string" ? p.place.trim().slice(0, 60) : "";
+        return [key, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "", ...(place ? { place } : {}) }];
+      }));
   }
   if (out.visitedCities !== undefined) out.visitedCities = Array.isArray(out.visitedCities) ? out.visitedCities.filter(x => typeof x === "string" && x) : [];
   if (out.visitedCityMeta !== undefined) out.visitedCityMeta = Object.fromEntries(Object.entries(isObject(out.visitedCityMeta) ? out.visitedCityMeta : {})

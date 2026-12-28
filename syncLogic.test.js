@@ -27,10 +27,10 @@ test("featured trip is shared without changing the trip open on either device",(
  assert.equal(syncPayload(unpinned),baseline.payload);
  assert.equal(readPayload(syncPayload(unpinned),first.id).featuredTripId,undefined);
 });
-test("a v9 client that only rewrites known fields preserves the featured trip",()=>{
+test("a v10 client that only rewrites known fields preserves the featured trip",()=>{
  const state=createInitialState(),target=state.destinations[1].id;
  const {version,destinations}=JSON.parse(syncPayload({...state,featuredTripId:target}));
- assert.equal(version,9);
+ assert.equal(version,10);
  assert.equal(destinations.filter(t=>t.isFeaturedTrip).length,1);
  assert.equal(state.destinations[1].isFeaturedTrip,undefined);
  destinations[1].name="변경한 여행";
@@ -84,7 +84,7 @@ test("public workspace never uses an account ID; new default device automaticall
  assert.equal(isPristine(withFootprints),false);
  const metaOnly={...first,visitedCityMeta:{"서울:서울":{visits:[{id:"v1",date:"2026-05-01",spots:["롯데월드"]}]}}};
  const payload=JSON.parse(syncPayload(metaOnly));
- assert.equal(payload.version,9);
+ assert.equal(payload.version,10);
  assert.deepEqual(payload.visitedCities,["서울:서울"]);
  assert.deepEqual(payload.visitedCityMeta["서울:서울"].visits[0].spots,["롯데월드"]);
  assert.equal(readPayload(syncPayload(metaOnly),metaOnly.selectedId).version,7);
@@ -165,23 +165,23 @@ test("live updates ignore cache and pending writes, forward server snapshots, an
 });
 
 
-test("old payload versions stay readable while every new write is version 9",()=>{
+test("old payload versions stay readable while every new write is version 10",()=>{
  const {isLegacyPayload}=require("./syncLogic"),{validateState}=require("./backup");
  const state=require("./model").syncStatePlaces(createInitialState());
- for(const version of [7,8,9]){
+ for(const version of [7,8,9,10]){
   const payload=syncPayload(state,version);
   assert.equal(readPayload(payload,state.selectedId).version,7);
-  assert.equal(isLegacyPayload(payload),version<9);
+  assert.equal(isLegacyPayload(payload),version<10);
  }
- assert.equal(JSON.parse(syncPayload(state)).version,9);
- // 열려 있던 v8 앱은 8만 7로 바꿔 읽으므로 9는 거부한다.
- assert.throws(()=>validateState({...state,version:9}));
+ assert.equal(JSON.parse(syncPayload(state)).version,10);
+ // 열려 있던 v9 앱은 8·9만 7로 바꿔 읽으므로 10은 거부한다.
+ assert.throws(()=>validateState({...state,version:10}));
 });
 test("legacy cloud copies are compared in their own version",()=>{
  const {comparePayloads,decideSharedSync}=require("./syncLogic");
  const state=require("./model").syncStatePlaces(createInitialState());
- const changed={...state,dailyPhotos:{"2026-12-27/세현":{id:"s",note:""}}};
- for(const remoteVersion of [7,8,9])for(const baseVersion of [null,7,8,9]){
+ const changed={...state,dailyPhotos:{"2026-12-27/함께":{id:"s",note:"",place:"서울 성수동"}}};
+ for(const remoteVersion of [7,8,9,10])for(const baseVersion of [null,7,8,9,10]){
   const remote={revision:2,payload:syncPayload(state,remoteVersion)};
   const base=baseVersion&&{revision:2,payload:syncPayload(state,baseVersion)};
   const compare=local=>{

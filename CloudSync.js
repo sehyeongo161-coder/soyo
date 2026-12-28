@@ -94,7 +94,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
      if(!current()||!signedInRef.current)break;
      const remote=snap.exists()?(runAction==="push-force"?recordEnvelope:recordValue)(snap.data()):null;
      const remoteIsLegacy=!!remote&&isLegacyPayload(remote.payload);
-     // 전환기: 클라우드가 구버전(v7, v8)이면 v9로 승격해, 사람별 하루 사진을 지우는 구버전 기기의 덮어쓰기를 막는다
+     // 전환기: 클라우드가 구버전(v7~v9)이면 v10으로 승격해, 함께 사진과 장소 정보를 지우는 구버전 기기의 덮어쓰기를 막는다
      const {compareLocal,compareBase}=comparePayloads(state,local,remote,baseline.current);
      const choice=decideSharedSync(compareLocal,remote,compareBase,isPristine(state));
      if(runAction==="push-force"){

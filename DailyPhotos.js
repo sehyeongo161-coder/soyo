@@ -4,11 +4,29 @@ import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
 import { usePhotoUrl } from "./PhotoAlbum";
-import { pickPhotos, cancelPicking, addPhoto, removePhotos } from "./photoStore";
-const { photoIds, MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey } = require("./photos");
+import {
+  pickPhotos,
+  cancelPicking,
+  addPhoto,
+  removePhotos,
+  resolvePhotoPlace,
+  detectCurrentLocation,
+  reverseGeocode,
+} from "./photoStore";
+const {
+  photoIds,
+  MAX_PHOTOS,
+  PHOTO_OWNERS,
+  TOGETHER_OWNER,
+  DAILY_OWNERS,
+  ALL_PHOTOS,
+  dailyKey,
+  parseDailyKey,
+  tripPlaceForDate,
+} = require("./photos");
 
 const pad = n => String(n).padStart(2, "0");
-const localDay = (d = new Date()) => [d.getFullYear(), pad(d.getMonth()+1), pad(d.getDate())].join("-");
+const localDay = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
 const row = { flexDirection: "row", alignItems: "center", gap: 8 };
 const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 14, ...cardShadow };
 const label = (fontSize, color = c.ink) => ({ fontSize, color, fontWeight: "700" });
@@ -28,14 +46,17 @@ const printFrame = {
 };
 
 function Tape({ owner }) {
+  const together = owner === TOGETHER_OWNER;
   const second = owner === PHOTO_OWNERS[1];
+  const rotate = together ? "-1.5deg" : second ? "4deg" : "-4deg";
+  const fill = together || !owner ? c.gold : second ? "#FFAB97" : c.mint;
   return <View pointerEvents="none" style={{
-    position: "absolute", top: -9, alignSelf: "center", transform: [{ rotate: second ? "4deg" : "-4deg" }],
+    position: "absolute", top: -9, alignSelf: "center", transform: [{ rotate }],
   }}>
     <Svg width={62} height={18} viewBox="0 0 62 18" aria-hidden>
       <G opacity={0.92}>
         <Path d="M1 1H61L59 5L61 9L59 13L61 17H1L3 13L1 9L3 5Z"
-          fill={!owner ? c.gold : second ? "#FFAB97" : c.mint} stroke="#685237" strokeWidth={0.8}/>
+          fill={fill} stroke="#685237" strokeWidth={0.8}/>
         <Path d="M5 16L14 2M16 16L25 2M27 16L36 2M38 16L47 2M49 16L58 2"
           fill="none" stroke="white" strokeOpacity={0.55} strokeWidth={3}/>
       </G>
@@ -79,7 +100,8 @@ function Album({ photos, view, canDownload, open }) {
     </View>
     <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8 }}>
       {photos.map(({ day, owner, key, entry }, index) => {
-        const caption = Number(day.slice(-2)) + "일" + (view === ALL_PHOTOS ? " · " + (owner || "주인 미정") : "");
+        const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "주인 미정");
+        const caption = Number(day.slice(-2)) + "일" + (view === ALL_PHOTOS ? " · " + ownerTag : "");
         return <TossPressable key={key} accessibilityLabel={caption + " 사진 보기"}
           style={{ width: "50%", padding: 6, paddingTop: 10 }} onPress={() => open(day)}>
           <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
@@ -87,6 +109,10 @@ function Album({ photos, view, canDownload, open }) {
               <Picture id={entry.id} canDownload={canDownload}/>
             </View>
             <Text style={label(13, c.greenDark)}>{caption}</Text>
+            {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              <Icon name="map-pin" size={11} color={c.inkSub} />
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
+            </View>}
             {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
             <Tape owner={owner}/>
           </View>
@@ -96,13 +122,28 @@ function Album({ photos, view, canDownload, open }) {
   </View>;
 }
 
-function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, onConflict, today }) {
+function ownerTitle(owner) {
+  if (owner === TOGETHER_OWNER) return "둘이 함께한 한 장";
+  if (owner) return owner + "의 한 장";
+  return "주인 미정";
+}
+
+function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange, onConflict, today, todayDate }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
+  const [place, setPlace] = useState(entry?.place || "");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const [, m, d] = date.split("-").map(Number);
+
+  const buildEntry = (base, nextNote, nextPlace) => {
+    const cleanNote = nextNote.trim();
+    const cleanPlace = nextPlace.trim().slice(0, 60);
+    return { id: base.id, note: cleanNote, ...(cleanPlace ? { place: cleanPlace } : {}) };
+  };
+
   const save = async () => {
     setBusy("pick");
     setError("");
@@ -114,15 +155,27 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, on
         return;
       }
       setBusy("save");
-      const { id } = await addPhoto(file);
+      const { id, gps } = await addPhoto(file, { readGps: true });
+      const userEditedPlace = place.trim() && place.trim() !== (entry?.place || "");
+      let finalPlace = place.trim();
+      if (!userEditedPlace) {
+        setBusy("loc");
+        const detected = await resolvePhotoPlace({
+          gps,
+          date,
+          today: todayDate,
+          trips: getData()?.destinations || [],
+        }).catch(() => "");
+        if (detected) finalPlace = detected;
+      }
       const latest = getData().dailyPhotos?.[key];
-      if (entry?.id !== latest?.id || entry?.note !== latest?.note) {
+      if (entry?.id !== latest?.id || entry?.note !== latest?.note || (entry?.place || "") !== (latest?.place || "")) {
         await removePhotos([id]);
         onConflict?.("그사이 다른 기기에서 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
         return;
       }
       onConflict?.("");
-      onChange({ [key]: { id, note: note.trim() } });
+      onChange({ [key]: buildEntry({ id }, note, finalPlace) });
       if (entry) removePhotos([entry.id]).catch(() => {});
     } catch {
       setError("사진을 담지 못했어요. 저장 공간을 확인하거나 다른 사진으로 다시 시도해 주세요.");
@@ -130,17 +183,41 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, on
       setBusy("");
     }
   };
+
+  const fillCurrentPlace = async () => {
+    setLocating(true);
+    setError("");
+    try {
+      const cur = await detectCurrentLocation(5000);
+      if (!cur) {
+        setError("현재 위치를 가져오지 못했어요. 위치 권한을 확인하거나 직접 입력해 주세요.");
+        return;
+      }
+      const name = await reverseGeocode(cur);
+      if (!name) {
+        setError("현재 위치의 장소명을 찾지 못했어요. 직접 입력해 주세요.");
+        return;
+      }
+      setPlace(name);
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const assign = name => {
     const target = dailyKey(date, name), latest = getData().dailyPhotos || {};
     // 화면이 바뀌기 전에 도착한 사진을 덮어쓰지 않는다.
     if (latest[target] || latest[key]?.id !== entry.id) return setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
-    onChange({ [key]: null, [target]: { ...entry, note: note.trim() } });
+    onChange({ [key]: null, [target]: buildEntry(entry, note, place) });
   };
+
+  const dirty = !!entry && (note !== (entry.note || "") || place.trim() !== (entry.place || ""));
+
   return <View style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
     <Tape owner={owner}/>
     <View style={{ ...row, flexWrap: "wrap" }}>
-      <Text style={{...display,fontSize:21,paddingTop:4}}>{m}월 {d}일</Text>
-      <Text style={label(14, c.inkSub)}>{owner ? owner + "의 한 장" : "주인 미정"}</Text>
+      <Text style={{ ...display, fontSize: 21, paddingTop: 4 }}>{m}월 {d}일</Text>
+      <Text style={label(14, owner === TOGETHER_OWNER ? c.greenDark : c.inkSub)}>{ownerTitle(owner)}</Text>
       {today && <Text style={label(13, c.greenDark)}>오늘</Text>}
       <View style={{ flex: 1 }} />
       {entry && !busy && <TossPressable onPress={() => setConfirm(!confirm)} hitSlop={10}>
@@ -154,21 +231,56 @@ function DayCard({ date, owner, entry, taken, canDownload, getData, onChange, on
       onChange({ [key]: null });
       removePhotos([entry.id]).catch(() => {});
     }} /> : <>
+      <View style={{ ...row, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, paddingVertical: 6 }}>
+        <Icon name="map-pin" size={15} color={place.trim() ? c.greenDark : c.gray} />
+        <TextInput
+          accessibilityLabel={(owner ? owner + " " : "") + "장소"}
+          placeholder="장소 (사진 위치 자동 저장 · 직접 입력)"
+          placeholderTextColor={c.gray}
+          value={place}
+          editable={!busy && !locating}
+          onChangeText={setPlace}
+          maxLength={60}
+          style={{ flex: 1, color: c.ink, fontSize: 14, fontWeight: "600", minHeight: 28, paddingVertical: 2 }}
+        />
+        {Platform.OS === "web" && !busy && (
+          <TossPressable
+            accessibilityLabel="현재 위치로 장소 채우기"
+            disabled={locating}
+            onPress={fillCurrentPlace}
+            hoverBg={c.greenSoft}
+            style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7, backgroundColor: c.surfaceTint }}
+          >
+            <Text style={label(11.5, c.greenDark)}>{locating ? "찾는 중…" : "현재 위치"}</Text>
+          </TossPressable>
+        )}
+      </View>
       <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
         <View style={row}>
           <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={!!busy} onPress={save}
-            title={busy ? "담는 중…" : entry ? "사진 바꾸기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
-          {entry && note !== entry.note && <TossButton style={{ flex: 1 }} solid disabled={!!busy}
-            title="메모 저장" onPress={() => onChange({ [key]: { ...entry, note: note.trim() } })} />}
+            title={busy === "loc" ? "장소 찾는 중…" : busy ? "담는 중…" : entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
+          {dirty && <TossButton style={{ flex: 1 }} solid disabled={!!busy}
+            title="저장" onPress={() => onChange({ [key]: buildEntry(entry, note, place) })} />}
         </View>}
       {!owner && <View style={row}>
-        {PHOTO_OWNERS.map(name => <TossButton key={name} small style={{ flex: 1 }} title={name + " 사진으로"}
+        {DAILY_OWNERS.map(name => <TossButton key={name} small style={{ flex: 1 }} title={name + " 사진으로"}
           disabled={!!busy || taken.includes(name)}
           onPress={() => assign(name)} />)}
       </View>}
+      {canConvertTogether && entry && !busy && (
+        <TossPressable
+          accessibilityLabel="둘이 함께한 사진으로 전환"
+          onPress={() => assign(TOGETHER_OWNER)}
+          hoverBg={c.greenSoft}
+          style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: c.surfaceTint }}
+        >
+          <Icon name="star" size={13} color={c.greenDark} />
+          <Text style={label(12, c.greenDark)}>둘이 함께한 사진으로 바꾸기</Text>
+        </TossPressable>
+      )}
       {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
     </>}
   </View>;
@@ -180,63 +292,88 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const [recap, setRecap] = useState(false);
   const [view, setView] = useState(ALL_PHOTOS);
   const [conflictMsg, setConflictMsg] = useState("");
+  const [dayModeByDate, setDayModeByDate] = useState({});
   useEffect(() => {
     const timer = setInterval(() => setToday(localDay()), 30000);
     return () => clearInterval(timer);
   }, []);
   const [year, month] = date.split("-").map(Number);
   const prefix = date.slice(0, 7);
-  const start = new Date(year, month-1, 1).getDay();
+  const start = new Date(year, month - 1, 1).getDay();
   const length = new Date(year, month, 0).getDate();
-  const dates = Array.from({ length }, (_, i) => prefix + "-" + pad(i+1));
-  // 한 날짜 안에서는 세현, 장금, 주인 미정 순서다.
-  const photosOn = day => [...PHOTO_OWNERS, ""]
+  const dates = Array.from({ length }, (_, i) => prefix + "-" + pad(i + 1));
+  // 한 날짜 안에서는 함께, 세현, 장금, 주인 미정 순서다.
+  const photosOn = day => [...DAILY_OWNERS, ""]
     .map(owner => ({ day, owner, key: dailyKey(day, owner), entry: entries[dailyKey(day, owner)] }))
     .filter(p => p.entry && (view === ALL_PHOTOS || p.owner === view));
   const photos = dates.flatMap(photosOn);
   const count = owner => photos.filter(p => p.owner === owner).length;
   const summary = view === ALL_PHOTOS
-    ? [...PHOTO_OWNERS.map(name => name + " " + count(name) + "장"), ...(count("") ? ["미정 " + count("") + "장"] : [])].join(" · ")
+    ? [
+        ...DAILY_OWNERS.map(name => name + " " + count(name) + "장"),
+        ...(count("") ? ["미정 " + count("") + "장"] : []),
+      ].join(" · ")
     : view + " · " + photos.length + "장";
   const current = prefix === today.slice(0, 7);
   const move = delta => {
-    const first = localDay(new Date(year, month-1+delta, 1));
+    const first = localDay(new Date(year, month - 1 + delta, 1));
     const target = first.slice(0, 7);
     const recorded = Object.keys(entries).map(parseDailyKey)
       .filter(p => p && p.date.startsWith(target) && (view === ALL_PHOTOS || p.owner === view)).map(p => p.date);
     select(target === today.slice(0, 7) ? today : recorded.sort().pop() || first);
   };
   const open = day => { select(day); setRecap(false); setConflictMsg(""); };
-  const owners = view !== ALL_PHOTOS ? [view] : entries[date] ? ["", ...PHOTO_OWNERS] : PHOTO_OWNERS;
-  const taken = PHOTO_OWNERS.filter(name => entries[dailyKey(date, name)]);
+
+  const hasTogether = !!entries[dailyKey(date, TOGETHER_OWNER)];
+  const soloRecorded = PHOTO_OWNERS.filter(name => !!entries[dailyKey(date, name)]);
+  const hasSolo = soloRecorded.length > 0;
+  const isTripDay = !!tripPlaceForDate(getData?.()?.destinations || [], date);
+  const explicitMode = dayModeByDate[date];
+  const dayMode = explicitMode || (hasTogether ? "together" : hasSolo ? "solo" : isTripDay ? "together" : "solo");
+
+  const owners = (() => {
+    if (view !== ALL_PHOTOS) return [view];
+    const base = dayMode === "together" ? [TOGETHER_OWNER] : [...PHOTO_OWNERS];
+    const extra = [];
+    // 이미 올라온 다른 슬롯 사진이 숨겨지지 않도록 함께 보여 준다.
+    if (entries[date]) extra.push("");
+    if (hasTogether && !base.includes(TOGETHER_OWNER)) extra.unshift(TOGETHER_OWNER);
+    for (const name of soloRecorded) {
+      if (!base.includes(name)) extra.push(name);
+    }
+    return [...extra, ...base];
+  })();
+  const taken = DAILY_OWNERS.filter(name => entries[dailyKey(date, name)]);
+
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
     <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 18 }}>
-      <Strip title={recap?"이달의 사진":"우리의 사진일기"} code={recap ? "PHOTO ALBUM" : "PHOTO DIARY"} icon="camera" color={c.coral}/>
+      <Strip title={recap ? "이달의 사진" : "우리의 사진일기"} code={recap ? "PHOTO ALBUM" : "PHOTO DIARY"} icon="camera" color={c.coral}/>
       <View style={card}>
         <View style={row}>
           <TossPressable accessibilityLabel="이전 달" onPress={() => move(-1)} style={{ ...center, width: 38, height: 44 }}>
             <Icon name="chevron-left" size={19} color={c.ink} />
           </TossPressable>
-          <Text style={{...display,fontSize:21,paddingTop:4}}>{year}년 {month}월</Text>
+          <Text style={{ ...display, fontSize: 21, paddingTop: 4 }}>{year}년 {month}월</Text>
           <TossPressable accessibilityLabel="다음 달" disabled={current} onPress={() => move(1)} style={{ ...center, width: 38, height: 44 }}>
             <Icon name="chevron-right" size={19} color={current ? c.line : c.ink} />
           </TossPressable>
           <View style={{ flex: 1 }} />
           <TossPressable onPress={() => open(today)} hitSlop={8}><Text style={label(14, c.greenDark)}>오늘</Text></TossPressable>
         </View>
-        <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={view} onChange={setView} />
+        <SegmentedControl options={[ALL_PHOTOS, ...DAILY_OWNERS]} value={view} onChange={setView} />
         <View style={{ ...row, justifyContent: "space-between" }}>
           <Text style={{ ...label(14, c.inkSub), flex: 1 }}>{summary}</Text>
           <TossButton small title={recap ? "달력 보기" : "월간 결산"} onPress={() => setRecap(!recap)} />
         </View>
         {!recap && <>
           <View style={{ flexDirection: "row" }}>
-            {[..."일월화수목금토"].map((w,i) => <Text key={w} style={{ ...label(12, i === 0 ? c.danger : i === 6 ? "#28768A" : c.gray), flex: 1, textAlign: "center" }}>{w}</Text>)}
+            {[..."일월화수목금토"].map((w, i) => <Text key={w} style={{ ...label(12, i === 0 ? c.danger : i === 6 ? "#28768A" : c.gray), flex: 1, textAlign: "center" }}>{w}</Text>)}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
             {Array.from({ length: start }, (_, i) => <View key={i} style={{ width: "14.2857%" }} />)}
-            {dates.map((day,i) => {
+            {dates.map((day, i) => {
               const items = photosOn(day), has = items.length > 0, selected = day === date;
+              const isTogetherDay = items.some(p => p.owner === TOGETHER_OWNER);
               return <TossPressable key={day} accessibilityLabel={day + (has ? " " + items.map(p => p.owner || "주인 미정").join(", ") + " 사진 있음" : "")}
                 accessibilityState={{ selected }} disabled={day > today} onPress={() => open(day)} style={{ width: "14.2857%", padding: 1 }}>
                 <View style={{ ...center, width: "100%", aspectRatio: 1, backgroundColor: selected ? c.gold : day === today ? c.greenSoft : c.surfaceTint,
@@ -246,8 +383,11 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
                       <Picture id={p.entry.id} canDownload={canDownload} />
                     </View>)}
                   </View>}
+                  {isTogetherDay && <View style={{ position: "absolute", top: 2, left: 2, backgroundColor: c.gold, borderRadius: 99, paddingHorizontal: 4, paddingVertical: 1 }}>
+                    <Text style={{ fontSize: 9, fontWeight: "800", color: c.ink }}>함께</Text>
+                  </View>}
                   <Text style={has ? { ...label(11, "white"), position: "absolute", bottom: 1, right: 2, backgroundColor: "#0008", paddingHorizontal: 4, borderRadius: 6 }
-                    : label(14, day > today ? "#B5A78B" : selected || day === today ? c.greenDark : c.inkSub)}>{i+1}</Text>
+                    : label(14, day > today ? "#B5A78B" : selected || day === today ? c.greenDark : c.inkSub)}>{i + 1}</Text>
                 </View>
               </TossPressable>;
             })}
@@ -255,10 +395,46 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         </>}
       </View>
       {recap && <Album {...{ photos, view, canDownload, open }}/>}
+      {!recap && view === ALL_PHOTOS && (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 2 }}>
+          <Text style={label(13, c.inkSub)}>
+            {dayMode === "together" ? "둘이 함께한 날 · 1장만 올려요" : "따로 보낸 날 · 각자 1장씩 올려요"}
+          </Text>
+          <View style={{ flexDirection: "row", backgroundColor: c.inputBg, borderRadius: 10, padding: 3, gap: 3 }}>
+            {[
+              { id: "together", text: "함께 (1장)" },
+              { id: "solo", text: "각자 (2장)" },
+            ].map(opt => {
+              const active = dayMode === opt.id;
+              return <TossPressable
+                key={opt.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setDayModeByDate(prev => ({ ...prev, [date]: opt.id }))}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: active ? c.gold : "transparent",
+                }}
+              >
+                <Text style={label(12, active ? c.ink : c.inkSub)}>{opt.text}</Text>
+              </TossPressable>;
+            })}
+          </View>
+        </View>
+      )}
       {!!conflictMsg && <Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text>}
       {!recap && owners.map(owner => {
         const entry = entries[dailyKey(date, owner)];
-        return <DayCard key={JSON.stringify([date, owner, entry])} {...{ date, owner, entry, taken, canDownload, getData, onChange }} onConflict={setConflictMsg} today={today === date} />;
+        const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
+        return <DayCard
+          key={JSON.stringify([date, owner, entry])}
+          {...{ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange }}
+          onConflict={setConflictMsg}
+          today={today === date}
+          todayDate={today}
+        />;
       })}
       {!!(uploads.error || uploads.pending) && <Text style={label(13, c.inkSub)}>{uploads.error || "사진 동기화 중…"}</Text>}
     </View>

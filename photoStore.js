@@ -12,3 +12,6 @@ export const loadPhoto = async () => null;
 export const waitForPhoto = () => () => {};
 export const savePhoto = unavailable;
 export const runUploads = async () => NO_UPLOADS;
+export const reverseGeocode = async () => "";
+export const detectCurrentLocation = async () => null;
+export const resolvePhotoPlace = async () => "";
