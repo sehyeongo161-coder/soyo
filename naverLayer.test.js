@@ -92,3 +92,38 @@ test("drawNaver supports stateful update without recreating the map instance and
   assert.equal(markers.at(-1).zIndex, 1000);
   api();
 });
+
+test("NaverMap.web injectWarmStyle guards null document.head, injects once, and targets tile hosts only", () => {
+  const vm = require("node:vm"), fs = require("node:fs");
+  const source = fs.readFileSync(require.resolve("./NaverMap.web.js"), "utf8");
+  const slice = source.slice(source.indexOf("let loading"), source.indexOf("export default"));
+
+  // 1) SSR (document 없음)에서 무오류 반환
+  const ssrCtx = { window: {}, client: "key", Event: class {} };
+  vm.createContext(ssrCtx);
+  vm.runInContext(slice, ssrCtx);
+  ssrCtx.injectWarmStyle();
+
+  // 2) document.head가 처음엔 null이었다가 나중에 준비되면 정상 1회 주입
+  const appended = [];
+  const doc = {
+    head: null,
+    createElement: (tag) => ({ tag, id: "", textContent: "" }),
+    getElementById: (id) => appended.find((el) => el.id === id) || null,
+  };
+  const ctx = { window: {}, client: "key", Event: class {}, document: doc };
+  vm.createContext(ctx);
+  vm.runInContext(slice, ctx);
+  ctx.injectWarmStyle();
+  assert.equal(appended.length, 0);
+
+  doc.head = { appendChild(el) { appended.push(el); } };
+  ctx.injectWarmStyle();
+  ctx.injectWarmStyle();
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].id, "soyo-naver-warm-style");
+  assert.ok(appended[0].textContent.includes("nrbe.pstatic.net"));
+  assert.ok(appended[0].textContent.includes("map.pstatic.net"));
+  assert.ok(!appended[0].textContent.includes('img[src*="pstatic.net"]'));
+  assert.ok(!appended[0].textContent.includes('img[src*="naver"]'));
+});

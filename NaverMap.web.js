@@ -3,11 +3,15 @@ import {drawNaver} from './naverLayer'
 const client=process.env.EXPO_PUBLIC_NAVER_MAP_ID
 let loading,unavailable=false,warmStyleInjected=false
 function injectWarmStyle(){
- if(warmStyleInjected||typeof document==='undefined')return
- warmStyleInjected=true
+ const head=typeof document!=='undefined'?document.head:null
+ if(warmStyleInjected||!head||typeof document.createElement!=='function')return
+ if(document.getElementById?.('soyo-naver-warm-style')){warmStyleInjected=true;return}
  const style=document.createElement('style')
- style.textContent='.soyo-naver-warm{background:#F6F0E2}.soyo-naver-warm img[src*="pstatic.net"],.soyo-naver-warm img[src*="naver"]{filter:sepia(0.11) saturate(0.94) brightness(1.01) hue-rotate(-3deg)}'
- document.head?.appendChild(style)
+ style.id='soyo-naver-warm-style'
+ // 네이버 공식 로고·줌·축척 UI(ssl.pstatic.net/static/maps/mantle/)는 제외하고 지도 타일 호스트만 미세 보정한다.
+ style.textContent='.soyo-naver-warm{background:#F6F0E2}.soyo-naver-warm img[src*="nrbe.pstatic.net"],.soyo-naver-warm img[src*="map.pstatic.net"],.soyo-naver-warm img[src*="simg.pstatic.net"],.soyo-naver-warm img[src*="map.naver.net"]{filter:sepia(0.11) saturate(0.94) brightness(1.01) hue-rotate(-3deg)}'
+ head.appendChild(style)
+ warmStyleInjected=true
 }
 function sdk(){
  if(!loading)loading=new Promise((resolve,reject)=>{

@@ -50,24 +50,31 @@ try{
 const layer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attributionControl:false,interactive:false}).addTo(map)
 const glMap=layer.getMaplibreMap&&layer.getMaplibreMap()
 if(glMap){
+ const paint=(id,prop,val)=>{if(!id)return;try{glMap.setPaintProperty(id,prop,val)}catch(_){}}
  const applyPastel=()=>{
-  try{
-   const layers=glMap.getStyle()?.layers||[]
-   for(const l of layers){
-    const id=l.id||''
-    if(l.type==='background')glMap.setPaintProperty(id,'background-color','#FAF4E4')
-    else if(l.type==='fill'){
-     if(/water|ocean|lake|river/i.test(id))glMap.setPaintProperty(id,'fill-color','#BCE3EA')
-     else if(/park|wood|grass|forest|garden|meadow|green|cemetery/i.test(id))glMap.setPaintProperty(id,'fill-color','#D7ECE1')
-     else if(/building/i.test(id))glMap.setPaintProperty(id,'fill-color','#F0E6CE')
-    }else if(l.type==='line'&&/waterway/i.test(id)){
-     glMap.setPaintProperty(id,'line-color','#BCE3EA')
+  let layers=[]
+  try{layers=glMap.getStyle()?.layers||[]}catch(_){return}
+  for(const l of layers){
+   const id=l.id||''
+   if(!id)continue
+   if(l.type==='background')paint(id,'background-color','#FAF4E4')
+   else if(l.type==='fill'){
+    if(/water|ocean|lake|river/i.test(id))paint(id,'fill-color','#BCE3EA')
+    else if(/park|wood|grass|forest|garden|meadow|green|cemetery/i.test(id)){
+     paint(id,'fill-color','#D7ECE1')
+     if(id==='park')paint(id,'fill-outline-color','#B7D9C8')
     }
+    else if(/building/i.test(id))paint(id,'fill-color','#F0E6CE')
+   }else if(l.type==='fill-extrusion'&&/building/i.test(id)){
+    paint(id,'fill-extrusion-color','#F0E6CE')
+   }else if(l.type==='line'){
+    if(/waterway/i.test(id))paint(id,'line-color','#BCE3EA')
+    else if(id==='park_outline')paint(id,'line-color','#C7E2D4')
    }
-  }catch(_){}
+  }
  }
- glMap.once('styledata',applyPastel)
- glMap.on('load',applyPastel)
+ if(glMap.isStyleLoaded&&glMap.isStyleLoaded())applyPastel()
+ else glMap.once('style.load',applyPastel)
 }
 }catch(e){hint.textContent='지도 로딩 오류';console.error(e)}
 if(pts.length>1){

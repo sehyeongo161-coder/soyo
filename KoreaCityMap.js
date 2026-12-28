@@ -860,7 +860,6 @@ export default function KoreaCityMap({
           padding: isFull ? 14 : 10,
           alignItems: "center",
           justifyContent: "center",
-          overflow: "hidden",
           flex: isFull && isWideModal ? 1 : undefined,
           ...cardShadow,
         }}
@@ -877,7 +876,7 @@ export default function KoreaCityMap({
               width="100%"
               height="100%"
               viewBox={activeViewBox}
-              style={Platform.OS === "web" ? { filter: "drop-shadow(2px 3px 0px #D6C5A6)" } : undefined}
+              style={Platform.OS === "web" && currentZoom <= 1.01 ? { filter: "drop-shadow(2px 3px 0px #D6C5A6)" } : undefined}
             >
               {[...mapData.cities]
                 .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
@@ -891,11 +890,11 @@ export default function KoreaCityMap({
 
                   let fill = theme.surface;
                   if (!inFocusProv) {
-                    fill = "#F1E6CC";
+                    fill = "#EDE0C2";
                   } else if (isVisited) {
                     fill = isSelected || isHovered ? theme.greenDark : theme.green;
                   } else if (isPlanned) {
-                    fill = isSelected || isHovered ? "#C85A4B" : theme.coral;
+                    fill = isSelected || isHovered ? "#AC483B" : theme.coral;
                   } else if (isSelected || isHovered) {
                     fill = theme.gold;
                   }
@@ -904,10 +903,10 @@ export default function KoreaCityMap({
                     ? theme.ink
                     : inFocusProv
                       ? "#8C7760"
-                      : theme.line;
+                      : "#C7B492";
                   const strokeWidth = isSelected
                     ? Math.max(0.95, vbWidth / 270)
-                    : Math.max(0.55, vbWidth / 520);
+                    : Math.max(0.45, vbWidth / 640);
 
                   return (
                     <Path
@@ -931,18 +930,22 @@ export default function KoreaCityMap({
                 zoomCities.map((c) => {
                   const st = tripCityStats[c.id];
                   const isVisited = st?.visited > 0;
+                  const isPlanned = !isVisited && st && st.planned > 0;
+                  const isSelected = selectedId ? selectedId === c.id : province === c.province;
+                  const isHovered = hoveredId === c.id;
                   const label = shortCityLabel(c.city);
                   const fontSize = cityLabelFontSize(c, label);
                   // 100% 배율에서 깨알처럼 안 보이는 초소형 시·군은 숨겼다가 확대 시 자연스럽게 표시
                   const isVisible =
                     fontSize * currentZoom >= minReadableSvgFont || selectedId === c.id;
                   if (!isVisible) return null;
+                  const useLightLabel = isVisited || (isPlanned && (isSelected || isHovered));
                   return (
                     <SvgText
                       key={c.id + "-lbl"}
                       x={c.cx}
                       y={c.cy}
-                      fill={isVisited ? theme.surface : theme.ink}
+                      fill={useLightLabel ? theme.surface : theme.ink}
                       fontSize={fontSize}
                       fontWeight="700"
                       textAnchor="middle"

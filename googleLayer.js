@@ -12,7 +12,7 @@ const CLEAN_MAP_STYLES=[
  {featureType:"landscape",elementType:"geometry",stylers:[{color:"#FAF4E4"}]},
  {featureType:"landscape.man_made",elementType:"geometry",stylers:[{color:"#F2E9D4"}]},
  {featureType:"water",elementType:"geometry",stylers:[{color:"#BCE3EA"}]},
- {featureType:"water",elementType:"labels.text.fill",stylers:[{color:"#3B7985"}]},
+ {featureType:"water",elementType:"labels.text.fill",stylers:[{color:"#2C636E"}]},
  {featureType:"road",elementType:"geometry.fill",stylers:[{color:"#FFFDF7"}]},
  {featureType:"road",elementType:"geometry.stroke",stylers:[{color:"#E3D3B3"}]},
  {featureType:"road.highway",elementType:"geometry.fill",stylers:[{color:"#FFF6DC"}]},
@@ -20,6 +20,7 @@ const CLEAN_MAP_STYLES=[
  {featureType:"road",elementType:"labels.text.fill",stylers:[{color:"#5E4F40"}]},
  {featureType:"administrative",elementType:"labels.text.fill",stylers:[{color:"#5E4F40"}]},
  {elementType:"labels.text.stroke",stylers:[{color:"#FAF4E4"}]},
+ {featureType:"water",elementType:"labels.text.stroke",stylers:[{color:"#E5F5F8"}]},
 ];
 
 // 지도 좌표와 경로는 그대로 둔다. 선택한 핀, 일정 번호, 후보 순으로 빈 자리를 찾는다.

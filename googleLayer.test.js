@@ -165,3 +165,33 @@ test("dense schedule markers (56x34) disperse cleanly without collapsing back to
  api.dispose();
  delete global.document;delete global.ResizeObserver;delete global.requestAnimationFrame;delete global.cancelAnimationFrame;
 });
+
+test("Google pastel map styles preserve rule ordering, water label contrast, and pass styles when OverlayView is available",()=>{
+ const {CLEAN_MAP_STYLES}=require("./googleLayer");
+ const poiOffIdx=CLEAN_MAP_STYLES.findIndex(s=>s.featureType==="poi"&&s.stylers?.some(x=>x.visibility==="off"));
+ const parkOnIdx=CLEAN_MAP_STYLES.findIndex(s=>s.featureType==="poi.park"&&s.elementType==="geometry"&&s.stylers?.some(x=>x.visibility==="on")&&s.stylers?.some(x=>x.color==="#D7ECE1"));
+ const globalStrokeIdx=CLEAN_MAP_STYLES.findIndex(s=>!s.featureType&&s.elementType==="labels.text.stroke");
+ const waterStrokeIdx=CLEAN_MAP_STYLES.findIndex(s=>s.featureType==="water"&&s.elementType==="labels.text.stroke");
+ assert.ok(poiOffIdx>=0&&parkOnIdx>poiOffIdx);
+ assert.ok(globalStrokeIdx>=0&&waterStrokeIdx>globalStrokeIdx);
+ assert.ok(CLEAN_MAP_STYLES.some(s=>s.featureType==="landscape"&&s.stylers?.some(x=>x.color==="#FAF4E4")));
+ assert.ok(CLEAN_MAP_STYLES.some(s=>s.featureType==="water"&&s.elementType==="geometry"&&s.stylers?.some(x=>x.color==="#BCE3EA")));
+
+ let capturedOptions=null;
+ global.document={createElement:()=>({style:{},appendChild(){},addEventListener(){}})};
+ global.ResizeObserver=class{observe(){}disconnect(){}};
+ global.requestAnimationFrame=()=>1;
+ global.cancelAnimationFrame=()=>{};
+ class OverlayView{setMap(){}}
+ const g={
+   Map:class{constructor(r,o){capturedOptions=o}addListener(){return{remove(){}}}setCenter(){}setZoom(){}getZoom(){return 12}fitBounds(){}},
+   OverlayView,LatLng:class{constructor(a,b){this.lat=a;this.lng=b}},LatLngBounds:class{extend(){}},
+   Polyline:class{setMap(){}},InfoWindow:class{close(){}setContent(){}setPosition(){}setOptions(){}open(){}},
+   Size:class{},event:{trigger(){},clearInstanceListeners(){},addListenerOnce:()=>({remove(){}})},
+ };
+ const api=drawGoogle(g,{clientWidth:360,clientHeight:600,replaceChildren(){}},{center:[25,121],zoom:12,stops:[]});
+ assert.equal(capturedOptions.styles,CLEAN_MAP_STYLES);
+ assert.equal(capturedOptions.mapId,undefined);
+ api.dispose();
+ delete global.document;delete global.ResizeObserver;delete global.requestAnimationFrame;delete global.cancelAnimationFrame;
+});

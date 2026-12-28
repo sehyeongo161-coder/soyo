@@ -103,3 +103,49 @@ test("map controls leave room for the top and bottom markers on short screens",(
  assert.ok(tall.top>=96 && tall.bottom>=96);
  assert.ok(short.top+short.bottom<=190*0.6);
 });
+
+test("RouteMap inline pastel script parses cleanly and colors 2D/3D buildings, parks, water, and isolates layer errors",()=>{
+ const vm=require("node:vm"),fs=require("node:fs");
+ const src=fs.readFileSync(require.resolve("./RouteMap.js"),"utf8");
+ const start=src.indexOf("const logic=`")+13;
+ const tail=src.slice(start);
+ const endMatch=tail.match(/`\r?\nexport default/);
+ assert.ok(start>13 && endMatch && endMatch.index>0);
+ const logic=tail.slice(0,endMatch.index);
+ new vm.Script(logic);
+
+ // applyPastel 블록 추출 및 모의 glMap 실행 검증
+ const fnStart=logic.indexOf("if(glMap){");
+ const fnEnd=logic.indexOf("}catch(e){hint.textContent");
+ const calls=[];
+ let onceCb=null;
+ const glMap={
+  isStyleLoaded:()=>false,
+  once(ev,cb){if(ev==="style.load")onceCb=cb},
+  getStyle:()=>({layers:[
+   {id:"background",type:"background"},
+   {id:"water",type:"fill"},
+   {id:"park",type:"fill"},
+   {id:"park_outline",type:"line"},
+   {id:"building",type:"fill"},
+   {id:"building-3d",type:"fill-extrusion"},
+   {id:"waterway_river",type:"line"},
+  ]}),
+  setPaintProperty(id,prop,val){
+   if(id==="water")throw new Error("simulated layer error");
+   calls.push([id,prop,val]);
+  },
+ };
+ const ctx={glMap};
+ vm.createContext(ctx);
+ vm.runInContext(logic.slice(fnStart,fnEnd),ctx);
+ assert.equal(typeof onceCb,"function");
+ onceCb();
+ assert.ok(calls.some(([id,p,v])=>id==="background"&&p==="background-color"&&v==="#FAF4E4"));
+ assert.ok(calls.some(([id,p,v])=>id==="park"&&p==="fill-color"&&v==="#D7ECE1"));
+ assert.ok(calls.some(([id,p,v])=>id==="park"&&p==="fill-outline-color"&&v==="#B7D9C8"));
+ assert.ok(calls.some(([id,p,v])=>id==="park_outline"&&p==="line-color"&&v==="#C7E2D4"));
+ assert.ok(calls.some(([id,p,v])=>id==="building"&&p==="fill-color"&&v==="#F0E6CE"));
+ assert.ok(calls.some(([id,p,v])=>id==="building-3d"&&p==="fill-extrusion-color"&&v==="#F0E6CE"));
+ assert.ok(calls.some(([id,p,v])=>id==="waterway_river"&&p==="line-color"&&v==="#BCE3EA"));
+});
