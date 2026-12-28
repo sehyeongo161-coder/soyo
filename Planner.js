@@ -53,11 +53,19 @@ const {
   tint, valid
 } = require("./route");
 const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews } = require("./photos");
+const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
 function mergeTab(base, current, external) {
   const { state } = mergeStates(base, current, external);
-  restorePhotos(revivedPhotoIds(base, external, state)).catch(() => {});
+  const ids = revivedPhotoIds(base, external, state);
+  // 예약하지 못한 사진은 다음 사진 작업 때 다시 예약한다.
+  restorePhotos(ids).catch(() => ids.forEach(id => failedRestores.add(id)));
   return state;
+}
+async function retryRestores() {
+  const ids = [...failedRestores];
+  if (!ids.length) return;
+  try { await restorePhotos(ids); ids.forEach(id => failedRestores.delete(id)); } catch {}
 }
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
@@ -232,7 +240,7 @@ function Planner() {
   const photoKey = data ? [...photoIds(data)].join() : "";
   useEffect(() => {
     if (!PHOTOS_SUPPORTED || !hasData) return;
-    const run = () => { runUploads(() => ({
+    const run = async () => { await retryRestores(); runUploads(() => ({
       ...photoCloud.current,
       readSharedIds: cloud.readSharedIds,
       // 편집 중이라 보류한 다른 탭의 기록에서 쓰는 사진 파일도 지우지 않는다.

@@ -98,18 +98,24 @@ test("sign-in errors explain what to do and never leak details",()=>{
 });
 
 // Planner.js의 실제 mergeTab을 꺼내, 되살아난 사진의 복구 예약만 기록한다.
-function tabMerger(restored=[]) {
+function tabMerger(restored=[],storage={ok:true}) {
  const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
- return new Function('mergeStates','revivedPhotoIds','restorePhotos',source.slice(source.indexOf('function mergeTab('),source.indexOf('const key = "soyo.local.v2"'))+';return mergeTab')(
-  require('./mergeState').mergeStates,require('./photos').revivedPhotoIds,async ids=>{restored.push(...ids);});
+ return new Function('mergeStates','revivedPhotoIds','restorePhotos',source.slice(source.indexOf('const failedRestores'),source.indexOf('const key = "soyo.local.v2"'))+';return Object.assign(mergeTab,{retryRestores})')(
+  require('./mergeState').mergeStates,require('./photos').revivedPhotoIds,async ids=>{if(!storage.ok)throw Error('db');restored.push(...ids);});
 }
-test("a tab merge that revives a deleted photo schedules its file for upload",()=>{
+test("a tab merge that revives a deleted photo schedules its file for upload",async()=>{
  const base=require('./model').syncStatePlaces(require('./seed').createInitialState());
  base.dailyPhotos={'2026-05-01/세현':{id:'p1',note:'old'}};
  const edited=structuredClone(base),deleted=structuredClone(base),restored=[];
  edited.dailyPhotos['2026-05-01/세현'].note='new';deleted.dailyPhotos={};
  assert.equal(tabMerger(restored)(base,edited,deleted).dailyPhotos['2026-05-01/세현'].note,'new');
  assert.deepEqual(restored,['p1']);
+ // 예약에 실패하면 다음 사진 작업 때 한 번 다시 예약한다.
+ const storage={ok:false},later=[],merge=tabMerger(later,storage);
+ merge(base,edited,deleted);await new Promise(setImmediate);await merge.retryRestores();
+ assert.deepEqual(later,[]);
+ storage.ok=true;await merge.retryRestores();await merge.retryRestores();
+ assert.deepEqual(later,['p1']);
 });
 test("storage events merge behind pending writes without changing the active trip",async()=>{
  const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');

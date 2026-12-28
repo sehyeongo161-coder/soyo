@@ -50,10 +50,11 @@ async function withDb(mode, work) {
   });
 }
 const readFile = (id, kind) => withDb("readonly", (files) => files.get(id + ":" + kind));
+const sameJob = (a, b) => a?.at === b.at && a.op === b.op && !!a.restore === !!b.restore;
 // 처리하는 사이 같은 사진에 새 할 일이 생겼으면 그대로 둔다.
 const finishJob = (job) => withDb("readwrite", (files, jobs) => {
   const request = jobs.get(job.id);
-  request.onsuccess = () => { if (request.result?.at === job.at && request.result.op === job.op) jobs.delete(job.id); };
+  request.onsuccess = () => { if (sameJob(request.result, job)) jobs.delete(job.id); };
 });
 
 // ---- 사진 고르기와 줄이기 ----
@@ -476,7 +477,8 @@ async function upload(id, restore) {
   await withTimeout(90, () => batch.commit());
 }
 // 지웠으면 true. 공동 기록에서 아직 쓰는지 확인하는 일과 지우는 일을 한 번에 처리해, 그사이 되살아난 사진을 지우지 않는다.
-async function erase(id, readSharedIds, isUsed) {
+async function erase(job, readSharedIds, isUsed) {
+  const { id } = job;
   if (readSharedIds) {
     const db = cloudDb();
     const removed = await withTimeout(90, () => runTransaction(db, async (tx) => {
@@ -487,8 +489,17 @@ async function erase(id, readSharedIds, isUsed) {
     if (!removed) return false;
   }
   if (isUsed()) return false;
-  await withDb("readwrite", (files) => { files.delete(id + ":full"); files.delete(id + ":thumb"); });
-  return true;
+  // 다른 탭이 그사이 복구를 예약했으면 다시 올릴 원본이므로 남긴다. 확인과 삭제는 한 트랜잭션에서 한다.
+  const latest = await withDb("readwrite", (files, jobs) => {
+    const request = jobs.get(id);
+    request.onsuccess = () => {
+      if (!sameJob(request.result, job)) return;
+      files.delete(id + ":full");
+      files.delete(id + ":thumb");
+    };
+    return request;
+  });
+  return sameJob(latest, job);
 }
 function uploadMessage(error, op = "upload") {
   if (error?.code === "missing-photo") return error.message;
@@ -524,7 +535,7 @@ export function runUploads(getContext, onChange) {
             if (!sharedIds.has(job.id)) continue;
           }
           if (step === "upload") await upload(job.id, job.restore);
-          if (step === "erase" && !await erase(job.id, shared && getContext().readSharedIds, () => getContext().ids.has(job.id))) continue;
+          if (step === "erase" && !await erase(job, shared && getContext().readSharedIds, () => getContext().ids.has(job.id))) continue;
         } catch (failure) {
           failedJobs++;
           // 권한·한도·연결 문제는 모두 똑같이 실패하므로 멈추고, 한 장만의 문제면 다음 사진을 이어서 올린다.

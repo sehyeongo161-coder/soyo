@@ -588,12 +588,18 @@ test("a failed photo edit releases its canvas", () => {
  }
 });
 
-function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [] }) {
+function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [], latestJob = job }) {
   const vm = require("node:vm"), source = require("node:fs").readFileSync(require.resolve("./photoStore.web.js"), "utf8");
   const log = { uploaded: {}, cloudErased: [], erased: 0, finished: 0, reads: 0 };
   const context = {
     readFile: async (id, kind) => files[kind] || null,
-    withDb: async mode => { if (mode === "readwrite") log.erased++; return [job]; },
+    withDb: async (mode, work) => {
+      if (mode === "readonly") return [job];
+      const request = { result: latestJob };
+      work({ delete: () => { log.erased++; } }, { get: () => request });
+      request.onsuccess();
+      return latestJob;
+    },
     nextStep, finishJob: async () => { log.finished++; }, navigator: { onLine: true }, Date, Set, Uint8Array,
     cloudDb: () => ({}), COLLECTIONS: { full: "full", thumb: "thumb" }, withTimeout: (s, work) => work(),
     doc: (db, name) => name, serverTimestamp: () => 0, Bytes: { fromUint8Array: x => x },
@@ -603,7 +609,7 @@ function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [] }
     makeThumb: async () => new Uint8Array([7]).buffer,
   };
   vm.createContext(context);
-  vm.runInContext((source.slice(source.indexOf("async function readCloudFile("), source.indexOf("async function erase(")) +
+  vm.runInContext((source.match(/const sameJob = .*/)[0] + "\n" + source.slice(source.indexOf("async function readCloudFile("), source.indexOf("async function erase(")) +
     source.slice(source.indexOf("async function erase("))).replace("export function runUploads", "function runUploads"), context);
   const run = () => context.runUploads(() => ({ shared: true, canUpload: true, settled: true, ids: new Set(ids),
     readSharedIds: async () => { log.reads++; return new Set(sharedIds); } }), () => {});
@@ -657,5 +663,9 @@ test("an expired delete keeps the file while the shared record still uses the ph
   assert.deepEqual([used.log.cloudErased, used.log.erased, used.log.finished], [[], 0, 0]);
   const unused = uploadHarness({ job });
   await unused.run();
-  assert.deepEqual([unused.log.cloudErased, unused.log.erased, unused.log.finished], [["full", "thumb"], 1, 1]);
+  assert.deepEqual([unused.log.cloudErased, unused.log.erased, unused.log.finished], [["full", "thumb"], 2, 1]);
+  // 지우는 사이 다른 탭이 복구를 예약했으면 기기의 원본은 남긴다.
+  const revived = uploadHarness({ job, latestJob: { id: "p1", op: "put", at: 5, restore: true } });
+  await revived.run();
+  assert.deepEqual([revived.log.erased, revived.log.finished], [0, 0]);
 });
