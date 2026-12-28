@@ -3,16 +3,14 @@ import React from 'react'
 import RouteView from './RouteView'
 const {css,js,license}=require('./leafletAssets.json')
 const {valid}=require('./route')
-const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE}=require('./mapMarker')
+const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE,SELECTED_NAME_STYLE}=require('./mapMarker')
 const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
 body,html,#map{margin:0;width:100%;height:100%;background:#F9F1DD}
+.soyo-marker.selected>div{outline:3px solid #ffbf60;transform:scale(1.17)}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-control-zoom{margin-top:92px!important;margin-right:16px!important;border:2px solid #392F26!important;box-shadow:2px 2px 0 #392F26;border-radius:12px!important;overflow:hidden}
-.leaflet-control-zoom a,.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#FFFCF3!important;color:#392F26!important}
-.leaflet-tooltip{font:bold 13px system-ui;color:#392F26;border-radius:10px;padding:7px 10px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
-.leaflet-popup-content-wrapper{border:1.6px solid #392F26;border-radius:12px!important;box-shadow:2px 2px 0 #392F26!important;padding:0!important}
-.leaflet-popup-content{margin:0!important}
-.soyo-popup-btn{display:inline-block;padding:8px 12px;font:700 13px system-ui;color:#392F26;white-space:nowrap;cursor:pointer;border:0;background:transparent}
+.leaflet-control-zoom a{background:#FFFCF3!important;color:#392F26!important}
+.soyo-marker [data-selected-name]{${SELECTED_NAME_STYLE}}
 #hint:empty{display:none}
 #hint{position:absolute;bottom:28px;left:10px;z-index:600;pointer-events:none;background:#FFFCF3;padding:6px 10px;border-radius:10px;color:#195951;font:600 11px system-ui}
 </style><div id="map"></div><div id="hint"></div><script>${js}\n</script>`
@@ -27,7 +25,7 @@ hint.textContent=pick?'지도를 눌러 위치 지정':''
 const pts=stops.map(x=>x.p)
 const all=[...stops,...candidates]
 const fitPts=all.map(x=>x.p)
-const active=stops.find(x=>x.n===focus)||candidates.find(x=>x.id===focusCandidate)
+let active=stops.find(x=>x.n===focus)||candidates.find(x=>x.id===focusCandidate)
 let userMoved=false,inFit=false
 function fit(){
  if(map.getSize().y<120)return
@@ -90,19 +88,22 @@ function sendMsg(msg){
  if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))
  else parent.postMessage(msg,'*')
 }
+const details=document.createElement('button')
+details.type='button'
+details.setAttribute('data-selected-name','')
+L.DomEvent.disableClickPropagation(details)
+details.addEventListener('click',e=>{
+ e.stopPropagation()
+ if(active)sendMsg({type:'soyo-select',value:active.candidate?{candidateId:active.id,openInfo:true}:{n:active.n,openInfo:true}})
+})
 const pins=all.map(s=>{
- const btn=document.createElement('button')
- btn.type='button'
- btn.className='soyo-popup-btn'
- btn.textContent=s.title+' ›'
- btn.addEventListener('click',e=>{
-  e.stopPropagation()
-  sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true}})
- })
- const m=L.marker(s.p,{icon:badge(s),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s===active?1000:s.candidate?0:20}).addTo(map)
- m.bindPopup(btn,{closeButton:false,autoPan:false,offset:[0,-18],minWidth:20})
+ const m=L.marker(s.p,{icon:badge(s),title:s.title,keyboard:true,riseOnHover:true,zIndexOffset:s.candidate?0:20}).addTo(map)
  m.on('click',()=>{
-  m.openPopup()
+  if(s===active)return
+  if(!pick){
+   userMoved=true
+   selectMarker(s)
+  }
   sendMsg({type:'soyo-select',value:s.candidate?{candidateId:s.id}:{n:s.n}})
  })
  return m
@@ -110,20 +111,57 @@ const pins=all.map(s=>{
 function refreshNames(){
  const size=map.getSize()
  const points=pins.map(m=>map.latLngToContainerPoint(m.getLatLng()))
+ const visible=points.filter(p=>p.x>=0&&p.x<=size.x&&p.y>=0&&p.y<=size.y)
+ const selected=points[all.indexOf(active)]
+ let selectedName
+ if(visible.includes(selected)){
+  const below=selected.y<125&&selected.y+52<=size.y
+  details.style.display='block'
+  details.style.top=below?'calc(100% + 4px)':'auto'
+  details.style.bottom=below?'auto':'calc(100% + 4px)'
+  details.style.setProperty('--left-edge',4-selected.x+'px')
+  details.style.setProperty('--right-edge',size.x-selected.x-4+'px')
+  const inset=Math.min(114,size.x/2)
+  selectedName={x:Math.max(inset,Math.min(size.x-inset,selected.x)),y:selected.y+(below?35:-35)}
+ }else details.style.display='none'
  const names=[]
  points.forEach(({x,y},i)=>{
   const label=pins[i].getElement()?.querySelector('[data-place-name]')
   if(!label)return
-  const show=x>=48&&x<=size.x-48&&y+38<=size.y&&y>=-24&&
-   !points.some((p,j)=>i!==j&&Math.abs(x-p.x)<72&&p.y>y-12&&p.y<y+62)&&
+  const show=all[i]!==active&&x>=48&&x<=size.x-48&&y+38<=size.y&&y>=0&&
+   !(selectedName&&Math.abs(x-selectedName.x)<164&&Math.abs(y+28-selectedName.y)<27)&&
+   !visible.some(p=>p!==points[i]&&Math.abs(x-p.x)<72&&p.y>y-12&&p.y<y+62)&&
    !names.some(p=>Math.abs(x-p.x)<100&&Math.abs(y-p.y)<22)
   label.style.display=show?'block':'none'
   if(show)names.push(points[i])
  })
 }
-map.on('moveend',refreshNames);refreshNames()
-const activeIdx=all.indexOf(active)
-if(activeIdx>=0)pins[activeIdx].openPopup()
+map.on('moveend',refreshNames)
+// keepCamera에서는 WebView를 다시 읽지 않으므로 핀도 여기에서 갱신한다.
+function selectMarker(next){
+ if(active && active!==next){
+  const old=pins[all.indexOf(active)]
+  old.getElement()?.classList.remove('selected')
+  old.setZIndexOffset(active.candidate?0:20)
+ }
+ active=next
+ if(active){
+  const pin=pins[all.indexOf(active)]
+  const el=pin.getElement()
+  el.classList.add('selected')
+  details.textContent=el.querySelector('[data-place-name]')?.textContent||'장소'
+  el.appendChild(details)
+  pin.setZIndexOffset(1000)
+ }else details.remove()
+ refreshNames()
+}
+selectMarker(active)
+if(!pick)map.on('click',()=>{
+ if(!active)return
+ userMoved=true
+ selectMarker(null)
+ sendMsg({type:'soyo-select',value:null})
+})
 let timer
 new ResizeObserver(()=>{map.invalidateSize({pan:true,animate:false});clearTimeout(timer);timer=setTimeout(()=>{if(!pick&&!userMoved)fit();refreshNames()},130)}).observe(document.getElementById('map'))
 if(pick){
@@ -140,7 +178,7 @@ if(pick){
 }
 `
 export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}){
- const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,s.n===focus,s.title)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,s.id===focusCandidate,s.title)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
+ const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,false,s.title)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,false,s.title)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
  const nonCameraKey=JSON.stringify({stops,candidates,day,tint,fitVersion,initialPin,pick:!!onPick})
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
  return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined} onSelect={onSelect} keepCamera={keepCamera} nonCameraKey={nonCameraKey}/></MapProvider>

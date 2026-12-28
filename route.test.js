@@ -60,23 +60,116 @@ test("map badges keep order and the matching shared category glyph and palette",
 test("candidate badge is the same category glyph but has no visit number",()=>{
  const {candidateMarkerMarkup,CANDIDATE_SIZE}=require("./mapMarker");
  const html=candidateMarkerMarkup("카페");
- assert(html.includes('aria-label="후보 장소 · 카페"'));
+ assert(html.includes('aria-label="카페"'));
  assert(html.includes(categorySvg("카페",23)));
  assert(html.includes("width:"+CANDIDATE_SIZE+"px"));
  assert(!html.includes("번 "));
  assert(candidateMarkerMarkup("카페",true).includes("3px solid #ffbf60"));
 });
 
+test("selected names are separate from collision-hidden text and escape place titles",()=>{
+ const {candidateMarkerMarkup}=require("./mapMarker");
+ for(const html of [markerMarkup(1,"카페","#196B62",true,"10:30  A&B <img>"),candidateMarkerMarkup("카페",true,"A&B <img>")]){
+  assert.match(html,/<button type="button" data-selected-name [^>]*background:transparent[^>]*>A&amp;B &lt;img&gt;<\/button>/);
+  assert.doesNotMatch(html,/data-place-name|10:30|<img>|후보 장소/);
+ }
+ assert.doesNotMatch(markerMarkup("+",null,"#196B62",true),/data-selected-name/);
+ assert.doesNotMatch(candidateMarkerMarkup("카페",false,"A"),/data-selected-name/);
+});
+
 test("native WebView preserves its source only for matching camera-only updates",()=>{
  const source=require('node:fs').readFileSync(require.resolve('./RouteView.js'),'utf8');
  const ref={current:null};
- const render=new Function('html','keepCamera','nonCameraKey','useRef',source.slice(source.indexOf(' const cached='),source.indexOf(' return <WebView'))+';return source');
- const first=render('first',false,'a',()=>ref);
- assert.equal(render('camera',true,'a',()=>ref),first);
- const changed=render('content',true,'b',()=>ref);assert.notEqual(changed,first);
- assert.equal(changed.html,'content');
- assert.equal(render('content',false,'b',()=>ref),changed);
- assert.notEqual(render('camera2',false,'b',()=>ref),changed);
+ assert.match(source,/<WebView key=\{version\}/);
+ const render=new Function('html','keepCamera','nonCameraKey','useRef',source.slice(source.indexOf(' const cached='),source.indexOf(' return <WebView'))+';return {source,version}');
+ const draw=(html,keepCamera=false,key='day1-fit0')=>render(html,keepCamera,key,()=>ref);
+ const first=draw('A');
+ assert.equal(draw('B',true).source,first.source);
+ assert.equal(draw('clear',true).version,first.version);
+ const reselected=draw('A');
+ assert.notEqual(reselected.version,first.version);
+ assert.equal(draw('A').source,reselected.source);
+ const overview=draw('clear');
+ assert.equal(draw('B',true).source,overview.source);
+ const reset=draw('clear',false,'day1-fit1');
+ assert.notEqual(reset.version,overview.version);
+ assert.notEqual(draw('clear',false,'day1-fit2').version,reset.version);
+ const changed=draw('content',true,'day2-fit2');
+ assert.equal(changed.source.html,'content');
+ assert.equal(draw('B',true,'day2-fit2').source,changed.source);
+});
+
+test("Leaflet moves one clickable label between pins and clears selection without refitting",()=>{
+ const src=require("node:fs").readFileSync(require.resolve("./RouteMap.js"),"utf8");
+ const logic=src.split("const logic=`")[1].split("`")[0];
+ const events={},pins=[],messages=[];
+ let viewChanges=0,resize;
+ const selectedPoint={x:25,y:124};
+ const map={
+  attributionControl:{setPrefix(){},addAttribution(){}},
+  getSize:()=>({x:360,y:480}),latLngToContainerPoint:p=>p[0]===35?selectedPoint:{x:200,y:131},
+  setView(){viewChanges++},fitBounds(){viewChanges++},invalidateSize(){},
+  on(type,fn){events[type]=fn},
+ };
+ const details={style:{setProperty(){}},setAttribute(){},addEventListener(type,fn){this[type]=fn},remove(){this.parent=null}};
+ const L={
+  map:()=>map,control:{zoom:()=>({addTo(){}})},maplibreGL:()=>({addTo:()=>({})}),
+  DomEvent:{disableClickPropagation(){}},divIcon:o=>o,
+  marker(p,opts){
+   const label={style:{},textContent:opts.icon.html};
+   const el={classList:{add(){el.selected=true},remove(){el.selected=false}},
+    querySelector:()=>label,appendChild(btn){btn.parent=el}};
+   const pin={el,addTo(){return this},on(type,fn){this[type]=fn},getElement:()=>el,
+    getLatLng:()=>p,setZIndexOffset(z){this.z=z}};
+   pins.push(pin);
+   return pin;
+  },
+ };
+ require("node:vm").runInNewContext(logic,{
+  L,data:{focus:1,stops:[{n:1,p:[35,127],markerHtml:"카페"}],
+   candidates:[{id:"c",candidate:true,p:[36,128],markerHtml:"정원"}]},
+  document:{documentElement:{style:{setProperty(){}}},getElementById:()=>({}),createElement:()=>details},
+  window:{ReactNativeWebView:{postMessage:msg=>messages.push(JSON.parse(msg).value)}},
+  ResizeObserver:class{constructor(fn){resize=fn}observe(){}},clearTimeout(){},setTimeout:fn=>fn(),
+ });
+ const before=viewChanges;
+ assert.equal(details.parent,pins[0].el);
+ assert.equal(details.textContent,"카페");
+ const other=pins[1].el.querySelector().style;
+ assert.equal(details.style.top,"calc(100% + 4px)");
+ assert.equal(details.style.bottom,"auto");
+ assert.equal(other.display,"none");
+ selectedPoint.x=-1;
+ events.moveend();
+ assert.equal(details.style.display,"none");
+ assert.equal(other.display,"block");
+ selectedPoint.x=25;
+ events.moveend();
+ assert.equal(details.style.display,"block");
+ assert.equal(other.display,"none");
+ selectedPoint.y=125;
+ events.moveend();
+ assert.equal(details.style.top,"auto");
+ assert.equal(details.style.bottom,"calc(100% + 4px)");
+ assert.equal(other.display,"block");
+ details.click({stopPropagation(){}});
+ pins[0].click();
+ pins[1].click();
+ assert.equal(pins[0].el.selected,false);
+ assert.equal(pins[0].z,20);
+ assert.equal(pins[1].z,1000);
+ assert.equal(details.parent,pins[1].el);
+ assert.equal(details.textContent,"정원");
+ details.click({stopPropagation(){}});
+ pins[1].click();
+ events.click();
+ events.click();
+ resize();
+ assert.equal(details.parent,null);
+ assert.equal(pins[1].el.selected,false);
+ assert.equal(pins[1].z,0);
+ assert.equal(viewChanges,before);
+ assert.deepEqual(messages,[{n:1,openInfo:true},{candidateId:"c"},{candidateId:"c",openInfo:true},null]);
 });
 
 test("transport drawings are distinct, use ink outlines and work in both renderers",()=>{

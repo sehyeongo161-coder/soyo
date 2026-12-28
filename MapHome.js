@@ -82,6 +82,7 @@ export default function MapHome({
         trip={trip}
         fitVersion={reload}
         onSelect={(v) => {
+          if (v === null) { onSelectPlace?.(null); return; }
           if (v && typeof v === "object") {
             if (v.candidateId) {
               onSelectPlace?.({ candidateId: v.candidateId, openInfo: !!v.openInfo });
@@ -241,7 +242,7 @@ export default function MapHome({
                 numberOfLines={1}
                 style={{ fontSize: 12, color: theme.inkSub }}
               >
-                {candidate ? `후보 장소 · ${candidate.type}` : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
+                {candidate ? candidate.type : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
               </Text>
             </View>
           </TossPressable>
@@ -288,7 +289,7 @@ export default function MapHome({
             }}
           />
           <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-            {day + 1}일차 · 일정 {route.length}곳 · 후보 {candidates.length}곳{candidates.length > 0 ? "\n번호가 없는 곳은 후보예요" : ""}
+            {day + 1}일차 · 일정 {route.length}곳
           </Text>
         </View>
       )}

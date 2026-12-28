@@ -293,7 +293,7 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
     onClose();
   };
   const choose = id => {
-    if (id || featuredTripId) onPick(id);
+    onPick(id);
     close();
   };
   return (
@@ -323,16 +323,6 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
             <Icon name="close-circle" size={19} color={theme.inkSub}/>
           </TossPressable>}
         </View>
-        {!q && <TossPressable accessibilityRole="radio" accessibilityState={{ checked: !featuredTripId }}
-          accessibilityLabel="다음 여행 자동 선택" onPress={() => choose(null)}
-          style={{ ...row, padding: 12, minHeight: 58, borderRadius: 12, backgroundColor: featuredTripId ? theme.surfaceTint : theme.greenSoft }}>
-          <Icon name="calendar-outline" size={21} color={theme.greenDark}/>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: theme.greenDark, fontSize: 15, fontWeight: "800" }}>다음 여행 자동 선택</Text>
-            {!!featuredTripId && <Text style={{ ...muted, fontSize: 12 }}>대표 여행 고정을 해제해요.</Text>}
-          </View>
-          <Icon name={featuredTripId ? "ellipse-outline" : "checkmark-circle"} color={featuredTripId ? theme.gray : theme.greenDark} size={22}/>
-        </TossPressable>}
         <FlatList data={matches} extraData={featuredTripId} key={q ? "filtered" : "all"}
           keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}
           ListEmptyComponent={<Text style={{ ...muted, paddingVertical: 24, textAlign: "center" }}>검색한 여행이 없어요.</Text>}
@@ -511,14 +501,14 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         {featured && <Icon name="star" size={18} color={theme.greenDark}/>}
         <Text style={{ ...title, fontSize: 21 }}>{featured ? "대표 여행" : "다음 여행"}</Text>
       </View>
-      <TossPressable accessibilityLabel={featuredTripId ? "대표 여행 변경 또는 해제" : "대표 여행 설정"}
+      <TossPressable accessibilityLabel={featuredTripId ? "대표 여행 변경" : "대표 여행 설정"}
         onPress={() => setPickerOpen(true)} hoverBg={theme.greenSoft}
         style={{ flexDirection: "row", gap: 5, alignItems: "center", justifyContent: "center",
           minHeight: 40, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1.5,
           borderColor: theme.ink, backgroundColor: theme.surface }}>
-        <Icon name={featured ? "swap-horizontal" : "star-outline"} size={16} color={theme.greenDark}/>
+        <Icon name={featuredTripId ? "swap-horizontal" : "star-outline"} size={16} color={theme.greenDark}/>
         <Text style={{ color: theme.greenDark, fontSize: 13, fontWeight: "800" }}>
-          {featured ? "변경 · 해제" : featuredTripId ? "대표 여행 변경" : "대표 여행 설정"}
+          {featuredTripId ? "변경" : "대표 여행 설정"}
         </Text>
       </TossPressable>
       {isWide && <TossButton solid small title="새 여행" icon="plus" onPress={() => addForScope(selectedProvince || undefined)}/>}

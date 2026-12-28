@@ -16,7 +16,10 @@ test("domestic/overseas provider classification and stored/city/country fallback
 test("Taipei numbered markers, straight route, focus, resize, update without another map",()=>{
  let maps=0,observer,disconnected=false,selected,picked;
  const pins=[],polylines=[],listeners=[];
- global.document={createElement:()=>({style:{},textContent:""})};
+ global.document={createElement:()=>({style:{},querySelector(selector){
+   if(selector==="[data-selected-name]"&&this.innerHTML.includes("data-selected-name"))
+     return {addEventListener:(type,fn)=>{this[type]=fn}};
+ }})};
  global.ResizeObserver=class{constructor(fn){observer=fn}observe(){}disconnect(){disconnected=true}};
  class Obj{
  constructor(options){this.options=options;this.map=options?.map}
@@ -29,12 +32,13 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  const g={Map:class extends Obj{constructor(o,c){super(c);maps++;g.current=this}},
  marker:{AdvancedMarkerElement:class extends Obj{constructor(o){super(o);pins.push(this)}}},
  Polyline:class extends Obj{constructor(o){super(o);polylines.push(this)}},
- InfoWindow:Obj,LatLngBounds:class{constructor(){this.points=[]}extend(p){this.points.push(p)}},
+ LatLngBounds:class{constructor(){this.points=[]}extend(p){this.points.push(p)}},
  event:{trigger(){},clearInstanceListeners(){},addListenerOnce:(m,t,fn)=>m.addListener(t,fn)}};
  const stops=[{n:1,p:[25.033,121.565],title:"10:00 타이베이101 <script>",type:"카페"},{n:3,p:[25.037,121.499],title:"용산사",type:"관광"}];
  const options={center:[25,121],zoom:12,stops,tint:"#123456"};
- const api=drawGoogle(g,{replaceChildren(){}},options,p=>picked=p,n=>selected=n);
+ const api=drawGoogle(g,{replaceChildren(){}},{...options,keepCamera:true},p=>picked=p,n=>selected=n);
  assert.equal(maps,1);
+ assert.equal(g.current.bounds.points.length,2);
  assert.deepEqual(pins.map(p=>p.options.content.innerHTML.match(/aria-label="(\d+)번/)[1]),["1","3"]);
  assert(pins[0].options.content.innerHTML.includes('1번 카페'));
  assert(pins[0].options.content.innerHTML.includes('<svg'));
@@ -51,15 +55,35 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  click.fn({latLng:{lat:()=>25.04,lng:()=>121.53}});assert.deepEqual(picked,[25.04,121.53]);
  api.update({...options,focus:0,fitVersion:1});assert.equal(maps,1);
  observer();assert(g.current.bounds.points.length===2);
- const candidate={id:"c",p:[25.1,121.5],title:"후보",type:"카페"};
+ const candidate={id:"c",p:[25.1,121.5],title:"커피 정원",type:"카페"};
  const previousCount=pins.length;
  api.update({...options,candidates:[candidate],focusCandidate:"c"});
  assert.equal(maps,1);
  assert.equal(pins.length,previousCount+stops.length+1);
- assert(pins[previousCount].options.content.innerHTML.includes("후보 장소 · 카페"));
+ const content=pins[previousCount].options.content;
+ assert.match(content.innerHTML,/aria-label="카페"/);
+ assert.match(content.innerHTML,/data-selected-name[^>]*>커피 정원</);
+ let stopped=false;
+ content.click({stopPropagation(){stopped=true}});
+ assert(stopped);
+ listeners.filter(l=>l.type==="click"&&!l.removed)[0].fn();
+ assert.deepEqual(selected,{candidateId:"c",openInfo:true});
  assert(!pins[previousCount].options.content.innerHTML.includes("번 "));
  assert.deepEqual(g.current.center,{lat:25.1,lng:121.5});
  assert.deepEqual(polylines.at(-1).options.path,[{lat:25.033,lng:121.565},{lat:25.037,lng:121.499}]);
+ listeners.filter(l=>l.type==="click"&&!l.removed)[1].fn();
+ assert.equal(selected,1);
+ api.update({...options,candidates:[candidate],focus:1,keepCamera:true});
+ assert.doesNotMatch(pins.at(-3).options.content.innerHTML,/data-selected-name/);
+ pins.at(-2).options.content.click({stopPropagation(){}});
+ listeners.filter(l=>l.type==="click"&&!l.removed)[1].fn();
+ assert.deepEqual(selected,{n:1,openInfo:true});
+ listeners.filter(l=>l.type==="click"&&!l.removed).at(-1).fn();
+ assert.equal(selected,null);
+ api.update({...options,candidates:[candidate],keepCamera:true});
+ assert(pins.slice(-3).every(p=>p.options.zIndex!==1000&&!p.options.content.innerHTML.includes("data-selected-name")));
+ assert.deepEqual(g.current.center,{lat:25.1,lng:121.5});
+ assert.equal(g.current.zoom,16);
  api.update({...options,candidates:[candidate]});
  assert.equal(g.current.bounds.points.length,3);
  api.dispose();assert(disconnected);assert(listeners.every(l=>l.removed));
@@ -101,6 +125,44 @@ test("dense pins stay at their coordinates and names reappear with room",()=>{
  assert.equal(pins[1].label.style.display,"block");
  const html=markerMarkup(1,"카페","#196B62",false,"10:30  A&B <img>");
  assert.ok(html.includes("A&amp;B &lt;img&gt;")&&!html.includes("10:30"));
+ const edges={};
+ const detail={style:{setProperty(key,v){edges[key]=v}}};
+ const near={x:75,y:136,priority:1,label:{style:{}}};
+ layoutNames([{x:10,y:200,priority:1000,detail},near],390,700);
+ assert.equal(edges["--left-edge"],"-6px");
+ assert.equal(edges["--right-edge"],"376px");
+ assert.equal(near.label.style.display,"none");
+});
+
+test("Google and Naver flip the selected name and release its collision area offscreen",()=>{
+ const {layoutNames}=require("./mapMarker");
+ const style={setProperty(){}};
+ const selected={x:25,y:124,priority:1000,detail:{style}};
+ const above={x:200,y:62,priority:1,label:{style:{}}};
+ const below={x:200,y:131,priority:1,label:{style:{}}};
+ const layout=()=>layoutNames([selected,above,below],390,700);
+ layout();
+ assert.equal(style.top,"calc(100% + 4px)");
+ assert.equal(style.bottom,"auto");
+ assert.equal(above.label.style.display,"block");
+ assert.equal(below.label.style.display,"none");
+ selected.y=125;
+ layout();
+ assert.equal(style.top,"auto");
+ assert.equal(style.bottom,"calc(100% + 4px)");
+ assert.equal(above.label.style.display,"none");
+ assert.equal(below.label.style.display,"block");
+ for(const [x,y] of [[-1,125],[391,125],[25,-1],[25,701]]){
+   Object.assign(selected,{x,y});
+   layout();
+   assert.equal(style.display,"none");
+   assert.equal(above.label.style.display,"block");
+   assert.equal(below.label.style.display,"block");
+   Object.assign(selected,{x:25,y:125});
+   layout();
+   assert.equal(style.display,"block");
+   assert.equal(above.label.style.display,"none");
+ }
 });
 
 test("OverlayView keeps identical coordinates and refreshes names without resetting camera",()=>{

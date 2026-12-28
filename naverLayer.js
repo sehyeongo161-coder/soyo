@@ -1,5 +1,5 @@
 const {valid}=require('./route')
-const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE}=require('./mapMarker')
+const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE,bindPlaceDetails}=require('./mapMarker')
 
 function drawNaver(m,root,initial,onPick,onSelect){
  const point=p=>new m.LatLng(p[0],p[1])
@@ -18,11 +18,9 @@ function drawNaver(m,root,initial,onPick,onSelect){
 
  function listenMap(type,fn){mapHandlers.push(m.Event.addListener(map,type,fn))}
  function listen(target,type,fn){handlers.push(m.Event.addListener(target,type,fn))}
- const popup=new m.InfoWindow({content:' ',borderWidth:0,pixelOffset:new m.Point(0,-6)})
 
  function clearLayers(){
   handlers.forEach(h=>m.Event.removeListener(h));handlers.length=0
-  popup.close()
   layers.forEach(l=>l.setMap(null));layers.length=0
   pinRecords=[]
  }
@@ -39,6 +37,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
    if(!offset)continue
    pins.push({
     x:offset.x,y:offset.y,priority:rec.priority,label:rec.el.querySelector?.('[data-place-name]'),
+    detail:rec.priority===1000&&rec.el.querySelector?.('[data-selected-name]'),
    })
   }
   layoutNames(pins,width,height)
@@ -88,18 +87,10 @@ function drawNaver(m,root,initial,onPick,onSelect){
    return {pin,el}
   }
 
-  function bind(pin,s,isCandidate){
-   const openInfo=()=>onSelect?.(isCandidate?{candidateId:s.id,openInfo:true}:{n:s.n,openInfo:true})
-   const show=()=>{
-    const label=document.createElement('div')
-    label.textContent=s.title+' ›'
-    label.style.cssText='padding:10px 14px;font:600 14px system-ui;color:#392F26;background:#FFFCF3;border:1.5px solid #392F26;border-radius:9px;max-width:220px;cursor:pointer'
-    label.addEventListener?.('click',e=>{e.stopPropagation();openInfo()})
-    popup.setContent(label)
-    popup.open(map,pin)
-   }
-   listen(pin,'click',()=>{show();onSelect?.(isCandidate?{candidateId:s.id}:s.n)})
-   if(s===selected)show()
+  function bind(pin,el,s,isCandidate){
+   const value=isCandidate?{candidateId:s.id}:{n:s.n}
+   listen(pin,'click',()=>{if(s!==selected)onSelect?.(isCandidate?value:s.n)})
+   if(s===selected)bindPlaceDetails(el,()=>onSelect?.({...value,openInfo:true}))
   }
 
   validCandidates.forEach(s=>{
@@ -108,18 +99,21 @@ function drawNaver(m,root,initial,onPick,onSelect){
    const pin=new m.Marker({map,position:coord,zIndex:s===selected?1000:1,icon:{content:el,anchor:new m.Point(CANDIDATE_SIZE/2,CANDIDATE_SIZE/2)}})
    layers.push(pin)
    pinRecords.push({coord,el,priority:s===selected?1000:1})
-   bind(pin,s,true)
+   bind(pin,el,s,true)
   })
   stops.forEach((s,i)=>{
    const {pin,el}=marker(path[i],s.n,s===selected,s.type,s.title)
    pinRecords.push({coord:path[i],el,priority:s===selected?1000:2})
-   bind(pin,s,false)
+   bind(pin,el,s,false)
   })
 
   let draft=initialPin?marker(point(initialPin),'+',true).pin:null
   listen(map,'click',e=>{
-   popup.close()
-   if(!pick||!e.coord)return
+   if(!pick){
+    if(selected)onSelect?.(null)
+    return
+   }
+   if(!e.coord)return
    const p=[e.coord.lat(),e.coord.lng()]
    if(!valid(p))return
    if(draft)draft.setPosition(e.coord)
@@ -149,7 +143,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   },120)
  })
  observer.observe(host)
- update(initial)
+ update({...initial,keepCamera:false})
  listenMap('dragstart',()=>{userMoved=true})
  listenMap('zoom_changed',()=>{if(!inFit)userMoved=true;refreshNames()})
  listenMap('idle',refreshNames)

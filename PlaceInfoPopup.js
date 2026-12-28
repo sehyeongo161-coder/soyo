@@ -261,12 +261,9 @@ export default function PlaceInfoPopup({
         data.time || "시간 미정",
         type,
       ]
-    : [
-        type,
-        assignedDays.length
-          ? assignedDays.map((n) => `${n}일차`).join(", ") + " 일정에 추가됨"
-          : "후보 장소",
-      ];
+    : assignedDays.length
+      ? [type, assignedDays.map((n) => `${n}일차`).join(", ") + " 일정에 추가됨"]
+      : [type];
 
   const quickActions = [
     {

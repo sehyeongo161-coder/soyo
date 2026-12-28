@@ -21,7 +21,7 @@ test('NAVER map adapter with a simulated SDK',()=>{
  const clearOverlay=drawNaver(m,root,{center:[35,127],zoom:10,stops,candidates:[{id:"c",p:[35.3,127.4],type:"카페",title:"후보"}]})
  const overlay=markers.slice(markerCount)
  assert.equal(overlay.length,stops.length+1)
- assert(overlay[0].icon.content.innerHTML.includes("후보 장소 · 카페"))
+ assert.match(overlay[0].icon.content.innerHTML,/aria-label="카페"/)
  assert(!overlay[0].icon.content.innerHTML.includes("번 "))
  assert.equal(lines.length,lineCount+1)
  assert.deepEqual(lines.at(-1).path.map(p=>[p.lat(),p.lng()]),stops.map(s=>s.p))
@@ -70,26 +70,50 @@ test("SDK transient load failures remove scripts and permit retry",async()=>{
 });
 
 test("drawNaver supports stateful update without recreating the map instance and updates selection highlight on keepCamera", () => {
-  let mapCount = 0;
+  let mapCount = 0, backgroundClick, selected, cameraChanges = 0;
   const markers = [];
-  global.document = { createElement: () => ({ style: {} }) };
+  global.document = { createElement: () => ({ style: {}, querySelector(selector) {
+    if (selector === "[data-selected-name]" && this.innerHTML.includes("data-selected-name")) {
+      return { addEventListener: (type,fn) => { this[type] = fn; } };
+    }
+  } }) };
   global.ResizeObserver = class { observe() {} disconnect() {} };
-  class Base { constructor(o) { this.o = o; } setMap() {} close() {} fitBounds() {} setCenter() {} setZoom() {} setContent() {} open() {} }
+  class Base { constructor(o) { this.o = o; } setMap() {} fitBounds() { cameraChanges++; } setCenter() { cameraChanges++; } setZoom() { cameraChanges++; } }
   const m = {
     Map: class extends Base { constructor(r, o) { super(o); mapCount++; } },
     Marker: class extends Base { constructor(o) { super(o); markers.push(o); } },
-    Polyline: Base, InfoWindow: Base,
+    Polyline: Base,
     LatLng: class { constructor(a, b) { this.lat = () => a; this.lng = () => b; } },
     Point: Base, LatLngBounds: Base, Position: { RIGHT_CENTER: 1 },
-    Event: { addListener: () => 1, removeListener() {} },
+    Event: { addListener(target, type, fn) { if (target instanceof m.Map && type === "click") backgroundClick = fn; if (target instanceof m.Marker && type === "click") target.o.click = fn; return fn; }, removeListener() {} },
   };
   const stops = [{ n: 1, p: [35.1, 127.1], title: "A", type: "카페" }, { n: 2, p: [35.2, 127.2], title: "B", type: "관광" }];
-  const api = drawNaver(m, { clientHeight: 300 }, { center: [35, 127], zoom: 10, stops, focus: 1 });
+  const api = drawNaver(m, { clientHeight: 300 }, { center: [35, 127], zoom: 10, stops, keepCamera: true }, undefined, value => { selected = value; });
+  assert.equal(cameraChanges, 1);
+  api.update({ center: [35, 127], zoom: 10, stops, focus: 1 });
   assert.equal(mapCount, 1);
-  assert.equal(markers[0].zIndex, 1000);
+  assert.equal(markers.at(-2).zIndex, 1000);
+  assert.match(markers.at(-2).icon.content.innerHTML, /data-selected-name[^>]*>A</);
+  const before = cameraChanges;
+  markers.at(-1).click();
+  assert.equal(selected, 2);
   api.update({ center: [35, 127], zoom: 10, stops, focus: 2, keepCamera: true });
   assert.equal(mapCount, 1);
   assert.equal(markers.at(-1).zIndex, 1000);
+  assert.doesNotMatch(markers.at(-2).icon.content.innerHTML, /data-selected-name/);
+  markers.at(-1).icon.content.click({ stopPropagation() {} });
+  markers.at(-1).click();
+  assert.deepEqual(selected, { n: 2, openInfo: true });
+  const candidates = [{id: "c", p: [35.3,127.4], title: "정원", type: "카페"}];
+  api.update({ center: [35, 127], zoom: 10, stops, candidates, focusCandidate: "c", keepCamera: true });
+  markers.at(-3).icon.content.click({ stopPropagation() {} });
+  markers.at(-3).click();
+  assert.deepEqual(selected, { candidateId: "c", openInfo: true });
+  backgroundClick({});
+  assert.equal(selected, null);
+  api.update({ center: [35, 127], zoom: 10, stops, candidates, keepCamera: true });
+  assert.equal(cameraChanges, before);
+  assert.ok(markers.slice(-3).every(marker => marker.zIndex !== 1000 && !marker.icon.content.innerHTML.includes("data-selected-name")));
   api();
 });
 
