@@ -121,6 +121,10 @@ const EXTRA_MARK="extra-slots";
 function packLocal(state) {
   return JSON.stringify(state.dailyPhotos?{...state,dailyPhotos:{...state.dailyPhotos,[EXTRA_MARK]:{}}}:state);
 }
+// 새 앱이 마지막으로 저장한 두 번째 사진만 따로 적어 둔다. 앱을 닫은 사이 사라진 것이 삭제인지 구버전의 누락인지 구분한다.
+function packExtras(state) {
+  return JSON.stringify({dailyPhotos:Object.fromEntries(Object.entries(state.dailyPhotos||{}).filter(([key])=>parseDailyKey(key)?.extra))});
+}
 // 기기 저장본을 읽는다. 구버전 탭이 저장했으면 거기서 사라진 두 번째 사진을 마지막으로 알던 저장본(base)에서 되돌린다.
 function unpackLocal(raw,base) {
   const parsed=JSON.parse(raw);
@@ -161,4 +165,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,payloadVersion,isLegacyPayload,comparePayloads,readPayload,packLocal,unpackLocal,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,payloadVersion,isLegacyPayload,comparePayloads,readPayload,packLocal,packExtras,unpackLocal,recordValue,decideSync,MAX_SYNC_BYTES};

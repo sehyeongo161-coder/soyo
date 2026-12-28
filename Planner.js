@@ -23,7 +23,7 @@ import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
-const {syncPayload,readPayload,packLocal,unpackLocal}=require("./syncLogic");
+const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
 const {
@@ -70,6 +70,11 @@ async function retryRestores() {
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
+const extrasKey = "soyo.local.extra-photos.v1";
+async function saveLocal(state) {
+  await AsyncStorage.setItem(extrasKey, packExtras(state));
+  await AsyncStorage.setItem(key, packLocal(state));
+}
 const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
 const kinds = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
@@ -260,9 +265,9 @@ function Planner() {
         const v2 = await AsyncStorage.getItem(key);
         const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
         if (v2) {
-          // 앱을 닫아 둔 사이 구버전 탭이 저장했을 수 있어, 마지막 동기화 기준과 견줘 읽는다.
+          // 앱을 닫아 둔 사이 구버전 탭이 저장했을 수 있어, 새 앱이 마지막으로 적어 둔 두 번째 사진과 견줘 읽는다.
           let base = null;
-          try { base = readPayload(JSON.parse(await AsyncStorage.getItem(META_KEY)).payload); } catch {}
+          try { base = JSON.parse(await AsyncStorage.getItem(extrasKey)); } catch {}
           const initial = unpackLocal(v2, base).state; commonStored.current = initial; set(initial); return;
         }
         const v1 = await AsyncStorage.getItem(legacyKey);
@@ -291,7 +296,7 @@ function Planner() {
         const storedRaw = await AsyncStorage.getItem(key);
         if (data !== latestData.current) return;
         if (storedRaw && commonStored.current) {
-          const storedState = unpackLocal(storedRaw, commonStored.current).state;
+          const storedState = unpackLocal(storedRaw, pendingExternal.current?.value || commonStored.current).state;
           absorbed = storedState;
           if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
             const merged = mergeTab(commonStored.current, data, storedState);
@@ -303,7 +308,7 @@ function Planner() {
         }
       } catch {}
       if (data !== latestData.current && toWrite === data) return;
-      await AsyncStorage.setItem(key, packLocal(toWrite));
+      await saveLocal(toWrite);
       commonStored.current = toWrite;
       // 보류한 다른 탭의 변경은 방금 읽은 저장본에 들어 있다. 편집이 끝날 때 옛 기준으로 다시 합치면 그사이 지운 기록이 되살아난다.
       if (absorbed && pendingExternal.current) {
@@ -331,7 +336,7 @@ function Planner() {
     const onStorage = (e) => {
       if (e.key !== key || !e.newValue) return;
       try {
-        const read = () => unpackLocal(e.newValue, commonStored.current || latestData.current);
+        const read = () => unpackLocal(e.newValue, pendingExternal.current?.value || commonStored.current || latestData.current);
         const parsed = read().state;
         if (formRef.current || visitEditingRef.current || dailyEditingRef.current) {
           // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
@@ -351,7 +356,7 @@ function Planner() {
           externalRef.current = merged;
           setData(merged);
           if (repaired || syncPayload(merged) !== syncPayload(parsed)) {
-            await AsyncStorage.setItem(key, packLocal(merged));
+            await saveLocal(merged);
             commonStored.current = merged;
           } else {
             commonStored.current = parsed;
@@ -390,9 +395,9 @@ function Planner() {
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
-      await AsyncStorage.setItem(key,packLocal(next));
+      await saveLocal(next);
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected){
-        await AsyncStorage.setItem(key,packLocal(latestData.current));throw Error("local-changed");
+        await saveLocal(latestData.current);throw Error("local-changed");
       }
       // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
       const viewing=latestData.current.selectedId,keep=next.destinations.some(x=>x.id===viewing);
@@ -405,7 +410,7 @@ function Planner() {
     await work;
     return next;
   }
-  if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY]} />;
+  if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey]} />;
   if (cloud.access === "locked") return <PasswordScreen login={cloud.login} />;
   if (!data || cloud.access === "checking") return <View style={{
     flex: 1,
@@ -1462,7 +1467,7 @@ class ErrorBoundary extends React.Component {
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     return this.state.failed
-      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY]} onRetry={() => this.setState({ failed: false })} />
+      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey]} onRetry={() => this.setState({ failed: false })} />
       : this.props.children;
   }
 }

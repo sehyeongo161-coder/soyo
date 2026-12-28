@@ -241,13 +241,13 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     const nextPhoto = entry?.editOf || nextId;
     if (prev.id === nextId && prev.photo === nextPhoto && prev.note === nextNote && prev.place === nextPlace) return;
     if (prev.id !== nextId) setConfirm(false);
+    const draft = drafts.get(nextPhoto);
     if (!prev.id || prev.id === nextId || (nextId && prev.photo === nextPhoto)) {
-      if (note === prev.note) setNote(nextNote);
-      if (place === prev.place) setPlace(nextPlace);
+      if (note === prev.note) setNote(draft?.note ?? nextNote);
+      if (place === prev.place) setPlace(draft?.place ?? nextPlace);
       const kept = (note !== prev.note && note.trim() !== nextNote) || (place !== prev.place && place.trim() !== nextPlace);
       if (prev.id !== nextId && kept) setError("그사이 이 칸의 사진이 바뀌었어요. 쓰던 글은 저장을 눌러야 남아요.");
     } else {
-      const draft = drafts.get(nextPhoto);
       setNote(draft?.note ?? nextNote);
       setPlace(draft?.place ?? nextPlace);
     }

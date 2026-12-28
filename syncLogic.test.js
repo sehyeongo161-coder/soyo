@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {createInitialState}=require("./seed");
-const {syncPayload,packLocal,unpackLocal,readPayload,recordValue,decideSync}=require("./syncLogic");
+const {syncPayload,packLocal,packExtras,unpackLocal,readPayload,recordValue,decideSync}=require("./syncLogic");
 test("sync payload ignores local active trip and keeps all travel records",()=>{
  const state=createInitialState();
  const payload=syncPayload(state);
@@ -127,11 +127,11 @@ test("storage events merge behind pending writes without changing the active tri
  remote.selectedId=remote.destinations[1].id;
  let release,saved;
  const queue={current:new Promise(resolve=>{release=resolve})},latestData={current:local};
- const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeTab','externalRef','syncPayload','packLocal','unpackLocal',
+ const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeTab','externalRef','syncPayload','saveLocal','unpackLocal',
  source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
  const dailyEditingRef={current:false},pendingExternal={current:null};
  const handler=build('key',queue,{current:base},latestData,{current:null},{current:false},dailyEditingRef,pendingExternal,()=>{},
- {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeTab,{current:null},syncPayload,packLocal,unpackLocal);
+ null,()=>{},syncStatePlaces,validateState,repairState,mergeTab,{current:null},syncPayload,async s=>{saved=JSON.parse(packLocal(s))},unpackLocal);
  handler({key:'key',newValue:JSON.stringify(remote)});
  assert.equal(saved,undefined);release();await queue.current;
  assert.equal(saved.selectedId,local.selectedId);
@@ -150,8 +150,8 @@ test("cloud restore rolls storage back if a form opens during the write",async()
  const formRef={current:null},writes=[];
  const storage={setItem:async(k,v)=>{writes.push([k,JSON.parse(v)]);if(k==='key'&&writes.length===2)formRef.current={};}};
  const body=source.slice(source.indexOf('  async function restoreCloud('),source.indexOf('  if (loadFailed)'));
- const restore=new Function('queue','formRef','visitEditingRef','dailyEditingRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N','packLocal',body+';return restoreCloud')(
- {current:Promise.resolve()},formRef,{current:false},{current:false},{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{},packLocal);
+ const restore=new Function('queue','formRef','visitEditingRef','dailyEditingRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N','saveLocal',body+';return restoreCloud')(
+ {current:Promise.resolve()},formRef,{current:false},{current:false},{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{},s=>storage.setItem('key',packLocal(s)));
  await assert.rejects(restore(remote,syncPayload(local)),/local-changed/);
  assert.deepEqual(writes.at(-1),['key',local]);
 });
@@ -244,14 +244,14 @@ test("queued local writes skip stale snapshots when latestData has already advan
  const writes = [];
  const runEffect = new Function(
   "data", "key", "footprintsBackupKey", "queue", "commonStored", "latestData", "externalRef", "setData", "AsyncStorage",
-  "syncStatePlaces", "validateState", "repairState", "syncPayload", "mergeTab", "packLocal", "unpackLocal",
+  "syncStatePlaces", "validateState", "repairState", "syncPayload", "mergeTab", "saveLocal", "unpackLocal",
   body
  );
  runEffect(
   stale, "key", "fpKey", queue, { current: merged }, { current: merged }, { current: null }, () => assert.fail("must not setData"),
   { getItem: async () => JSON.stringify(merged), setItem: async (k, v) => writes.push([k, JSON.parse(v)]) },
   require("./model").syncStatePlaces, require("./backup").validateState, require("./backup").repairState,
-  syncPayload, tabMerger(), packLocal, unpackLocal
+  syncPayload, tabMerger(), () => assert.fail("must not save"), unpackLocal
  );
  release();
  await queue.current;
@@ -289,6 +289,10 @@ test("a save from an app that cannot see second photos is not taken as deleting 
   assert.deepEqual([read.repaired,read.state.dailyPhotos],[false,dailyPhotos]);
  }
  assert.deepEqual(unpackLocal(packLocal(two),null).state,unpackLocal(JSON.stringify(two),null).state);
+ // 새 앱에서 지운 뒤 구버전 탭이 저장했으면, 따로 적어 둔 목록에도 없으므로 되살리지 않는다.
+ const reopen=(last,raw)=>unpackLocal(raw,JSON.parse(packExtras(last))).state.dailyPhotos;
+ assert.deepEqual(reopen({...plain,dailyPhotos:{[slot]:X}},JSON.stringify(edited)),edited.dailyPhotos);
+ assert.deepEqual(reopen(two,JSON.stringify(edited)),old.state.dailyPhotos);
  // 표시는 어떤 버전의 앱이 읽어도 사진으로 남지 않아야 한다.
  assert.deepEqual(repairState(JSON.parse(packLocal(two))).dailyPhotos,two.dailyPhotos);
  assert.equal(packLocal(plain),JSON.stringify(plain));
@@ -297,9 +301,9 @@ test("a storage event from an old tab puts the second photo back once",async()=>
  const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
  const plain=require('./model').syncStatePlaces(createInitialState()),slot='2026-05-01/세현',X={id:'x1',note:''},Y={id:'y1',note:'B'};
  const two={...plain,dailyPhotos:{[slot]:X,[slot+'/y1']:Y}},writes=[],off={current:false},queue={current:Promise.resolve()},latestData={current:two};
- const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','mergeTab','externalRef','syncPayload','packLocal','unpackLocal',
+ const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','mergeTab','externalRef','syncPayload','saveLocal','unpackLocal',
  source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
- const handler=build('key',queue,{current:two},latestData,{current:null},off,off,{current:null},()=>{},{setItem:async(k,v)=>{writes.push(v)}},m=>assert.fail(m),tabMerger(),{current:null},syncPayload,packLocal,unpackLocal);
+ const handler=build('key',queue,{current:two},latestData,{current:null},off,off,{current:null},()=>{},null,m=>assert.fail(m),tabMerger(),{current:null},syncPayload,async s=>{writes.push(packLocal(s))},unpackLocal);
  handler({key:'key',newValue:JSON.stringify({...plain,dailyPhotos:{[slot]:X}})});await queue.current;
  assert.deepEqual(latestData.current.dailyPhotos,two.dailyPhotos);
  assert.equal(writes.length,1);
@@ -309,4 +313,9 @@ test("a storage event from an old tab puts the second photo back once",async()=>
  // 새 앱이 지운 것은 지운 대로 둔다.
  handler({key:'key',newValue:packLocal({...plain,dailyPhotos:{[slot]:X}})});await queue.current;
  assert.deepEqual(latestData.current.dailyPhotos,{[slot]:X});
+ // 편집 중이라 미뤄 둔 삭제도 뒤이은 구버전 저장 때문에 되살아나지 않는다.
+ const pending={current:null},editing={current:true};
+ const held=build('key',queue,{current:two},{current:two},{current:null},off,editing,pending,()=>{},null,m=>assert.fail(m),tabMerger(),{current:null},syncPayload,()=>assert.fail('must not save'),unpackLocal);
+ held({key:'key',newValue:packLocal({...plain,dailyPhotos:{[slot]:X}})});held({key:'key',newValue:JSON.stringify({...plain,dailyPhotos:{[slot]:X}})});
+ assert.deepEqual(pending.current.value.dailyPhotos,{[slot]:X});
 });
