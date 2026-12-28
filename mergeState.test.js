@@ -1,142 +1,142 @@
-const test=require("node:test"),assert=require("node:assert/strict");
-const {createInitialState}=require("./seed");
-const {syncStatePlaces,total}=require("./model");
-const {validateState,repairState}=require("./backup");
-const {syncPayload,readPayload}=require("./syncLogic");
-const {mergeStates}=require("./mergeState");
-const copy=x=>JSON.parse(JSON.stringify(x));
-const start=()=>{const s=syncStatePlaces(createInitialState());s.destinations[0].ledger.day1=[{id:"c1",title:"점심",amount:100}];return s};
-const three=()=>{const base=start();return [base,copy(base),copy(base)]};
-test("a shared featured trip survives independent edits and clears on deletion",()=>{
- const [b,l,r]=three();
- const id=b.destinations[1].id;
- r.featuredTripId=id;
- l.destinations[1].name="여행 이름 변경";
- const pinned=mergeStates(b,l,r);
- assert.equal(pinned.clashes,0);
- assert.equal(pinned.state.featuredTripId,id);
- assert.equal(pinned.state.destinations[1].name,"여행 이름 변경");
- const deleted={...b,destinations:b.destinations.filter(t=>t.id!==id)};
- for(const [local,remote] of [[deleted,r],[r,deleted]]){
-  const {state}=mergeStates(b,local,remote);
-  assert.equal(state.featuredTripId,null);
-  assert.equal(state.destinations.some(t=>t.id===id),false);
- }
-});
-test("a single featured trip wins concurrent selections and explicit unpin propagates",()=>{
- const [b,l,r]=three();
- l.featuredTripId=l.destinations[1].id;
- r.featuredTripId=r.destinations[2].id;
- const {state,clashes}=mergeStates(b,l,r);
- assert.equal(clashes,1);
- assert.equal(state.featuredTripId,l.featuredTripId);
- const cleared=mergeStates(l,{...l,dailyPhotos:{}},readPayload(syncPayload({...l,featuredTripId:null})));
- assert.equal(cleared.state.featuredTripId,null);
- assert.deepEqual(cleared.state.dailyPhotos,{});
-});
-test("edits to different trips, items and fields are all kept",()=>{
- const [b,l,r]=three();
- l.destinations[0].notes="휴대폰";r.destinations[1].notes="PC";
- l.destinations[0].days[0].items[0].completed=true;r.destinations[0].days[0].items[0].memo="표 예매";
- l.destinations[0].checklist.push({id:"l",text:"우산",checked:false});r.destinations[0].checklist.push({id:"r",text:"충전기",checked:false});
- r.destinations[0].ledger.day1.push({id:"c2",title:"커피",amount:50});
- const {state,clashes}=mergeStates(b,l,r);
- assert.equal(clashes,0);
- assert.equal(state.destinations[0].notes,"휴대폰");assert.equal(state.destinations[1].notes,"PC");
- assert.equal(state.destinations[0].days[0].items[0].completed,true);assert.equal(state.destinations[0].days[0].items[0].memo,"표 예매");
- assert.deepEqual(state.destinations[0].checklist.slice(-2).map(x=>x.id).sort(),["l","r"]);
- assert.equal(total(state.destinations[0]),150);validateState(state);
-});
-test("deletes propagate, but an edited record survives a delete on the other device",()=>{
- const [b,l,r]=three();
- const gone=b.destinations[2].id,edited=b.destinations[3].id;
- l.destinations=l.destinations.filter(t=>t.id!==gone&&t.id!==edited);
- r.destinations.find(t=>t.id===edited).notes="수정";
- const ids=mergeStates(b,l,r).state.destinations.map(t=>t.id);
- assert.equal(ids.includes(gone),false);assert.equal(ids.includes(edited),true);
-});
-test("same value edited twice uses this device, and coupled place fields never mix",()=>{
- const [b,l,r]=three();
- Object.assign(l.destinations[0].days[0].items[0],{place:"A",address:"a",position:[35,127]});
- Object.assign(r.destinations[0].days[0].items[0],{place:"B",position:[36,128]});
- const {state,clashes}=mergeStates(b,l,r),x=state.destinations[0].days[0].items[0];
- assert.equal(clashes,1);assert.deepEqual([x.place,x.address,x.position],["A","a",[35,127]]);
-});
-test("reordering on one device keeps an item added on the other",()=>{
- const [b,l,r]=three();
- l.destinations[0].days[0].items.reverse();
- r.destinations[0].days[0].items.push({id:"new",place:"추가",type:"관광"});
- const ids=mergeStates(b,l,r).state.destinations[0].days[0].items.map(x=>x.id);
- assert.deepEqual(ids.filter(x=>x!=="new"),l.destinations[0].days[0].items.map(x=>x.id));assert(ids.includes("new"));
-});
-test("footprints merge additions and removals, and merging twice changes nothing",()=>{
- const [b,l,r]=three();
- b.visitedCities=["가","나"];l.visitedCities=["가","나","다"];r.visitedCities=["나","라"];
- r.visitedCityMeta={"라":{visits:[{id:"v",date:"2026-01-01"}]}};
- const {state}=mergeStates(b,l,r);
- assert.deepEqual([...state.visitedCities].sort(),["나","다","라"]);
- assert.equal(syncPayload(mergeStates(r,state,r).state),syncPayload(state));
- assert.equal(syncPayload(mergeStates(b,state,r).state),syncPayload(state));
-});
-test("removing different last trips on both devices never leaves an empty list",()=>{
- const [b,l,r]=three();
- for(const s of [b,l,r])s.destinations=s.destinations.slice(0,2);
- l.destinations.pop();r.destinations.shift();
- assert.equal(mergeStates(b,l,r).state.destinations.length,1);
-});
-test("repair leaves healthy data untouched and salvages damaged data",()=>{
- const good=start();assert.equal(repairState(good),good);
- const bad=copy(good),t=bad.destinations[0];
- t.ledger.day1=[null,{id:"ok",title:{x:1},amount:"abc"},{id:"c",title:"밥",amount:7}];
- t.checklist=[{id:"a",text:{b:1}},3];t.days[0].items.push({place:"x",sourceLink:"javascript:alert(1)",time:{}});
- t.candidates.places=[null,{id:"p",name:"곳",memo:[{}]}];t.basic.departure={};bad.destinations.push(null,copy(good.destinations[1]));
- const fixed=readPayload(JSON.stringify({...bad,version:8}),bad.selectedId);
- assert.equal(total(fixed.destinations[0]),7);
- assert.equal(fixed.destinations[0].days[0].items.at(-1).sourceLink,"");
- assert.equal(fixed.destinations[0].checklist[0].text,"");
- assert.equal(fixed.destinations.length,good.destinations.length+1);
- syncStatePlaces(fixed);
- assert.throws(()=>validateState(repairState({version:7,destinations:[]})));
-});
-
-test("mutual final deletions report a conflict and preserve the viewing trip",()=>{
- const b=start();b.destinations=b.destinations.slice(0,2);
- const l=copy(b),r=copy(b);
- l.destinations=b.destinations.slice(0,1);r.destinations=b.destinations.slice(1);
- l.selectedId=l.destinations[0].id;
- const result=mergeStates(b,l,r);
- assert.ok(result.clashes>0);assert.deepEqual(result.state.destinations,l.destinations);
- assert.equal(result.state.selectedId,l.selectedId);
-});
-test("tab merge retains concurrent photos and current selection",()=>{
- const [b,l,r]=three();l.destinations[0].photos=[{id:'new-photo'}];
- r.destinations[0].name='renamed';r.selectedId=r.destinations[1].id;
- const {state}=mergeStates(b,l,r);
- assert.equal(state.selectedId,l.selectedId);assert.equal(state.destinations[0].name,'renamed');
- assert.deepEqual(state.destinations[0].photos,[{id:'new-photo'}]);
+const test=require("node:test"),assert=require("node:assert/strict");
+const {createInitialState}=require("./seed");
+const {syncStatePlaces,total}=require("./model");
+const {validateState,repairState}=require("./backup");
+const {syncPayload,readPayload}=require("./syncLogic");
+const {mergeStates}=require("./mergeState");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const start=()=>{const s=syncStatePlaces(createInitialState());s.destinations[0].ledger.day1=[{id:"c1",title:"점심",amount:100}];return s};
+const three=()=>{const base=start();return [base,copy(base),copy(base)]};
+test("a shared featured trip survives independent edits and clears on deletion",()=>{
+ const [b,l,r]=three();
+ const id=b.destinations[1].id;
+ r.featuredTripId=id;
+ l.destinations[1].name="여행 이름 변경";
+ const pinned=mergeStates(b,l,r);
+ assert.equal(pinned.clashes,0);
+ assert.equal(pinned.state.featuredTripId,id);
+ assert.equal(pinned.state.destinations[1].name,"여행 이름 변경");
+ const deleted={...b,destinations:b.destinations.filter(t=>t.id!==id)};
+ for(const [local,remote] of [[deleted,r],[r,deleted]]){
+  const {state}=mergeStates(b,local,remote);
+  assert.equal(state.featuredTripId,null);
+  assert.equal(state.destinations.some(t=>t.id===id),false);
+ }
+});
+test("a single featured trip wins concurrent selections and explicit unpin propagates",()=>{
+ const [b,l,r]=three();
+ l.featuredTripId=l.destinations[1].id;
+ r.featuredTripId=r.destinations[2].id;
+ const {state,clashes}=mergeStates(b,l,r);
+ assert.equal(clashes,1);
+ assert.equal(state.featuredTripId,l.featuredTripId);
+ const cleared=mergeStates(l,{...l,dailyPhotos:{}},readPayload(syncPayload({...l,featuredTripId:null})));
+ assert.equal(cleared.state.featuredTripId,null);
+ assert.deepEqual(cleared.state.dailyPhotos,{});
+});
+test("edits to different trips, items and fields are all kept",()=>{
+ const [b,l,r]=three();
+ l.destinations[0].notes="휴대폰";r.destinations[1].notes="PC";
+ l.destinations[0].days[0].items[0].completed=true;r.destinations[0].days[0].items[0].memo="표 예매";
+ l.destinations[0].checklist.push({id:"l",text:"우산",checked:false});r.destinations[0].checklist.push({id:"r",text:"충전기",checked:false});
+ r.destinations[0].ledger.day1.push({id:"c2",title:"커피",amount:50});
+ const {state,clashes}=mergeStates(b,l,r);
+ assert.equal(clashes,0);
+ assert.equal(state.destinations[0].notes,"휴대폰");assert.equal(state.destinations[1].notes,"PC");
+ assert.equal(state.destinations[0].days[0].items[0].completed,true);assert.equal(state.destinations[0].days[0].items[0].memo,"표 예매");
+ assert.deepEqual(state.destinations[0].checklist.slice(-2).map(x=>x.id).sort(),["l","r"]);
+ assert.equal(total(state.destinations[0]),150);validateState(state);
+});
+test("deletes propagate, but an edited record survives a delete on the other device",()=>{
+ const [b,l,r]=three();
+ const gone=b.destinations[2].id,edited=b.destinations[3].id;
+ l.destinations=l.destinations.filter(t=>t.id!==gone&&t.id!==edited);
+ r.destinations.find(t=>t.id===edited).notes="수정";
+ const ids=mergeStates(b,l,r).state.destinations.map(t=>t.id);
+ assert.equal(ids.includes(gone),false);assert.equal(ids.includes(edited),true);
+});
+test("same value edited twice uses this device, and coupled place fields never mix",()=>{
+ const [b,l,r]=three();
+ Object.assign(l.destinations[0].days[0].items[0],{place:"A",address:"a",position:[35,127]});
+ Object.assign(r.destinations[0].days[0].items[0],{place:"B",position:[36,128]});
+ const {state,clashes}=mergeStates(b,l,r),x=state.destinations[0].days[0].items[0];
+ assert.equal(clashes,1);assert.deepEqual([x.place,x.address,x.position],["A","a",[35,127]]);
+});
+test("reordering on one device keeps an item added on the other",()=>{
+ const [b,l,r]=three();
+ l.destinations[0].days[0].items.reverse();
+ r.destinations[0].days[0].items.push({id:"new",place:"추가",type:"관광"});
+ const ids=mergeStates(b,l,r).state.destinations[0].days[0].items.map(x=>x.id);
+ assert.deepEqual(ids.filter(x=>x!=="new"),l.destinations[0].days[0].items.map(x=>x.id));assert(ids.includes("new"));
+});
+test("footprints merge additions and removals, and merging twice changes nothing",()=>{
+ const [b,l,r]=three();
+ b.visitedCities=["가","나"];l.visitedCities=["가","나","다"];r.visitedCities=["나","라"];
+ r.visitedCityMeta={"라":{visits:[{id:"v",date:"2026-01-01"}]}};
+ const {state}=mergeStates(b,l,r);
+ assert.deepEqual([...state.visitedCities].sort(),["나","다","라"]);
+ assert.equal(syncPayload(mergeStates(r,state,r).state),syncPayload(state));
+ assert.equal(syncPayload(mergeStates(b,state,r).state),syncPayload(state));
+});
+test("removing different last trips on both devices never leaves an empty list",()=>{
+ const [b,l,r]=three();
+ for(const s of [b,l,r])s.destinations=s.destinations.slice(0,2);
+ l.destinations.pop();r.destinations.shift();
+ assert.equal(mergeStates(b,l,r).state.destinations.length,1);
+});
+test("repair leaves healthy data untouched and salvages damaged data",()=>{
+ const good=start();assert.equal(repairState(good),good);
+ const bad=copy(good),t=bad.destinations[0];
+ t.ledger.day1=[null,{id:"ok",title:{x:1},amount:"abc"},{id:"c",title:"밥",amount:7}];
+ t.checklist=[{id:"a",text:{b:1}},3];t.days[0].items.push({place:"x",sourceLink:"javascript:alert(1)",time:{}});
+ t.candidates.places=[null,{id:"p",name:"곳",memo:[{}]}];t.basic.departure={};bad.destinations.push(null,copy(good.destinations[1]));
+ const fixed=readPayload(JSON.stringify({...bad,version:8}),bad.selectedId);
+ assert.equal(total(fixed.destinations[0]),7);
+ assert.equal(fixed.destinations[0].days[0].items.at(-1).sourceLink,"");
+ assert.equal(fixed.destinations[0].checklist[0].text,"");
+ assert.equal(fixed.destinations.length,good.destinations.length+1);
+ syncStatePlaces(fixed);
+ assert.throws(()=>validateState(repairState({version:7,destinations:[]})));
 });
 
-test("deleting the last visit in a city does not resurrect when partner adds another visit", () => {
-  const [b, l, r] = three();
-  b.visitedCities = ["전남:구례군"];
-  b.visitedCityMeta = { "전남:구례군": { visits: [{ id: "x", date: "2024-01-01" }] } };
-  l.visitedCities = [];
-  l.visitedCityMeta = {};
-  r.visitedCities = ["전남:구례군"];
-  r.visitedCityMeta = { "전남:구례군": { visits: [{ id: "x", date: "2024-01-01" }, { id: "y", date: "2024-05-01" }] } };
-  const { state } = mergeStates(b, l, r);
-  assert.deepEqual(state.visitedCityMeta["전남:구례군"].visits.map(v => v.id), ["y"]);
-  assert.ok(state.visitedCities.includes("전남:구례군"));
+test("mutual final deletions report a conflict and preserve the viewing trip",()=>{
+ const b=start();b.destinations=b.destinations.slice(0,2);
+ const l=copy(b),r=copy(b);
+ l.destinations=b.destinations.slice(0,1);r.destinations=b.destinations.slice(1);
+ l.selectedId=l.destinations[0].id;
+ const result=mergeStates(b,l,r);
+ assert.ok(result.clashes>0);assert.deepEqual(result.state.destinations,l.destinations);
+ assert.equal(result.state.selectedId,l.selectedId);
 });
-
-test("concurrent daily photo owner reassignments never duplicate the same photo id", () => {
-  const [b, l, r] = three();
-  b.dailyPhotos = { "2026-05-01": { id: "p1", note: "hi" } };
-  l.dailyPhotos = { "2026-05-01/세현": { id: "p1", note: "hi" } };
-  r.dailyPhotos = { "2026-05-01/장금": { id: "p1", note: "hi" } };
-  const { state, clashes } = mergeStates(b, l, r);
-  assert.equal(clashes, 1);
-  assert.deepEqual(Object.keys(state.dailyPhotos), ["2026-05-01/세현"]);
+test("tab merge retains concurrent photos and current selection",()=>{
+ const [b,l,r]=three();l.destinations[0].photos=[{id:'new-photo'}];
+ r.destinations[0].name='renamed';r.selectedId=r.destinations[1].id;
+ const {state}=mergeStates(b,l,r);
+ assert.equal(state.selectedId,l.selectedId);assert.equal(state.destinations[0].name,'renamed');
+ assert.deepEqual(state.destinations[0].photos,[{id:'new-photo'}]);
+});
+
+test("deleting the last visit in a city does not resurrect when partner adds another visit", () => {
+  const [b, l, r] = three();
+  b.visitedCities = ["전남:구례군"];
+  b.visitedCityMeta = { "전남:구례군": { visits: [{ id: "x", date: "2024-01-01" }] } };
+  l.visitedCities = [];
+  l.visitedCityMeta = {};
+  r.visitedCities = ["전남:구례군"];
+  r.visitedCityMeta = { "전남:구례군": { visits: [{ id: "x", date: "2024-01-01" }, { id: "y", date: "2024-05-01" }] } };
+  const { state } = mergeStates(b, l, r);
+  assert.deepEqual(state.visitedCityMeta["전남:구례군"].visits.map(v => v.id), ["y"]);
+  assert.ok(state.visitedCities.includes("전남:구례군"));
+});
+
+test("concurrent daily photo owner reassignments never duplicate the same photo id", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = { "2026-05-01": { id: "p1", note: "hi" } };
+  l.dailyPhotos = { "2026-05-01/세현": { id: "p1", note: "hi" } };
+  r.dailyPhotos = { "2026-05-01/장금": { id: "p1", note: "hi" } };
+  const { state, clashes } = mergeStates(b, l, r);
+  assert.equal(clashes, 1);
+  assert.deepEqual(Object.keys(state.dailyPhotos), ["2026-05-01/세현"]);
 });
 
 test("moving a daily photo to together preserves concurrent note/place edits and prevents losing displaced photos", () => {
@@ -202,7 +202,8 @@ test("a replaced photo never takes the previous photo's note", () => {
   const replaced = { [SLOT]: { id: "p9", note: "" } };
   const noted = { [SLOT]: { id: "p1", note: "new" } };
   assert.deepEqual(photoMerge({ [SLOT]: original }, replaced, noted), [replaced, 1]);
-  assert.deepEqual(photoMerge({ [SLOT]: original }, noted, replaced), [noted, 1]);
+  // 상대가 새로 올린 사진은 메모를 섞지 않고 미분류에 따로 남긴다.
+  assert.deepEqual(photoMerge({ [SLOT]: original }, noted, replaced), [{ ...noted, [SLOT.split("/")[0]]: replaced[SLOT] }, 0]);
 });
 
 test("editOf dropped by an older app is restored when it moves an edited photo", () => {
@@ -288,4 +289,37 @@ test("when a remote move from together collides at the target slot, remote edits
     "2026-05-01/함께": { id: "t1", note: "로컬 메모", place: "성수동 카페" },
     "2026-05-01/세현": { id: "p2", note: "세현 새 사진" },
   });
+});
+
+test("two devices filling the same daily slot keep both photos, and the other device converges", () => {
+  const day = "2026-05-01", slot = day + "/함께", X = { id: "x1", note: "A" }, Y = { id: "y1", note: "B" };
+  const run = (base, local, remote) => {
+    const [b, l, r] = three();
+    b.dailyPhotos = base; l.dailyPhotos = local; r.dailyPhotos = remote;
+    const { state, clashes, movedPhotos } = mergeStates(b, l, r);
+    return { photos: state.dailyPhotos, clashes, movedPhotos };
+  };
+  const both = { [slot]: X, [day]: Y };
+  assert.deepEqual(run({}, { [slot]: X }, { [slot]: Y }), { photos: both, clashes: 0, movedPhotos: 1 });
+  // 둘 다 같은 사진을 서로 다른 새 사진으로 바꿔도 새 사진은 모두 남는다.
+  assert.deepEqual(run({ [slot]: { id: "old", note: "" } }, { [slot]: X }, { [slot]: Y }).photos, both);
+  // 밀려난 기기가 그사이 편집해도 두 사진이 모두 남는다.
+  const edited = { id: "y2", note: "B2", editOf: "y1" };
+  assert.deepEqual(run({ [slot]: Y }, { [slot]: edited }, both).photos, { [slot]: X, [day]: edited });
+  // 미분류가 차 있으면 함께 칸에 남긴다.
+  const U = { id: "u1", note: "" }, solo = day + "/세현";
+  assert.deepEqual(run({ [day]: U }, { [day]: U, [solo]: X }, { [day]: U, [solo]: Y }).photos, { [day]: U, [solo]: X, [slot]: Y });
+  // 지운 사진이나 일부러 바꾼 사진은 되살리지 않는다.
+  assert.deepEqual(run({ [slot]: Y }, {}, { [slot]: Y }).photos, {});
+  assert.deepEqual(run({ [slot]: Y }, { [slot]: X }, { [slot]: { ...Y, note: "수정" } }).photos, { [slot]: X });
+});
+
+test("moving one photo to the same slot on both devices does not report a false clash", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = { "2026-05-01": { id: "p1", note: "old" } };
+  l.dailyPhotos = { "2026-05-01/함께": { id: "p2", editOf: "p1", note: "old" } };
+  r.dailyPhotos = { "2026-05-01/함께": { id: "p1", note: "new" } };
+  const { state, clashes } = mergeStates(b, l, r);
+  assert.equal(clashes, 0);
+  assert.deepEqual(state.dailyPhotos, { "2026-05-01/함께": { id: "p2", editOf: "p1", note: "new" } });
 });

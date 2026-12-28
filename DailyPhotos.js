@@ -188,7 +188,7 @@ async function placeWithin(promise, ms) {
   }
 }
 
-function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
+function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, onDraftChange, today }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
@@ -221,16 +221,24 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     return () => onEditingChange?.(key, false);
   }, [active, key, onEditingChange]);
 
+  // 빈 칸에 쓰던 글이 있으면 부모가 이 카드를 계속 보여 준다.
+  const hasDraft = !entry && !!(note.trim() || place.trim());
+  useEffect(() => {
+    if (!hasDraft) return undefined;
+    onDraftChange?.(key, true);
+    return () => onDraftChange?.(key, false);
+  }, [hasDraft, key, onDraftChange]);
+
   // 다른 사진으로 교체·이동·삭제되면 무조건 동기화하고, 빈 칸이었거나 같은 사진(편집본 포함)이면 입력 중인 초안을 보호한다.
   useEffect(() => {
     const prev = syncedRef.current;
     const nextId = entry?.id || "";
     const nextNote = entry?.note || "";
     const nextPlace = entry?.place || "";
-    if (prev.id === nextId && prev.note === nextNote && prev.place === nextPlace) return;
     const nextPhoto = entry?.editOf || nextId;
+    if (prev.id === nextId && prev.photo === nextPhoto && prev.note === nextNote && prev.place === nextPlace) return;
     if (prev.id !== nextId) setConfirm(false);
-    if (!prev.id || (nextId && prev.photo === nextPhoto)) {
+    if (!prev.id || prev.id === nextId || (nextId && prev.photo === nextPhoto)) {
       if (note === prev.note) setNote(nextNote);
       if (place === prev.place) setPlace(nextPlace);
       const kept = (note !== prev.note && note.trim() !== nextNote) || (place !== prev.place && place.trim() !== nextPlace);
@@ -315,7 +323,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     }
     const nextPlace = editingSaved ? place : place.trim() || await placeWithin(detectedPlace, 1500);
     if (!mountedRef.current) return;
-    if (!baseEntry && photoIds(getData()).size >= MAX_PHOTOS) {
+    if (!baseEntry && photoIds(getLatest()).size >= MAX_PHOTOS) {
       setPendingPhoto(null);
       setError("사진은 최대 2,000장까지 남길 수 있어요. 오래된 사진을 정리해 주세요.");
       return;
@@ -485,6 +493,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   // 새로 고르거나 비울 때마다 올려, 이전 묶음의 작업이 새 묶음이나 저장 상태를 건드리지 못하게 한다.
   const batchGenRef = useRef(0);
   const [editingCards, setEditingCards] = useState({});
+  const [draftCards, setDraftCards] = useState({});
+  const handleCardDraft = useCallback((cardKey, drafting) => {
+    setDraftCards(prev => ({ ...prev, [cardKey]: drafting }));
+  }, []);
   const handleCardEditing = useCallback((cardKey, editing) => {
     setEditingCards(prev => ({ ...prev, [cardKey]: editing }));
   }, []);
@@ -671,9 +683,13 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     const issues = new Map(); // uid -> 사유
     let quotaExceeded = false;
     const quotaMsg = "기기 저장 공간이 부족해요. 오래된 사진이나 브라우저 데이터를 정리해 주세요.";
-    // 비어 있거나, 교체에 동의할 때 본 바로 그 사진일 때만 담는다.
+    // 비어 있거나, 교체에 동의할 때 본 바로 그 사진과 메모·장소일 때만 담는다.
+    const unchanged = (item, prevEntry) => {
+      const seen = entries[item.key];
+      return seen?.id === prevEntry.id && (seen.note || "") === (prevEntry.note || "") && (seen.place || "") === (prevEntry.place || "");
+    };
     const canPlace = (item, prevEntry) => !prevEntry ||
-      (item.overwrite && item.overwriteTarget?.key === item.key && item.overwriteTarget.id === prevEntry.id);
+      (item.overwrite && item.overwriteTarget?.key === item.key && item.overwriteTarget.id === prevEntry.id && unchanged(item, prevEntry));
     try {
       for (let i = 0; i < targets.length; i++) {
         // 화면을 떠났으면 새로 담지 않고, 이미 담은 사진까지만 기록에 남긴다.
@@ -700,7 +716,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         const prevEntry = latestMap[item.key];
         if (!canPlace(item, prevEntry)) {
           rejectedIds.push(id);
-          issues.set(item.uid, "그사이 다른 사진이 올라와 건너뛰었어요");
+          issues.set(item.uid, "그사이 이 칸의 기록이 바뀌어 건너뛰었어요");
           continue;
         }
         if (prevEntry?.id) replacedIds.push(prevEntry.id);
@@ -806,6 +822,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     if (hasTogether && !base.includes(TOGETHER_OWNER)) extra.unshift(TOGETHER_OWNER);
     for (const name of soloRecorded) {
       if (!base.includes(name)) extra.push(name);
+    }
+    // 다른 기기의 사진으로 모드가 저절로 바뀌어도 쓰던 글이 있는 칸은 닫지 않는다.
+    if (!explicitMode) for (const name of DAILY_OWNERS) {
+      if (draftCards[dailyKey(date, name)] && !base.includes(name) && !extra.includes(name)) extra.push(name);
     }
     return [...extra, ...base];
   })();
@@ -1126,6 +1146,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}
+          onDraftChange={handleCardDraft}
           today={today === date}
         />;
       })}

@@ -160,8 +160,8 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
        if(syncPayload(latest.current)!==local)throw Error("local-changed");
        const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");
      }else if(choice==="conflict"&&remote.revision>compareBase.revision){
-      const {state:merged,clashes}=mergeStates(readPayload(compareBase.payload,state.selectedId),readPayload(local,state.selectedId),readPayload(remote.payload,state.selectedId));
-      const applied=await apply.current(merged,local,clashes?"두 기기에서 각각 수정한 "+clashes+"개 항목은 이 기기의 내용으로 저장했어요.":"");
+      const {state:merged,clashes,movedPhotos}=mergeStates(readPayload(compareBase.payload,state.selectedId),readPayload(local,state.selectedId),readPayload(remote.payload,state.selectedId));
+      const applied=await apply.current(merged,local,[clashes?"두 기기에서 각각 수정한 "+clashes+"개 항목은 이 기기의 내용으로 저장했어요.":"",movedPhotos?"두 기기에서 같은 칸에 올린 하루 사진 "+movedPhotos+"장은 같은 날짜의 다른 칸에 따로 남겼어요.":""].filter(Boolean).join(" "));
       latest.current=applied;
       // 합친 결과는 remote를 이미 포함하므로, 아래 저장이 실패해도 다음 동기화가 이어서 올린다.
       await remember(remote);

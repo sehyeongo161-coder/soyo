@@ -224,7 +224,11 @@ function Planner() {
   const photoKey = data ? [...photoIds(data)].join() : "";
   useEffect(() => {
     if (!PHOTOS_SUPPORTED || !hasData) return;
-    const run = () => { runUploads(() => ({ ...photoCloud.current, ids: photoIds(latestData.current) }), setUploads); };
+    const run = () => { runUploads(() => ({
+      ...photoCloud.current,
+      // 편집 중이라 보류한 다른 탭의 기록에서 쓰는 사진 파일도 지우지 않는다.
+      ids: new Set([...photoIds(latestData.current), ...photoIds(pendingExternal.current?.value)]),
+    }), setUploads); };
     run();
     const timer = setInterval(run, 60000);
     window.addEventListener("online", run);

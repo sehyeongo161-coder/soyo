@@ -177,6 +177,21 @@ function restoreEditOf(maps) {
   return maps.map(map => isObject(map) ? Object.fromEntries(Object.entries(map).map(([k, v]) =>
     [k, isObject(v) && !v.editOf && known.has(v.id) ? { ...v, editOf: known.get(v.id) } : v])) : map);
 }
+// 두 기기가 같은 칸에 각자 새 사진을 올렸으면, 밀려난 원격 사진을 같은 날짜의 빈 칸에 남긴다.
+// 주인을 잘못 붙이지 않도록 미분류(날짜만 있는 키)를 먼저 쓰고, 차 있으면 함께 칸을 쓴다.
+function keepDisplacedPhotos(out, bMap, rMap, stats) {
+  const known = new Set([...Object.values(bMap), ...Object.values(out)].map(photoId));
+  for (const [key, entry] of Object.entries(rMap)) {
+    if (!isObject(entry) || !entry.id || known.has(photoId(entry))) continue;
+    const date = key.split("/")[0];
+    const slot = [key, date, date + "/함께"].find(k => !out[k]);
+    if (!slot) continue;
+    out[slot] = entry;
+    known.add(photoId(entry));
+    stats.clashes = Math.max(0, stats.clashes - 1);
+    if (slot !== key) stats.moved++;
+  }
+}
 function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
   const [base, local, remote] = restoreEditOf([rawBase, rawLocal, rawRemote]);
   const bMap = isObject(base) ? base : {};
@@ -194,7 +209,15 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
     const rm = rMoves.get(id);
     if (lm && rm) {
       // 양쪽이 같은 사진을 옮겼으면 이 기기가 고른 슬롯에 두고, 각자 고친 메모·장소는 합친다.
-      if (photoId(out[lm.to]) === id) out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rm.entry, stats);
+      if (photoId(out[lm.to]) === id) {
+        if (lm.to === rm.to) {
+          // 빈 칸을 기준으로 이미 센 충돌은 원래 칸을 기준으로 다시 합치며 센다.
+          const counted = { clashes: 0 };
+          merge3(bMap[lm.to], lMap[lm.to], rMap[lm.to], counted);
+          stats.clashes -= counted.clashes;
+        }
+        out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rm.entry, stats);
+      }
     } else if (lm) {
       // 한쪽이 이동하는 사이 다른 쪽이 원래 슬롯에서 메모·장소를 수정했으면 이동된 슬롯에 함께 병합한다.
       const rOld = rMap[lm.from];
@@ -218,10 +241,11 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
       }
     }
   }
+  keepDisplacedPhotos(out, bMap, rMap, stats);
   return dedupeDailyPhotos(out, lMap, stats);
 }
 function mergeStates(base, local, remote) {
-  const stats = { clashes: 0 };
+  const stats = { clashes: 0, moved: 0 };
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
   if (!destinations.length) stats.clashes++;
   const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
@@ -243,6 +267,6 @@ function mergeStates(base, local, remote) {
     state.featuredTripId = state.destinations.some(t => t.id === id) ? id : null;
   }
   if (!state.destinations.some(t => t.id === state.selectedId)) state.selectedId = state.destinations[0].id;
-  return { state, clashes: stats.clashes };
+  return { state, clashes: stats.clashes, movedPhotos: stats.moved };
 }
 module.exports = { mergeStates };
