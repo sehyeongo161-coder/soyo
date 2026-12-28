@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <rect width="256" height="256" rx="62" fill="#FFF3CE"/>
+  <defs>
+    <path id="paper" d="M33 94Q33 81 45 76L80 62Q92 57 104 62L145 78Q155 82 166 78L206 62Q223 55 223 74V181Q223 195 210 200L168 216Q156 221 144 216L104 200Q92 195 80 200L50 212Q33 219 33 200Z"/>
+    <clipPath id="map"><use href="#paper"/></clipPath>
+  </defs>
+  <g fill="#392F26" stroke="#392F26" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+    <use href="#paper" y="5"/>
+    <g clip-path="url(#map)" stroke="none">
+      <rect width="256" height="256" fill="#FFFCF3"/>
+      <path d="M25 148Q57 99 92 117V50H25Z" fill="#9CDECA"/>
+      <path d="M92 50H156V226H92Z" fill="#FFE6A0"/>
+      <path d="M20 190C65 167 78 206 119 172S176 158 231 104V230H20Z" fill="#87D4E9"/>
+      <path d="M156 168Q189 145 231 172V225H156Z" fill="#9CDECA"/>
+      <path d="M92 57V201M156 80V222" stroke="#392F26" stroke-width="5"/>
+    </g>
+    <use href="#paper" fill="none"/>
+    <path d="M60 163C60 132 90 124 110 142S138 169 168 146" fill="none" stroke-dasharray="8 14"/>
+    <circle cx="60" cy="164" r="12" fill="#FFDA70" stroke-width="7"/>
+    <path d="M161 141C145 125 123 99 123 76A46 46 0 1 1 215 76C215 99 193 125 177 141Q169 149 161 141Z" fill="#FF7968"/>
+    <circle cx="169" cy="76" r="18" fill="#FFFCF3" stroke-width="7"/>
+  </g>
+</svg>
