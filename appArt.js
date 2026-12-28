@@ -12,6 +12,12 @@ const calendar = [b(2, 5, 20, 16, 3, paper), p("M2 10V8Q2 5 5 5H19Q22 5 22 8V10Z
 const cloud = p("M6 18A5 5 0 0 1 5 8A7 7 0 0 1 18.5 8A5.2 5.2 0 0 1 18 18Z", sea);
 const star = "M12 2L15.3 8L22 9L17 14L18.5 21L12 17.8L5.5 21L7 14L2 9L8.7 8Z";
 const art = {
+  footprints: [
+    p("M4 16C1 13 2 8 6 8S11 12 10 15L10 19C10 23 5 23 5 20Z", gold, 1.5),
+    c(8,5,1.45,coral,1.2), c(4,5.5,1,gold,1),
+    p("M20 13C23 9 22 5 18 5S13 9 14 12L14 16C14 20 19 20 19 17Z", mint, 1.5),
+    c(16,2,1.35,coral,1.1), c(20,2.5,1,mint,1),
+  ],
   map: [p("M2 6L9 3L15 6L22 3V18L15 21L9 18L2 21Z", mint), p("M9 3L15 6V21L9 18Z", paper),
     p("M5 13L9 11L14 14L19 12", "none", 1.4), c(17, 8, 3, coral)],
   location: pin, earth: globe, calendar, "calendar-outline": calendar,

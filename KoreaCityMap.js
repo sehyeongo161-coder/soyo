@@ -1,39 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
+import { View, Image, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import RegionIcon from "./RegionIcon";
+import { usePhotoUrl } from "./PhotoAlbum";
 import { Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");
-const { isTripCompleted, visitTripId } = require("./model");
-
-const METRO_PROVINCES = new Set([
-  "서울",
-  "인천",
-  "대전",
-  "세종",
-  "광주",
-  "대구",
-  "울산",
-  "부산",
-]);
-
-const REGION_GROUPS = [
-  { id: "전국", provinces: null },
-  { id: "수도권", provinces: ["서울", "인천", "경기"] },
-  { id: "강원권", provinces: ["강원"] },
-  { id: "충청권", provinces: ["대전", "세종", "충북", "충남"] },
-  { id: "전라권", provinces: ["광주", "전북", "전남"] },
-  { id: "경상권", provinces: ["대구", "부산", "울산", "경북", "경남"] },
-  { id: "제주", provinces: ["제주"] },
-];
-
-function regionGroupOf(province) {
-  const found = REGION_GROUPS.find(
-    (g) => g.provinces && g.provinces.includes(province),
-  );
-  return found ? found.id : "전국";
-}
+const { isTripCompleted } = require("./model");
+const { REGION_GROUPS, regionGroupOf, citiesById, getCityVisits, provinces } = require("./footprints");
+const { tripPhotos } = require("./photos");
 
 function combinedViewBox(provinces) {
   if (!provinces || !provinces.length) return mapData.viewBox;
@@ -52,40 +28,6 @@ function combinedViewBox(provinces) {
   }
   if (!Number.isFinite(minX)) return mapData.viewBox;
   return `${Math.round(minX)} ${Math.round(minY)} ${Math.round(maxX - minX)} ${Math.round(maxY - minY)}`;
-}
-
-function stripUnit(name) {
-  return String(name || "")
-    .trim()
-    .replace(/(특별시|광역시|특별자치시|특별자치도|시|군)$/, "");
-}
-
-function matchTripCityId(trip) {
-  if (!trip || !trip.province) return null;
-  const prov = trip.province;
-  if (METRO_PROVINCES.has(prov)) return `${prov}:${prov}`;
-
-  const provCities = mapData.cities.filter((c) => c.province === prov);
-  if (!provCities.length) return null;
-
-  const muni = String(trip.municipality || "").trim();
-  if (muni) {
-    const exact = provCities.find(
-      (c) => c.city === muni || stripUnit(c.city) === stripUnit(muni),
-    );
-    if (exact) return exact.id;
-  }
-
-  const tripName = String(trip.name || "").trim();
-  if (tripName) {
-    const byName = provCities.find((c) => {
-      const base = stripUnit(c.city);
-      return base && tripName.includes(base);
-    });
-    if (byName) return byName.id;
-  }
-
-  return null;
 }
 
 function shortCityLabel(city) {
@@ -120,17 +62,6 @@ function formatVisitRange(meta) {
     return `${start} ~ ${meta.endDate.replaceAll("-", ".")}`;
   }
   return start;
-}
-
-function getCityVisits(entry) {
-  if (!entry || typeof entry !== "object") return [];
-  if (Array.isArray(entry.visits)) {
-    return [...entry.visits].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-  }
-  if (entry.date || entry.endDate || entry.note) {
-    return [{ id: "legacy-v1", date: entry.date || "", endDate: entry.endDate || "", note: entry.note || "" }];
-  }
-  return [];
 }
 
 function VisitCalendarPicker({ startDate, endDate, onChange }) {
@@ -725,116 +656,96 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
   );
 }
 
+const sectionText = {fontSize:13,fontWeight:"700",color:theme.greenDark};
+
+function TripThumb({id, name, online, open}) {
+  const {url} = usePhotoUrl(id, "thumb", online);
+  return <TossPressable accessibilityLabel={name + " 사진첩 열기"} onPress={open}
+    style={{width:64,height:64,borderRadius:10,overflow:"hidden",backgroundColor:theme.inputBg,alignItems:"center",justifyContent:"center"}}>
+    {url ? <Image source={{uri:url}} style={{width:64,height:64}}/> : <Icon name="camera" size={22}/>}
+  </TossPressable>;
+}
+
+function StampGrid({keys, areas, selected, onPick}) {
+  return <View style={{flexDirection:"row",flexWrap:"wrap",marginHorizontal:-3}}>
+    {keys.map(key => {
+      const active = key === selected;
+      const done = !!areas[key]?.visited;
+      const planned = !done && !!areas[key]?.planned;
+      const status = done ? "다녀온 곳" : planned ? "여행 예정" : "미방문";
+      return <View key={key} style={{width:"25%",padding:3}}>
+        <TossPressable accessibilityLabel={key + " 발자취 보기, " + status}
+          accessibilityState={{selected:active}} onPress={()=>onPick(key)}
+          hoverBg={theme.greenSoftHover}
+          style={{alignItems:"center",justifyContent:"center",gap:3,height:80,borderRadius:14,
+            borderWidth:active?2:1,borderColor:active?theme.ink:done?"#A3CDC0":planned?"#FF9481":theme.line,
+            backgroundColor:done?"#E2F3EB":planned?"#FFE7DE":"#F8F2E5"}}>
+          <View style={Platform.OS === "web" && !done && !planned ? {filter:"grayscale(1)",opacity:.56}:null}>
+            <RegionIcon trip={{province:key}} size={44} faded={Platform.OS !== "web" && !done && !planned}/>
+          </View>
+          {planned && <View style={{position:"absolute",top:1,right:1,borderRadius:6,backgroundColor:"#FFC0AE",paddingHorizontal:4,paddingVertical:2}}>
+            <Text style={{fontSize:10,fontWeight:"800",color:theme.ink}}>예정</Text>
+          </View>}
+          <Text numberOfLines={1} style={{fontSize:11.5,fontWeight:"700",color:done?theme.greenDark:theme.ink}}>{key}</Text>
+        </TossPressable>
+      </View>;
+    })}
+  </View>;
+}
+
 export default function KoreaCityMap({
-  trips = [],
-  visitedCities = [],
+  records,
   visitedCityMeta = {},
   onVisitPhotos,
   onToggleVisited,
   onOpenTrip,
   onCreateInCity,
-  focusedProvince = null,
-  focusRequest = null,
-  onSelectProvince,
+  selection, onSelection, photosOnline,
   embedded = false,
   compact = false,
 }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideModal = winWidth >= 820;
-  const [zoomProv, setZoomProv] = useState(() => {
-    const cid = focusRequest?.cityId;
-    if (cid) {
-      const found = mapData.cities.find((c) => c.id === cid);
-      if (found) return regionGroupOf(found.province);
-    }
-    if (focusedProvince) {
-      const group = REGION_GROUPS.find((g) => g.provinces && g.provinces.includes(focusedProvince));
-      if (group) return group.id;
-    }
-    return "전국";
-  });
-  const [selectedId, setSelectedId] = useState(() => {
-    const cid = focusRequest?.cityId;
-    if (cid && mapData.cities.some((c) => c.id === cid)) return cid;
-    if (focusedProvince && METRO_PROVINCES.has(focusedProvince)) {
-      return `${focusedProvince}:${focusedProvince}`;
-    }
-    return null;
-  });
+  const { province, cityId: selectedId, group: zoomProv, view } = selection;
+  const [choosingCity, setChoosingCity] = useState(false);
   const [hoveredId, setHoveredId] = useState(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [showCityList, setShowCityList] = useState(false);
   const [citySearch, setCitySearch] = useState({ region: "전국", text: "" });
   const [editingVisit, setEditingVisit] = useState(null);
-  const [prevFocusedProvince, setPrevFocusedProvince] = useState(focusedProvince);
-  const [prevFocusRequest, setPrevFocusRequest] = useState(focusRequest);
-  const [skipNextNullReset, setSkipNextNullReset] = useState(false);
   const suppressClickRef = useRef(false);
-
-  // 스탬프(시·도) 선택과 지도 권역·도시 선택을 양방향으로 연동
-  if (focusedProvince !== prevFocusedProvince) {
-    setPrevFocusedProvince(focusedProvince);
-    if (!focusedProvince) {
-      if (skipNextNullReset) {
-        setSkipNextNullReset(false);
-      } else {
-        setZoomProv("전국");
-        setSelectedId(null);
-      }
-    } else {
-      if (skipNextNullReset) setSkipNextNullReset(false);
-      const group = REGION_GROUPS.find((g) => g.provinces && g.provinces.includes(focusedProvince));
-      if (group) {
-        setZoomProv(group.id);
-        setSelectedId((cur) => {
-          if (cur && cur.startsWith(focusedProvince + ":")) return cur;
-          return METRO_PROVINCES.has(focusedProvince) ? `${focusedProvince}:${focusedProvince}` : null;
-        });
-      }
-    }
-  }
-
-  // 캘린더·다녀온 기록·스탬프 목록에서 특정 도시를 클릭했을 때 해당 시·군 바로 포커스
-  if (focusRequest !== prevFocusRequest) {
-    setPrevFocusRequest(focusRequest);
-    const cid = focusRequest?.cityId;
-    if (cid) {
-      const found = mapData.cities.find((c) => c.id === cid);
-      if (found) {
-        setZoomProv(regionGroupOf(found.province));
-        setSelectedId(found.id);
-      }
-    }
-  }
-
-  const manualVisitedSet = useMemo(() => new Set(visitedCities), [visitedCities]);
-
-  const tripCityStats = useMemo(() => {
-    const map = {};
-    for (const t of trips) {
-      const cid = matchTripCityId(t);
-      if (!cid) continue;
-      if (!map[cid]) map[cid] = { visited: 0, planned: 0, trips: [] };
-      if (isTripCompleted(t)) map[cid].visited += 1;
-      else map[cid].planned += 1;
-      map[cid].trips.push(t);
-    }
-    return map;
-  }, [trips]);
+  const { cities: tripCityStats, areas, overseas } = records;
+  const foreign = province ? overseas.includes(province) : !!selection.foreign;
+  const domesticKeys = areas["기타"] ? [...provinces, "기타"] : provinces;
+  const provinceCities = useMemo(() => mapData.cities.filter(c => c.province === province)
+    .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId)
+      || Number(!!tripCityStats[b.id]) - Number(!!tripCityStats[a.id])),
+  [province, selectedId, tripCityStats]);
+  const choose = (area, cityId = null, group = regionGroupOf(area)) => {
+    setEditingVisit(null);
+    setChoosingCity(false);
+    setHoveredId(null);
+    onSelection({ view, province: area, cityId, group, foreign: area ? overseas.includes(area) : foreign && view === "스티커북" });
+  };
+  const selectArea = area => {
+    if (area === province) return choose(null);
+    const id = area + ":" + area;
+    choose(area, citiesById.has(id) || overseas.includes(area) ? id : null);
+  };
 
   const summary = useMemo(() => {
     let visited = 0;
     let planned = 0;
     for (const c of mapData.cities) {
       const st = tripCityStats[c.id];
-      const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+      const isVisited = st?.visited > 0;
       if (isVisited) visited += 1;
       else if (st && st.planned > 0) planned += 1;
     }
     const total = mapData.cities.length;
     const pct = total ? Math.round((visited / total) * 1000) / 10 : 0;
     return { visited, planned, total, pct };
-  }, [manualVisitedSet, tripCityStats]);
+  }, [tripCityStats]);
 
   const activeGroup = useMemo(
     () => REGION_GROUPS.find((g) => g.id === zoomProv) || REGION_GROUPS[0],
@@ -849,35 +760,23 @@ export default function KoreaCityMap({
   const vbParts = activeViewBox.split(" ").map(Number);
   const vbWidth = vbParts[2] || mapData.width;
 
-  const selectedCity = useMemo(
-    () => mapData.cities.find((c) => c.id === selectedId) || null,
-    [selectedId],
-  );
+  const selectedCity = citiesById.get(selectedId) || (province ? {
+    id: selectedId, province, city: province,
+  } : null);
   const hoveredCity = useMemo(
     () => mapData.cities.find((c) => c.id === hoveredId) || null,
     [hoveredId],
   );
 
   const handleCityPress = (cityObj) => {
-    if (suppressClickRef.current) return;
-    if (zoomProv === "전국") {
-      // 전국 뷰에서 어느 시·군(광역시 포함)을 눌러도 해당 권역으로 확대하면서 바로 선택한다.
-      setZoomProv(regionGroupOf(cityObj.province));
-      setSelectedId(cityObj.id);
-      onSelectProvince?.(cityObj.province);
-      return;
-    }
-    setSelectedId((cur) => {
-      const next = cur === cityObj.id ? null : cityObj.id;
-      if (next) onSelectProvince?.(cityObj.province);
-      return next;
-    });
+    if (selectedId === cityObj.id) choose(null, null, zoomProv);
+    else choose(cityObj.province, cityObj.id);
   };
 
-  const selectedTripInfo = selectedCity ? tripCityStats[selectedCity.id] : null;
-  const isSelectedManual = selectedCity ? manualVisitedSet.has(selectedCity.id) : false;
-  const isSelectedTripDone = !!(selectedTripInfo && selectedTripInfo.visited > 0);
-  const isSelectedVisited = isSelectedManual || isSelectedTripDone;
+  const selectedTripInfo = selectedId ? tripCityStats[selectedId] : areas[province];
+  const selectedVisits = selectedTripInfo?.visits || [];
+  const photos = useMemo(() => selectedTripInfo?.trips.flatMap(trip =>
+    tripPhotos(trip).map(photo => ({ trip, id: photo.id }))) || [], [selectedTripInfo]);
 
   const focusProvinces = useMemo(() => {
     if (!activeGroup.provinces) return null;
@@ -902,7 +801,7 @@ export default function KoreaCityMap({
   const hoverTooltip = useMemo(() => {
     if (!hoveredCity) return null;
     const st = tripCityStats[hoveredCity.id];
-    const isVisited = manualVisitedSet.has(hoveredCity.id) || (st && st.visited > 0);
+    const isVisited = st?.visited > 0;
     const isPlanned = !isVisited && st && st.planned > 0;
     const text =
       hoveredCity.province === hoveredCity.city
@@ -912,7 +811,7 @@ export default function KoreaCityMap({
       text,
       statusColor: isVisited ? "#39877C" : isPlanned ? "#FF9481" : "#EEE2C4",
     };
-  }, [hoveredCity, manualVisitedSet, tripCityStats]);
+  }, [hoveredCity, tripCityStats]);
 
   const sortedZoomCities = useMemo(
     () => [...zoomCities].sort((a, b) => a.city.localeCompare(b.city, "ko")),
@@ -956,9 +855,9 @@ export default function KoreaCityMap({
                 .map((c) => {
                   const inFocusProv = !focusProvinces || focusProvinces.has(c.province);
                   const st = tripCityStats[c.id];
-                  const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+                  const isVisited = st?.visited > 0;
                   const isPlanned = !isVisited && st && st.planned > 0;
-                  const isSelected = selectedId === c.id;
+                  const isSelected = selectedId ? selectedId === c.id : province === c.province;
                   const isHovered = hoveredId === c.id;
 
                   let fill = "#EEE2C4";
@@ -991,8 +890,8 @@ export default function KoreaCityMap({
                       strokeLinejoin="round"
                       style={{ cursor: "pointer" }}
                       {...(Platform.OS === "web"
-                        ? { onPress: null, onClick: () => handleCityPress(c) }
-                        : { onPress: () => handleCityPress(c) })}
+                        ? { onPress: null, onClick: () => !suppressClickRef.current && handleCityPress(c) }
+                        : { onPress: () => !suppressClickRef.current && handleCityPress(c) })}
                       onMouseEnter={() => setHoveredId(c.id)}
                       onMouseLeave={() => setHoveredId((cur) => (cur === c.id ? null : cur))}
                     />
@@ -1002,7 +901,7 @@ export default function KoreaCityMap({
               {zoomProv !== "전국" &&
                 zoomCities.map((c) => {
                   const st = tripCityStats[c.id];
-                  const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+                  const isVisited = st?.visited > 0;
                   const label = shortCityLabel(c.city);
                   const fontSize = cityLabelFontSize(c, label);
                   // 100% 배율에서 깨알처럼 안 보이는 초소형 시·군은 숨겼다가 확대 시 자연스럽게 표시
@@ -1057,10 +956,17 @@ export default function KoreaCityMap({
     );
   };
 
-  const recordedVisits = selectedCity ? getCityVisits(visitedCityMeta[selectedCity.id]) : [];
-  // 사진을 담으려고 여행으로 만든 기록은 여행 목록에 이미 있다.
-  const selectedVisits = recordedVisits.filter((v) => !trips.some((t) => t.id === visitTripId(selectedCity.id, v)));
+  const cardRef = useRef(null);
   const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === selectedCity.id);
+
+  // 하단 탭이 상세 카드의 버튼을 덮지 않도록 필요한 거리만 이동한다.
+  useEffect(() => {
+    if (!province || fullscreen || Platform.OS !== "web") return;
+    const frame = requestAnimationFrame(() => {
+      cardRef.current?.scrollIntoView?.({block: "nearest", inline: "nearest"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [province, selectedId, view, fullscreen, isEditingSelected, choosingCity]);
 
   const openVisitEditor = (cityObj, targetVisit = null) => {
     setEditingVisit({
@@ -1087,14 +993,16 @@ export default function KoreaCityMap({
     const hasContent = !!(cleanDate || cleanEnd || cleanSpots.length || cleanNote);
 
     let nextVisits = existing;
+    if (!hasContent && (visitId || existing.length)) {
+      setEditingVisit({ ...editingVisit, error: "날짜나 장소, 메모 중 하나를 입력해 주세요." });
+      return;
+    }
     if (visitId) {
-      nextVisits = hasContent
-        ? existing.map((v) =>
+      nextVisits = existing.map((v) =>
             v.id === visitId
               ? { id: visitId, date: cleanDate, endDate: cleanEnd, spots: cleanSpots, note: cleanNote }
               : v,
-          )
-        : existing.filter((v) => v.id !== visitId);
+          );
     } else if (hasContent) {
       nextVisits = [
         {
@@ -1125,7 +1033,9 @@ export default function KoreaCityMap({
   const renderSelectionCard = (closeOnAction = false) =>
     selectedCity ? (
       <View
+        ref={closeOnAction ? undefined : cardRef}
         style={{
+          ...(Platform.OS === "web" ? {scrollMarginBottom: compact ? 24 : 100, scrollMarginTop: 16} : {}),
           backgroundColor: theme.surfaceTint,
           borderRadius: 16,
           padding: 14,
@@ -1133,6 +1043,7 @@ export default function KoreaCityMap({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <RegionIcon trip={{ province }} size={40} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>
               {selectedCity.province === selectedCity.city
@@ -1141,30 +1052,55 @@ export default function KoreaCityMap({
             </Text>
             <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
               {(() => {
-                const tripCount = selectedTripInfo?.trips?.length || 0;
-                const totalCount = tripCount + selectedVisits.length;
-                if (totalCount > 0) {
-                  const doneCount = (selectedTripInfo?.visited || 0) + selectedVisits.length;
-                  const planCount = selectedTripInfo?.planned || 0;
-                  if (doneCount > 0 && planCount > 0) return `다녀온 기록 ${doneCount}건 · 예정 ${planCount}건`;
-                  if (doneCount > 0) return `총 ${doneCount}번 다녀왔어요`;
-                  return `예정된 여행 ${planCount}건`;
-                }
-                return isSelectedManual ? "다녀온 곳 · 날짜 미기록" : "미방문";
+                const { visited = 0, planned = 0 } = selectedTripInfo || {};
+                return [visited ? `방문 ${visited}회` : "미방문", planned ? `예정 ${planned}건` : ""].filter(Boolean).join(" · ");
               })()}
             </Text>
           </View>
           <TossPressable
             accessibilityLabel="선택 해제"
             onPress={() => {
-              setSelectedId(null);
-              setEditingVisit(null);
+              choose(null, null, zoomProv);
             }}
             style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: theme.inputBg, alignItems: "center", justifyContent: "center" }}
           >
             <Icon name="x" size={14} color={theme.inkSub} />
           </TossPressable>
         </View>
+
+        {provinceCities.length > 1 && !isEditingSelected && (
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
+              {choosingCity ? "방문한 시·군을 선택해 주세요" : "시·군별 기록"}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator key={province + (selectedId || "")}
+              contentContainerStyle={{gap: 5,paddingBottom:5}}>
+              {[...(choosingCity ? [] : [{id: null, city: "전체"}]), ...provinceCities].map(c => (
+                <TossPressable key={c.id || "all"} accessibilityLabel={province + " " + c.city}
+                  accessibilityState={{selected: selectedId === c.id}}
+                  onPress={() => { choose(province, c.id); if (choosingCity) openVisitEditor(c); }}
+                  style={{paddingHorizontal:10,paddingVertical:8,borderRadius:9,backgroundColor:selectedId===c.id?theme.greenDark:theme.surface}}>
+                  <Text style={{fontSize:12,fontWeight:"700",color:selectedId===c.id?"white":theme.ink}}>
+                    {c.city}{tripCityStats[c.id]?.visited ? " ✓" : ""}
+                  </Text>
+                </TossPressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+        {!isEditingSelected && !!photos.length && !!onVisitPhotos && (
+          <View style={{gap:6}}>
+            <Text style={{color:theme.inkSub,fontWeight:"700",fontSize:12}}>여행 사진 {photos.length}장</Text>
+            <ScrollView horizontal contentContainerStyle={{gap:6}}>
+              {photos.slice(0, 10).map(({trip,id}) => (
+                <TripThumb key={id} id={id} name={trip.name} online={photosOnline} open={()=>{
+                  if (closeOnAction) setFullscreen(false);
+                  onOpenTrip(trip,"사진");
+                }}/>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {!isEditingSelected && ((selectedTripInfo?.trips?.length || 0) > 0 || selectedVisits.length > 0) && (
           <View style={{ gap: 6 }}>
@@ -1239,37 +1175,19 @@ export default function KoreaCityMap({
 
             {selectedVisits.map((v) => (
               <View
-                key={v.id}
+                key={v.cityId + ":" + (v.id || "check")}
                 style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
+                  gap: 5,
                   backgroundColor: theme.surface,
                   borderRadius: 10,
                   paddingHorizontal: 11,
                   paddingVertical: 8,
                 }}
               >
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text
-                      numberOfLines={1}
-                      style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}
-                    >
-                      {formatVisitRange(v) || "날짜 미기록"}
-                    </Text>
-                    <View
-                      style={{
-                        paddingHorizontal: 6,
-                        paddingVertical: 1.5,
-                        borderRadius: 5,
-                        backgroundColor: theme.greenSoft,
-                      }}
-                    >
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: theme.greenDark }}>발자취</Text>
-                    </View>
-                  </View>
+                <View style={{gap: 4}}>
+                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}>
+                    {!selectedId ? v.city + " · " : ""}{formatVisitRange(v) || "날짜 미기록"}
+                  </Text>
                   {Array.isArray(v.spots) && v.spots.length > 0 && (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
                       {v.spots.map((sp, si) => (
@@ -1297,13 +1215,13 @@ export default function KoreaCityMap({
                     </Text>
                   )}
                 </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  {onVisitPhotos && (
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                  {onVisitPhotos && !v.legacyCheck && (
                     <TossPressable
                       accessibilityLabel="방문 기록에 사진 담기"
                       onPress={() => {
                         if (closeOnAction) setFullscreen(false);
-                        onVisitPhotos(selectedCity.id, v);
+                        onVisitPhotos(v.cityId, v);
                       }}
                       hoverBg={theme.greenSoftHover}
                       style={{ flexDirection: "row", gap: 4, height: 32, paddingHorizontal: 9, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: theme.greenSoft }}
@@ -1314,7 +1232,10 @@ export default function KoreaCityMap({
                   )}
                   <TossPressable
                     accessibilityLabel="방문 기록 수정"
-                    onPress={() => openVisitEditor(selectedCity, v)}
+                    onPress={() => {
+                      choose(province, v.cityId);
+                      openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v);
+                    }}
                     hoverBg={theme.inputBg}
                     style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
                   >
@@ -1322,7 +1243,7 @@ export default function KoreaCityMap({
                   </TossPressable>
                   <TossPressable
                     accessibilityLabel="방문 기록 삭제"
-                    onPress={() => removeSingleVisit(selectedCity.id, v.id)}
+                    onPress={() => removeSingleVisit(v.cityId, v.id)}
                     hoverBg={theme.dangerSoft}
                     style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" }}
                   >
@@ -1400,6 +1321,7 @@ export default function KoreaCityMap({
                 color: theme.ink,
               }}
             />
+            {!!editingVisit.error && <Text accessibilityRole="alert" style={{color:theme.danger,fontSize:12}}>{editingVisit.error}</Text>}
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TossButton
                 small
@@ -1419,13 +1341,13 @@ export default function KoreaCityMap({
           </View>
         ) : (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {onToggleVisited && (
+            {onToggleVisited && (selectedId || provinceCities.length > 0) && (
               <TossButton
                 small
                 solid
-                title={isSelectedVisited ? "방문 추가" : "다녀왔어요"}
-                icon={isSelectedVisited ? "plus" : "check"}
-                onPress={() => openVisitEditor(selectedCity)}
+                title={choosingCity ? "선택 취소" : "방문 기록"}
+                icon={choosingCity ? "x" : "plus"}
+                onPress={() => selectedId ? openVisitEditor(selectedCity) : setChoosingCity(!choosingCity)}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
               />
             )}
@@ -1436,38 +1358,15 @@ export default function KoreaCityMap({
                 icon="calendar"
                 onPress={() => {
                   if (closeOnAction) setFullscreen(false);
-                  onCreateInCity(selectedCity.province, selectedCity.city);
+                  onCreateInCity(province, selectedId && !foreign ? selectedCity.city : "");
                 }}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-              />
-            )}
-            {isSelectedManual && recordedVisits.length === 0 && onToggleVisited && (
-              <TossButton
-                small
-                title="해제"
-                onPress={() => onToggleVisited(selectedCity.id, null)}
-                style={{ minHeight: 38, borderRadius: 10, backgroundColor: theme.inputBg }}
               />
             )}
           </View>
         )}
       </View>
-    ) : (
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
-        <Text style={{ fontSize: 12, color: theme.gray }}>
-          {hoveredCity
-            ? hoveredCity.province === hoveredCity.city
-              ? hoveredCity.city
-              : `${hoveredCity.province} · ${hoveredCity.city}`
-            : zoomProv === "전국"
-              ? "도를 누르면 시·군으로 확대돼요"
-              : `${zoomProv}에서 다녀온 곳을 선택하세요`}
-        </Text>
-        <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
-          다녀온 곳 선택
-        </Text>
-      </View>
-    );
+    ) : null;
 
   const renderProvinceChips = () => (
     <View
@@ -1485,17 +1384,7 @@ export default function KoreaCityMap({
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             onPress={() => {
-              setZoomProv(g.id);
-              setSelectedId(null);
-              if (!onSelectProvince) return;
-              if (g.id === "전국") {
-                onSelectProvince(null);
-              } else if (g.provinces?.length === 1) {
-                onSelectProvince(g.provinces[0]);
-              } else if (focusedProvince && !g.provinces?.includes(focusedProvince)) {
-                setSkipNextNullReset(true);
-                onSelectProvince(null);
-              }
+              choose(g.provinces?.length === 1 ? g.provinces[0] : null, null, g.id);
             }}
             style={{
               paddingHorizontal: 11,
@@ -1571,20 +1460,15 @@ export default function KoreaCityMap({
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {filteredCities.map((c) => {
               const st = tripCityStats[c.id];
-              const isVisited = manualVisitedSet.has(c.id) || (st && st.visited > 0);
+              const isVisited = st?.visited > 0;
               const isPlanned = !isVisited && st && st.planned > 0;
-              const isSelected = selectedId === c.id;
+              const isSelected = selectedId ? selectedId === c.id : province === c.province;
               return (
                 <Pressable
                   key={c.id + "-chip"}
                   accessibilityRole="button"
-                  onPress={() =>
-                    setSelectedId((cur) => {
-                      const next = cur === c.id ? null : c.id;
-                      if (next) onSelectProvince?.(c.province);
-                      return next;
-                    })
-                  }
+                  accessibilityLabel={c.province+" "+c.city+" 지도 선택"}
+                  onPress={() => handleCityPress(c)}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
@@ -1636,12 +1520,7 @@ export default function KoreaCityMap({
     <View
       style={
         embedded
-          ? {
-              paddingTop: 18,
-              borderTopWidth: 1,
-              borderColor: theme.line,
-              gap: 12,
-            }
+          ? { gap: 12 }
           : {
               ...cardShadow, backgroundColor: theme.surface,
               borderRadius: 15,
@@ -1650,7 +1529,33 @@ export default function KoreaCityMap({
             }
       }
     >
-      {/* 헤더 + 진행률 + 전체보기 버튼 */}
+      <View style={{flexDirection:"row",gap:8}}>
+        {[false,true].map(abroad => {
+          const active = abroad === foreign;
+          const count = (abroad ? overseas : provinces).filter(key => areas[key]?.visited).length;
+          return <TossPressable key={String(abroad)} accessibilityLabel={abroad ? "해외 발자취" : "국내 발자취"}
+            accessibilityState={{selected:active}}
+            onPress={()=>{
+              if (active) return;
+              setEditingVisit(null);
+              setChoosingCity(false);
+              onSelection({view:abroad?"스티커북":view,province:null,cityId:null,foreign:abroad,group:"전국"});
+            }}
+            style={{flex:1,paddingVertical:10,alignItems:"center",borderBottomWidth:2,borderColor:active?theme.greenDark:theme.line}}>
+            <Text style={{...sectionText,color:active?theme.greenDark:theme.inkSub}}>
+              {abroad ? `해외 ${count}개 지역` : `국내 ${count} / ${provinces.length}`}
+            </Text>
+          </TossPressable>;
+        })}
+      </View>
+      {!foreign && <SegmentedControl options={["스티커북","지도"]} value={view} onChange={next => {
+        setHoveredId(null);
+        onSelection({...selection,view:next});
+      }}/>}
+      {view === "스티커북" || foreign ? (
+        <StampGrid keys={foreign ? overseas : domesticKeys} areas={areas} selected={province} onPick={selectArea}/>
+      ) : <>
+
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, letterSpacing: -0.3 }}>
@@ -1665,9 +1570,7 @@ export default function KoreaCityMap({
             <TossPressable
               accessibilityLabel="전국 지도로 돌아가기"
               onPress={() => {
-                setZoomProv("전국");
-                setSelectedId(null);
-                onSelectProvince?.(null);
+                choose(null);
               }}
               hoverBg={theme.greenSoftHover}
               style={{
@@ -1725,8 +1628,9 @@ export default function KoreaCityMap({
 
       {renderProvinceChips()}
       {renderSvgMap(false)}
+      </>}
       {renderSelectionCard(false)}
-      {renderRegionCityList()}
+      {view === "지도" && !foreign && renderRegionCityList()}
 
       {/* 지도 전체보기 모달 */}
       <Sheet
@@ -1771,8 +1675,7 @@ export default function KoreaCityMap({
                 <TossPressable
                   accessibilityLabel="전국 보기"
                   onPress={() => {
-                    setZoomProv("전국");
-                    setSelectedId(null);
+                    choose(null);
                   }}
                   hoverBg={theme.greenSoftHover}
                   style={{

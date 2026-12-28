@@ -221,7 +221,8 @@ function createVisitTrip(cityId, visit) {
   return {
     ...trip,
     id: visitTripId(cityId, visit),
-    scope: "domestic",
+    province: OVERSEAS_AREAS.includes(province) ? province : trip.province,
+    scope: OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic",
     basic: {
       ...trip.basic,
       status: "여행 완료",

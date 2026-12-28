@@ -180,7 +180,7 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
 
 export function Strip({title,code,icon="airplane",color=yellow}) {
   return <View style={{...row,justifyContent:"space-between",gap:8,paddingVertical:10,paddingHorizontal:15,borderRadius:11,backgroundColor:color,...cardShadow}}>
-    <View style={{...row,gap:9,flex:1}}><AppIcon name={icon} size={24} color={ink}/><Text style={{...display,fontSize:21,paddingTop:4}}>{title}</Text></View>
+    <View style={{...row,gap:9,flex:1}}><AppIcon name={icon} size={24} color={ink}/><Text style={{color:ink,fontSize:20,fontWeight:"800"}}>{title}</Text></View>
     <Text style={{...print,fontSize:10}}>{code}</Text>
   </View>;
 }
