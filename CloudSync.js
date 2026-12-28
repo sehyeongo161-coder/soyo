@@ -4,9 +4,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initializeApp,getApps} from "firebase/app";
 import {getFirestore,doc,getDocFromServer,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {startAuth,signIn,signOutDevice} from "./syncAuth";
+import {restorePhotos} from "./photoStore";
 const {FIREBASE_CONFIG}=require("./seed");
 const {syncPayload,isLegacyPayload,comparePayloads,readPayload,recordValue,recordEnvelope,decideSharedSync,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine}=require("./syncLogic");
 const {mergeStates}=require("./mergeState");
+const {photoIds,revivedPhotoIds}=require("./photos");
 export const META_KEY="soyo.shared.baseline.v1";
 // 비밀번호로 들어온 기기 표시. 여행지에서 인터넷이 느려도 확인을 기다리지 않고 바로 연다.
 const ACCESS_KEY="soyo.access.v1";
@@ -76,6 +78,10 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
     const preserveOriginal=async state=>{
      if(!await AsyncStorage.getItem(SHARED_ORIGINAL_KEY))await AsyncStorage.setItem(SHARED_ORIGINAL_KEY,JSON.stringify(state));
     };
+    // 상대가 지운 사진이 되살아나면 파일도 다시 올린다. 깨진 저장본을 교체할 때도 있으므로 실패해도 기록 저장은 막지 않는다.
+    const reviveFiles=async(base,remote,next)=>{
+     try{await restorePhotos(revivedPhotoIds(readPayload(base.payload,next.selectedId),readPayload(remote.payload,next.selectedId),next));}catch{}
+    };
     const write=async(expected,payload)=>{
      return runTransaction(db.current,async tx=>{
       const snap=await tx.get(ref);
@@ -100,6 +106,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
      if(runAction==="push-force"){
       if(!baseline.current)await preserveOriginal(state);
       if(syncPayload(latest.current)!==local)throw Error("local-changed");
+      if(remote&&baseline.current)await reviveFiles(baseline.current,remote,state);
       const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","이 기기의 기록으로 클라우드를 업데이트했어요.");
       }else if(runAction==="pull-force"){
        if(!remote){view("start","아직 클라우드에 여행이 없어요. 일정이 있는 기기에서 먼저 저장해 주세요.");}
@@ -161,6 +168,7 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
        const saved=await write(remote,local);await remember(saved);pending.current=null;view("linked","동기화 완료");
      }else if(choice==="conflict"&&remote.revision>compareBase.revision){
       const {state:merged,clashes,movedPhotos}=mergeStates(readPayload(compareBase.payload,state.selectedId),readPayload(local,state.selectedId),readPayload(remote.payload,state.selectedId));
+      await reviveFiles(compareBase,remote,merged);
       const applied=await apply.current(merged,local,[clashes?"두 기기에서 각각 수정한 "+clashes+"개 항목은 이 기기의 내용으로 저장했어요.":"",movedPhotos?"두 기기에서 같은 칸에 올린 하루 사진 "+movedPhotos+"장은 같은 날짜의 다른 칸에 따로 남겼어요.":""].filter(Boolean).join(" "));
       latest.current=applied;
       // 합친 결과는 remote를 이미 포함하므로, 아래 저장이 실패해도 다음 동기화가 이어서 올린다.
@@ -255,5 +263,9 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
  const login=useCallback(async password=>{
   await signIn(password);signedInRef.current=true;if(mounted.current)setAccess("open");sync();
  },[sync]);
- return {supported,ready,status,sync,access,login,logout:signOutDevice};
+ const readSharedIds=useCallback(async()=>{
+  const snap=await getDocFromServer(doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT));
+  return snap.exists()?photoIds(readPayload(recordValue(snap.data()).payload,latest.current?.selectedId)):new Set();
+ },[]);
+ return {supported,ready,status,sync,access,login,logout:signOutDevice,readSharedIds};
 }

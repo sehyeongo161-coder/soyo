@@ -144,7 +144,7 @@ test("missing local photo bytes preserve the upload job and report an error",asy
    withDb:async()=>[{id:'photo',op:'put'}],nextStep:()=> 'upload',
    finishJob:async()=>{finished++},navigator:{onLine:true},Date,Set};
   vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('async function upload(id)'),source.indexOf('async function erase('))+
+  vm.runInContext(source.slice(source.indexOf('async function upload(id, restore)'),source.indexOf('async function erase('))+
    source.slice(source.indexOf('function uploadMessage(')).replace('export function runUploads','function runUploads'),context);
   const result=await context.runUploads(()=>({shared:true,canUpload:true,settled:true,ids:new Set(['photo'])}),()=>{});
   assert.equal(finished,0);assert.equal(result.pending,1);assert.match(result.error,/사진/);
@@ -586,4 +586,69 @@ test("a failed photo edit releases its canvas", () => {
   assert.throws(() => ctx.applyPhotoEditToCanvas({ naturalWidth: 100, naturalHeight: 80 }, { rotation: 90, aspect: "free", crop: { x: 0, y: 0, w: 1, h: 1 } }), /canvas unavailable|draw failed/);
   assert.deepEqual([canvas.width, canvas.height], [0, 0]);
  }
+});
+
+function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [] }) {
+  const vm = require("node:vm"), source = require("node:fs").readFileSync(require.resolve("./photoStore.web.js"), "utf8");
+  const log = { uploaded: {}, erased: 0, finished: 0, reads: 0 };
+  const context = {
+    readFile: async (id, kind) => files[kind] || null,
+    withDb: async mode => { if (mode === "readwrite") log.erased++; return [job]; },
+    nextStep, finishJob: async () => { log.finished++; }, navigator: { onLine: true }, Date, Set, Uint8Array,
+    cloudDb: () => ({}), COLLECTIONS: { full: "full", thumb: "thumb" }, withTimeout: (s, work) => work(),
+    doc: (db, name) => name, serverTimestamp: () => 0, Bytes: { fromUint8Array: x => x },
+    getDocFromServer: async name => ({ exists: () => !!cloud[name], data: () => ({ data: { toUint8Array: () => cloud[name] } }) }),
+    writeBatch: () => ({ set: (name, value) => { log.uploaded[name] = [...value.data]; }, delete() {}, commit: async () => {} }),
+    makeThumb: async () => new Uint8Array([7]).buffer,
+  };
+  vm.createContext(context);
+  vm.runInContext((source.slice(source.indexOf("async function readCloudFile("), source.indexOf("async function erase(")) +
+    source.slice(source.indexOf("async function erase("))).replace("export function runUploads", "function runUploads"), context);
+  const run = () => context.runUploads(() => ({ shared: true, canUpload: true, settled: true, ids: new Set(ids),
+    readSharedIds: async () => { log.reads++; return new Set(sharedIds); } }), () => {});
+  return { log, run };
+}
+const bytes = (...x) => new Uint8Array(x).buffer;
+
+test("a photo revived by an offline note edit is uploaded again from whatever file is left", async () => {
+  const { mergeStates } = require("./mergeState");
+  const { revivedPhotoIds } = require("./photos");
+  const base = syncStatePlaces(createInitialState());
+  base.dailyPhotos = { "2026-05-01/세현": { id: "p1", note: "old" } };
+  const offline = copy(base), deleted = copy(base);
+  offline.dailyPhotos["2026-05-01/세현"].note = "new";
+  deleted.dailyPhotos = {};
+  const merged = mergeStates(base, offline, deleted).state;
+  assert.equal(merged.dailyPhotos["2026-05-01/세현"].note, "new");
+  assert.deepEqual(revivedPhotoIds(base, deleted, merged), ["p1"]);
+  // 지운 채로 끝났거나 새로 올린 사진은 대상이 아니다.
+  assert.deepEqual(revivedPhotoIds(base, deleted, deleted), []);
+  assert.deepEqual(revivedPhotoIds(deleted, deleted, base), []);
+
+  const job = { id: "p1", op: "put", at: 1, restore: true };
+  const cases = [
+    [{ files: { full: bytes(1), thumb: bytes(2) } }, { full: [1], thumb: [2] }],
+    [{ files: { full: bytes(1) } }, { full: [1], thumb: [7] }],
+    [{ files: { thumb: bytes(2) } }, { full: [2], thumb: [2] }],
+    [{ files: { thumb: bytes(2) }, cloud: { full: new Uint8Array([9]) } }, { full: [9], thumb: [2] }],
+  ];
+  for (const [input, expected] of cases) {
+    const { log, run } = uploadHarness({ ...input, job, ids: ["p1"] });
+    await run();
+    assert.deepEqual(JSON.parse(JSON.stringify(log.uploaded)), expected);
+    assert.equal(log.finished, 1);
+  }
+  const none = uploadHarness({ job, ids: ["p1"] });
+  assert.match((await none.run()).error, /사진/);
+  assert.equal(none.log.finished, 0);
+});
+
+test("an expired delete keeps the file while the shared record still uses the photo", async () => {
+  const job = { id: "p1", op: "delete", at: 0 };
+  const used = uploadHarness({ job, sharedIds: ["p1"] });
+  await used.run();
+  assert.deepEqual([used.log.erased, used.log.finished], [0, 0]);
+  const unused = uploadHarness({ job });
+  await unused.run();
+  assert.deepEqual([unused.log.erased, unused.log.finished], [1, 1]);
 });

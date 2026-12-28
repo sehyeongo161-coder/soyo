@@ -8,6 +8,7 @@ export const markProgress = () => {};
 export const interruptedPhotos = () => "";
 export const addPhoto = unavailable;
 export const removePhotos = async () => {};
+export const restorePhotos = async () => {};
 export const loadPhoto = async () => null;
 export const waitForPhoto = () => () => {};
 export const savePhoto = unavailable;

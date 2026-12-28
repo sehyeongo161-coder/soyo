@@ -210,7 +210,7 @@ test("both generations of untouched sample itineraries can pull without overwrit
 });
 
 test("queued local writes skip stale snapshots when latestData has already advanced", async () => {
- const source = require("node:fs").readFileSync(require.resolve("./Planner.js"), "utf8");
+ const source = require("node:fs").readFileSync(require.resolve("./Planner.js"), "utf8").replace(/\r\n/g, "\n");
  const start = source.indexOf("    queue.current = queue.current.then(async () => {\n      if (data !== latestData.current) return;");
  const end = source.indexOf('    }).catch(() => N("기기에 저장하지 못했어요.');
  assert.ok(start > 0 && end > start);

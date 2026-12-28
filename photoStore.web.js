@@ -381,6 +381,12 @@ export async function removePhotos(ids) {
     }
   });
 }
+// 되살아난 사진을 다시 올리도록 남긴다. 기기에 없는 파일은 올릴 때 공동 저장소에서 찾는다.
+export async function restorePhotos(ids) {
+  if (!ids.length) return;
+  const at = Date.now();
+  await withDb("readwrite", (files, jobs) => { for (const id of ids) jobs.put({ id, op: "put", at, restore: true }); });
+}
 
 // ---- 공동 저장소(Firestore) ----
 const cloudDb = () => getFirestore(getApps()[0]);
@@ -441,8 +447,26 @@ export async function savePhoto(id, name, canDownload) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-async function upload(id) {
-  const full = await readFile(id, "full"), thumb = await readFile(id, "thumb");
+async function makeThumb(bytes) {
+  const image = await decode(new Blob([bytes], { type: "image/jpeg" }), 58);
+  const thumb = await shrink(image, image.naturalWidth, image.naturalHeight, THUMB_EDGE, MAX_THUMB_BYTES);
+  thumb.canvas.width = thumb.canvas.height = 0;
+  image.src = "";
+  return thumb.bytes;
+}
+async function readCloudFile(id, kind) {
+  const snap = await withTimeout(45, () => getDocFromServer(doc(cloudDb(), COLLECTIONS[kind], id)));
+  return snap.exists() ? new Uint8Array(snap.data().data.toUint8Array()).buffer : null;
+}
+async function upload(id, restore) {
+  let full = await readFile(id, "full"), thumb = await readFile(id, "thumb");
+  if (restore) {
+    full ||= await readCloudFile(id, "full");
+    thumb ||= await readCloudFile(id, "thumb");
+    // 한쪽만 남았으면 남은 것으로 채운다. 원본이 없으면 작은 사진이라도 살린다.
+    if (full && !thumb) thumb = await makeThumb(full);
+    full ||= thumb;
+  }
   // 브라우저가 파일을 지웠다면 올릴 것이 없다.
   if (!full || !thumb) throw Object.assign(Error("사진 원본 또는 미리보기 파일이 없어요. 사진을 다시 추가해 주세요."), { code: "missing-photo" });
   const db = cloudDb(), batch = writeBatch(db);
@@ -474,6 +498,7 @@ let working = null, again = false;
 export function runUploads(getContext, onChange) {
   if (working) { again = true; return working; }
   working = (async () => {
+    let sharedIds = null;
     let error = "", pending = 0, failedJobs = 0, lastOp = "upload";
     try {
       const jobs = await withDb("readonly", (files, list) => list.getAll());
@@ -486,7 +511,12 @@ export function runUploads(getContext, onChange) {
         if (step === "wait") continue;
         lastOp = step === "erase" ? "erase" : "upload";
         try {
-          if (step === "upload") await upload(job.id);
+          if (step === "upload") await upload(job.id, job.restore);
+          if (step === "erase" && shared) {
+            // 아직 받지 못한 다른 기기의 기록에서 쓰는 사진이면 파일을 남긴다.
+            sharedIds ||= await getContext().readSharedIds();
+            if (sharedIds.has(job.id) || getContext().ids.has(job.id)) continue;
+          }
           if (step === "erase") await erase(job.id, shared);
         } catch (failure) {
           failedJobs++;
