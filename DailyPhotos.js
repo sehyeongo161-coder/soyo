@@ -268,7 +268,7 @@ function Comments({ photo, who, list, tools }) {
   const replyTo = comment => {
     // 다른 댓글로 옮겨도 쓰던 답글은 이어서 쓴다. 취소하면 버린다.
     if (comment) drafts.set(replyKey, { text: drafts.get(replyKey)?.text || "", target: comment }); else drafts.delete(replyKey);
-    // 같은 댓글의 답글을 다시 눌러도 입력칸으로 돌아가도록 새 값으로 넣는다.
+    // 같은 댓글을 다시 눌러도 입력칸으로 돌아가도록 새 값으로 넣는다.
     setTarget(comment && { ...comment });
   };
 
@@ -279,22 +279,24 @@ function Comments({ photo, who, list, tools }) {
   const order = threads.flatMap(t => [...(t.root ? [t.root] : []), ...t.replies]);
 
   const line = comment => {
-    const name = `${who} 댓글 ${order.indexOf(comment) + 1}`;
+    const name = `${who} 댓글 ${order.indexOf(comment) + 1}`, selected = target?.id === comment.id, confirming = confirmId === comment.id;
     return <View key={comment.id} style={{ gap: 2 }}>
-      <View style={{ ...row, flexWrap: "wrap" }}>
-        <Text style={label(13)}>{comment.by}</Text>
-        <Text style={{ fontSize: 12, fontWeight: "600", color: c.gray, flex: 1 }}>{commentTime(comment.at)}</Text>
-        {confirmId !== comment.id && <View style={{ flexDirection: "row" }}>
-          <TossPressable accessibilityLabel={name + "에 답글"} onPress={() => replyTo(comment)} style={tapArea}>
-            <Text style={label(12, c.greenDark)}>답글</Text>
-          </TossPressable>
-          <TossPressable accessibilityLabel={name + " 삭제"} onPress={() => setConfirmId(comment.id)} style={tapArea}>
-            <Text style={label(12, c.inkSub)}>삭제</Text>
-          </TossPressable>
-        </View>}
+      <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+        {/* 댓글을 누르면 바로 답글을 쓴다. 삭제는 잘못 눌리지 않게 밖에 둔다. */}
+        <TossPressable accessibilityLabel={`${name}에 답글: ${comment.by}, ${comment.text}`} accessibilityState={{ selected }} disabled={confirming}
+          onPress={() => replyTo(comment)} pressBg={c.greenSoft}
+          style={{ flex: 1, minWidth: 0, minHeight: 44, gap: 4, padding: 6, marginLeft: -6, borderRadius: 8, ...(selected ? { backgroundColor: c.greenSoft } : {}) }}>
+          <View style={row}>
+            <Text style={label(13)}>{comment.by}</Text>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: c.gray, flex: 1 }}>{commentTime(comment.at)}</Text>
+          </View>
+          <Text style={{ fontSize: 14, lineHeight: 20, color: c.ink, ...(WEB ? { overflowWrap: "anywhere" } : {}) }}>{comment.text}</Text>
+        </TossPressable>
+        {!confirming && <TossPressable accessibilityLabel={name + " 삭제"} onPress={() => setConfirmId(comment.id)} style={tapArea}>
+          <Text style={label(12, c.inkSub)}>삭제</Text>
+        </TossPressable>}
       </View>
-      <Text style={{ fontSize: 14, lineHeight: 20, color: c.ink, ...(WEB ? { overflowWrap: "anywhere" } : {}) }}>{comment.text}</Text>
-      {confirmId === comment.id && <View style={{ ...row, justifyContent: "flex-end" }}>
+      {confirming && <View style={{ ...row, justifyContent: "flex-end" }}>
         <Text style={{ ...label(13), flex: 1 }}>지울까요?</Text>
         <TossButton small title="취소" onPress={() => setConfirmId("")} />
         <TossButton small danger title="삭제" onPress={() => onRemove(photo, comment.id)} />
@@ -303,7 +305,10 @@ function Comments({ photo, who, list, tools }) {
   };
 
   return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
-    <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
+    <View style={{ ...row, flexWrap: "wrap" }}>
+      <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
+      {!!list.length && <Text style={{ fontSize: 12, color: c.inkSub }}>댓글을 누르면 답글을 쓸 수 있어요</Text>}
+    </View>
     {threads.map(({ id, root, replies }) => <View key={id} style={{ gap: 6 }}>
       {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>지운 댓글이에요.</Text>}
       {!!replies.length && <View style={{ gap: 6, marginLeft: 10, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line }}>{replies.map(line)}</View>}
@@ -319,6 +324,8 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   const [note, setNote] = useState(() => drafts.get(photoId(entry))?.note ?? (entry?.note || ""));
   const [place, setPlace] = useState(() => drafts.get(photoId(entry))?.place ?? (entry?.place || ""));
   const [pendingPhoto, setPendingPhoto] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  if (entry && expanded) setExpanded(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -528,6 +535,16 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   const locked = !!busy;
   const dirty = !!entry && !pendingPhoto && (note.trim() !== (entry.note || "") || place.trim() !== (entry.place || ""));
 
+  if (!entry && !expanded && !active && !error) {
+    return <TossPressable onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
+      accessibilityLabel={`${ownerTitle(owner)} 추가`}
+      style={{ ...printFrame, ...row, minHeight: 48, paddingHorizontal: 14 }}>
+      <Icon name="plus" size={18} color={c.greenDark} />
+      <Text style={{ ...label(14, c.greenDark), flex: 1 }}>{ownerTitle(owner)} 추가</Text>
+      <Icon name="chevron-down" size={16} color={c.inkSub} />
+    </TossPressable>;
+  }
+
   return <View style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
     <Tape owner={owner}/>
     <View style={{ ...row, flexWrap: "wrap" }}>
@@ -535,6 +552,10 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
       <Text style={label(14, owner === TOGETHER_OWNER ? c.greenDark : c.inkSub)}>{ownerTitle(owner)}</Text>
       {today && <Text style={label(13, c.greenDark)}>오늘</Text>}
       <View style={{ flex: 1 }} />
+      {!entry && !active && <TossPressable accessibilityLabel={`${ownerTitle(owner)} 접기`}
+        accessibilityState={{ expanded: true }} style={tapArea} onPress={() => { setError(""); setExpanded(false); }}>
+        <Icon name="chevron-up" size={18} color={c.inkSub} />
+      </TossPressable>}
       {entry && !pendingPhoto && !locked && !confirm && <TossPressable accessibilityLabel={`${m}월 ${d}일 ${ownerTitle(owner)} 삭제`}
         onPress={() => setConfirm(true)} style={tapArea}>
         <Text style={label(13, c.inkSub)}>삭제</Text>
@@ -546,6 +567,12 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     {entry ? (
       <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
         <Picture id={entry.id} large canDownload={canDownload} />
+        {!confirm && !pendingPhoto && busy !== "pick" && <TossPressable
+          accessibilityLabel={saving ? "저장하는 중…" : "사진 저장"} disabled={locked || saving} onPress={saveToDevice}
+          hoverBg="rgba(0,0,0,0.68)" style={{ ...center, position: "absolute", top: 8, right: 8,
+            width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.52)" }}>
+          {saving ? <ActivityIndicator color="#FFFFFF" /> : <Icon name="download-outline" size={21} color="#FFFFFF" />}
+        </TossPressable>}
       </View>
     ) : null}
     {confirm ? <View style={{ gap: 10 }}>
@@ -585,8 +612,6 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         <TossButton icon="camera" solid disabled={locked} onPress={pickForEdit}
           title={owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
       )}
-      {entry && !pendingPhoto && busy !== "pick" && <TossButton small icon="download-outline" disabled={locked || saving} onPress={saveToDevice}
-        title={saving ? "저장하는 중…" : "사진 저장"} />}
       {entry && (!owner || owner === TOGETHER_OWNER) && !pendingPhoto && <View style={row}>
         {(owner ? PHOTO_OWNERS : DAILY_OWNERS).map(name => {
           const occupied = taken.includes(name);
@@ -1255,7 +1280,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.
         const slotKey = dailyKey(date, owner), found = inSlot(date, owner);
         return (found.length ? found : [{ key: slotKey }]).map(p => ({ owner, slotKey: p.key, entry: p.entry }));
-      }).map(({ owner, slotKey, entry }) => {
+      }).sort((a, b) => Number(!!b.entry) - Number(!!a.entry)).map(({ owner, slotKey, entry }) => {
         const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
         return <DayCard
           key={slotKey}
