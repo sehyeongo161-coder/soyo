@@ -1,6 +1,6 @@
 // Stateful adapter: only markers and straight lines change between days.
 const {valid}=require("./route");
-const {routePadding,createMarkerNode,createCandidateNode,layoutNames,bindPlaceDetails}=require("./mapMarker");
+const {routePadding,createMarkerNode,createCandidateNode,layoutNames,bindPlaceDetails,createPinMotion}=require("./mapMarker");
 
 // 구글 기본 POI(호텔·미술관·공항·상점·정류장 등) 아이콘을 숨기고, 앱과 어우러지는 은은한 파스텔 톤을 적용
 const CLEAN_MAP_STYLES=[
@@ -90,6 +90,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
   ...(useCleanOverlay?{styles:CLEAN_MAP_STYLES}:{mapId:"DEMO_MAP_ID"}),
  };
  const map=new g.Map(root,mapOptions);
+ const pinMotion=createPinMotion();
  let options=initial,markers=[],lines=[],handles=[],mapHandles=[],disposed=false,userMoved=false,inFit=false;
  let pendingFrame=null;
  const requestLayout=()=>{
@@ -139,6 +140,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    const candidates=(next.candidates||[]).filter(s=>valid(s.p));
    options={...next,stops,candidates};
    const selected=stops.find(s=>s.n===next.focus)||candidates.find(s=>s.id===next.focusCandidate);
+   const animatePin=pinMotion(next.day,selected);
    function addPin(s,isCandidate){
      const active=s===selected;
      const position=latLng(s.p);
@@ -154,6 +156,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
        handles.push(marker.addListener("click",select));
        markers.push(marker);
      }
+     animatePin?.(content,s);
    }
    candidates.forEach(s=>addPin(s,true));
    stops.forEach(s=>addPin(s,false));

@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Platform, Text, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
 import { theme, outline, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { display } from "./TravelArt";
+import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
 const { photoRoute, distanceText, spotKey } = require("./routeStops");
 const { photoOwner } = require("./photos");
 const { tint } = require("./route");
 
+const WEB = Platform.OS === "web";
 const ROW = 176, TOP = 78, PRINT = 104;
 const print = {
   backgroundColor: "#FFFEF9", ...outline, borderRadius: 4,
@@ -114,21 +116,33 @@ function Road({ stops, width, color, canDownload, onOpen }) {
   </View>;
 }
 
+// 창이 닫히면 함께 사라져 큰 사진을 계속 들고 있지 않는다.
+function PopupPhoto({ id, canDownload }) {
+  const { url, missing } = usePhotoUrl(id, "full", canDownload);
+  const small = usePhotoUrl(id, "thumb", canDownload);
+  const src = url || small.url;
+  // 다른 사진으로 넘기거나 사진이 처음 보일 때만 움직인다. 작은 사진이 큰 사진으로 바뀔 때는 그대로 둔다.
+  return <PageIn trigger={id + (src ? ":shown" : "")} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+    {src ? <Image accessibilityLabel="여행 사진" source={{ uri: src }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+      : missing ? <Text style={{ ...text(13, theme.gray), textAlign: "center" }}>아직 사진을 가져오지 못했어요.</Text> : <ActivityIndicator color={theme.gray} />}
+  </PageIn>;
+}
+
+function Popup(props) {
+  return props.list[props.index] ? <PopupBody {...props} /> : null;
+}
+
 // 지점을 누르면 뜨는 사진. 다음을 계속 누르면 경로를 따라 끝까지 볼 수 있다.
-function Popup({ list, index, canDownload, onMove, onClose, onExpand }) {
+function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpand }) {
   const { width, height } = useWindowDimensions();
   const { photo, stop, number, section } = list[index];
-  const { url, missing } = usePhotoUrl(photo.id, "full", canDownload);
-  const small = usePhotoUrl(photo.id, "thumb", canDownload);
   const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(180, height - 330));
   const arrow = (label, icon, next) => <TossPressable accessibilityLabel={label} disabled={!list[next]} onPress={() => onMove(next)}
     style={{ width: 46, height: 46, borderRadius: 23, ...outline, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center", opacity: list[next] ? 1 : 0.35 }}>
     <Icon name={icon} size={18} color={theme.ink} />
   </TossPressable>;
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(57,47,38,0.62)" }}>
-      <Pressable accessibilityLabel="사진 팝업 바깥 눌러 닫기" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
-      <View style={{ ...print, width: w, padding: 14, gap: 12 }}>
+  return <Sheet visible={visible} onClose={onClose} onDismiss={onClose} dismissLabel="사진 팝업 바깥 눌러 닫기"
+    panelStyle={{ ...print, width: w, padding: 14, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           {!!stop && <View style={{ width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
             <Text style={text(13, "#FFFFFF", "800")}>{number}</Text>
@@ -142,17 +156,14 @@ function Popup({ list, index, canDownload, onMove, onClose, onExpand }) {
           </TossPressable>
         </View>
         <View style={{ height: side, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
-          {url || small.url ? <Image accessibilityLabel="여행 사진" source={{ uri: url || small.url }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
-            : missing ? <Text style={{ ...text(13, theme.gray), textAlign: "center" }}>아직 사진을 가져오지 못했어요.</Text> : <ActivityIndicator color={theme.gray} />}
+          <PopupPhoto id={photo.id} canDownload={canDownload} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           {arrow("이전 사진", "chevron-left", index - 1)}
           <TossButton small title={`크게 보기 · ${index + 1}/${list.length}`} onPress={() => onExpand(photo.id)} style={{ flex: 1 }} />
           {arrow("다음 사진", "chevron-right", index + 1)}
         </View>
-      </View>
-    </View>
-  </Modal>;
+  </Sheet>;
 }
 
 export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand }) {
@@ -191,7 +202,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
         </View>}
       </View>;
     })}
-    {index >= 0 && <Popup list={list} index={index} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
-      onExpand={id => { setOpenId(""); onExpand(id, list.map(x => x.photo.id)); }} />}
+    {(WEB || index >= 0) && <KeepWhileClosing visible={index >= 0}><Popup visible={index >= 0} list={list} index={index} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
+      onExpand={id => { setOpenId(""); onExpand(id, list.map(x => x.photo.id)); }} /></KeepWhileClosing>}
   </View>;
 }

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, Platform } from "react-native";
 import { AppIcon, TossPressable, cardShadow, theme } from "./ui";
-import { TIME, webTransition } from "./motion";
+import { MotionPop, TabIndicator, TIME, reducedMotion, webTransition } from "./motion";
 
 export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
   const [spots, setSpots] = useState({});
@@ -32,19 +32,15 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
         }}
       >
         {spot && (
-          <View
-            pointerEvents="none"
+          <TabIndicator
+            x={spot.x} width={spot.width}
             style={{
-              position: "absolute",
               // onLayout의 x는 테두리를 포함하지만 left는 테두리 안쪽부터 센다.
               left: -2,
               top: 6,
               bottom: 6,
-              width: spot.width,
               borderRadius: 12,
               backgroundColor: theme.gold,
-              transform: [{ translateX: spot.x }],
-              ...webTransition("transform, width", TIME.tab),
             }}
           />
         )}
@@ -88,16 +84,18 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                   justifyContent: "center",
                   gap: 3,
                   backgroundColor: pressed && !active ? theme.inputBg : "transparent",
-                  transform: [{ scale: pressed ? 0.965 : 1 }],
+                  transform: [{ scale: pressed && !reducedMotion() ? 0.965 : 1 }],
                   ...webTransition("transform, background-color", TIME.press),
                   ...(Platform.OS === "web" ? { cursor: "pointer" } : null),
                 })}
               >
+                <MotionPop trigger={active} enabled={active}>
                 <AppIcon
                   name={tab.icon}
                   size={23}
                   color={active ? theme.ink : theme.gray}
                 />
+                </MotionPop>
                 <Text
                   style={{
                     fontSize: 13,

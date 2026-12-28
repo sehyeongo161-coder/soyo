@@ -3,12 +3,24 @@ import { View, Text, ScrollView, useWindowDimensions } from "react-native";
 import RouteMap from "./RouteMap";
 import { CategoryBadge } from "./CategoryIcon";
 import { centers } from "./Explore";
+import { PageIn } from "./motion";
 import { theme, floatShadow, TossPressable, AppIcon as Icon } from "./ui";
 const { candidatePins } = require("./model");
 
 const { locationOf, routeFor, tint } = require("./route");
 const { centerFor } = require("./mapRegion");
 export { locationOf };
+
+function MapCaption({ card = false, trigger, style, children }) {
+  return (
+    <View
+      pointerEvents={card ? "box-none" : "none"}
+      style={{ position: "absolute", left: 16, right: 16, bottom: 30, alignItems: card ? "stretch" : "flex-start" }}
+    >
+      <PageIn trigger={trigger} skipFirst style={style}>{children}</PageIn>
+    </View>
+  );
+}
 
 export default function MapHome({
   trip,
@@ -196,12 +208,10 @@ export default function MapHome({
       </View>
 
       {!desktop && (item || candidate) ? (
-        <View
+        <MapCaption
+          card
+          trigger={candidate ? "candidate:" + candidate.id : "item:" + item.id}
           style={{
-            position: "absolute",
-            left: 16,
-            right: 16,
-            bottom: 30,
             backgroundColor: theme.surface,
             borderRadius: 18,
             paddingHorizontal: 16,
@@ -262,14 +272,11 @@ export default function MapHome({
               </Text>
             </TossPressable>
           )}
-        </View>
+        </MapCaption>
       ) : (
-        <View
-          pointerEvents="none"
+        <MapCaption
+          trigger={day}
           style={{
-            position: "absolute",
-            left: 16,
-            bottom: 30,
             backgroundColor: "#FFFCF3",
             paddingHorizontal: 14,
             paddingVertical: 10,
@@ -291,7 +298,7 @@ export default function MapHome({
           <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
             {day + 1}일차 · 일정 {route.length}곳
           </Text>
-        </View>
+        </MapCaption>
       )}
     </View>
   );

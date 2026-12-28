@@ -15,8 +15,9 @@ test("domestic/overseas provider classification and stored/city/country fallback
 });
 test("Taipei numbered markers, straight route, focus, resize, update without another map",()=>{
  let maps=0,observer,disconnected=false,selected,picked;
- const pins=[],polylines=[],listeners=[];
+ const pins=[],polylines=[],listeners=[],motions=[];
  global.document={createElement:()=>({style:{},querySelector(selector){
+   if(selector==="[data-pin-badge]")return {animate:frames=>motions.push({content:this,frames})};
    if(selector==="[data-selected-name]"&&this.innerHTML.includes("data-selected-name"))
      return {addEventListener:(type,fn)=>{this[type]=fn}};
  }})};
@@ -61,6 +62,9 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  assert.equal(maps,1);
  assert.equal(pins.length,previousCount+stops.length+1);
  const content=pins[previousCount].options.content;
+ assert.equal(motions.length,1);
+ assert.equal(motions[0].content,content);
+ assert.equal(motions[0].frames[0].transform,"scale(1)");
  assert.match(content.innerHTML,/aria-label="카페"/);
  assert.match(content.innerHTML,/data-selected-name[^>]*>커피 정원</);
  let stopped=false;
@@ -74,6 +78,12 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  listeners.filter(l=>l.type==="click"&&!l.removed)[1].fn();
  assert.equal(selected,1);
  api.update({...options,candidates:[candidate],focus:1,keepCamera:true});
+ assert.equal(motions.length,3);
+ assert.equal(motions[1].content,pins.at(-3).options.content);
+ assert.equal(motions[2].content,pins.at(-2).options.content);
+ assert.deepEqual(motions[1].frames,motions[2].frames.slice().reverse());
+ api.update({...options,candidates:[{...candidate}],stops:stops.map(s=>({...s})),focus:1,keepCamera:true});
+ assert.equal(motions.length,3);
  assert.doesNotMatch(pins.at(-3).options.content.innerHTML,/data-selected-name/);
  pins.at(-2).options.content.click({stopPropagation(){}});
  listeners.filter(l=>l.type==="click"&&!l.removed)[1].fn();
@@ -81,6 +91,8 @@ test("Taipei numbered markers, straight route, focus, resize, update without ano
  listeners.filter(l=>l.type==="click"&&!l.removed).at(-1).fn();
  assert.equal(selected,null);
  api.update({...options,candidates:[candidate],keepCamera:true});
+ assert.equal(motions.length,4);
+ assert.equal(motions[3].frames.at(-1).transform,"scale(1)");
  assert(pins.slice(-3).every(p=>p.options.zIndex!==1000&&!p.options.content.innerHTML.includes("data-selected-name")));
  assert.deepEqual(g.current.center,{lat:25.1,lng:121.5});
  assert.equal(g.current.zoom,16);

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { CategoryBadge } from "./CategoryIcon";
 import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme, useWebKeyboardInset } from "./ui";
-import { Sheet } from "./motion";
+import { reducedMotion, Sheet } from "./motion";
 
 const { placeSearchProvider } = require("./model");
 
@@ -147,7 +147,7 @@ export default function PlaceInfoPopup({
 
   useEffect(() => {
     if (!visible || !editingMemo || isDesktop) return;
-    const scrollToMemo = () => memoScroll.current?.scrollToEnd({ animated: true });
+    const scrollToMemo = () => memoScroll.current?.scrollToEnd({ animated: !reducedMotion() });
     const timer = setTimeout(scrollToMemo, 100);
     const subscription = Keyboard.addListener("keyboardDidShow", scrollToMemo);
     return () => {
@@ -411,10 +411,10 @@ export default function PlaceInfoPopup({
             ref={memoScroll}
             keyboardShouldPersistTaps="handled"
             onLayout={() => {
-              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: true });
+              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: !reducedMotion() });
             }}
             onContentSizeChange={() => {
-              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: true });
+              if (editingMemo && !isDesktop) memoScroll.current?.scrollToEnd({ animated: !reducedMotion() });
             }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{

@@ -1,13 +1,104 @@
-import React, { useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Pressable, FlatList, Platform } from "react-native";
-import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, SegmentedControl, AppIcon as Icon } from "./ui";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, View, Text, TextInput, ScrollView, FlatList, Platform } from "react-native";
+import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, ProgressBar, SegmentedControl, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
-import { PageIn, Sheet } from "./motion";
+import { MotionPop, PageIn, Sheet, TabIndicator, TIME, ease, reducedMotion, webTransition } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
+
+const web = Platform.OS === "web";
+
+function SlidingTabTrack({ options, value, onChange, containerStyle, pillRadius = 9, gap = 2, itemStyle, renderLabel, role = "tab" }) {
+  const [spots, setSpots] = useState({});
+  const spot = spots[value];
+
+  return (
+    <View style={containerStyle}>
+      <View style={{ flexDirection: "row", gap, position: "relative" }}>
+        {spot && (
+          <TabIndicator
+            x={spot.x}
+            width={spot.width}
+            style={{ top: 0, bottom: 0, left: 0, borderRadius: pillRadius, backgroundColor: theme.gold }}
+          />
+        )}
+        {options.map((opt) => {
+          const id = typeof opt === "string" ? opt : opt.id;
+          const active = value === id;
+          return (
+            <View
+              key={id}
+              onLayout={(e) => {
+                const { x, width } = e.nativeEvent.layout;
+                setSpots((old) =>
+                  old[id]?.x === x && old[id]?.width === width ? old : { ...old, [id]: { x, width } },
+                );
+              }}
+            >
+              <TossPressable
+                accessibilityRole={role}
+                accessibilityState={{ selected: active }}
+                scaleTo={0.97}
+                onPress={() => onChange(id)}
+                style={[
+                  itemStyle,
+                  {
+                    borderRadius: pillRadius,
+                    backgroundColor: !spot && active ? theme.gold : "transparent",
+                  },
+                ]}
+              >
+                {renderLabel(opt, active)}
+              </TossPressable>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function WebChevronToggle({ open, size = 18, color = theme.inkSub }) {
+  return (
+    <View
+      style={[
+        { transform: [{ rotate: open ? "180deg" : "0deg" }] },
+        webTransition("transform", TIME.press),
+      ]}
+    >
+      <Icon name="chevron-down" size={size} color={color} />
+    </View>
+  );
+}
+
+function NativeChevronToggle({ open, size = 18, color = theme.inkSub }) {
+  const [rot] = useState(() => new Animated.Value(open ? 1 : 0));
+  useEffect(() => {
+    const toValue = open ? 1 : 0;
+    if (reducedMotion()) {
+      rot.setValue(toValue);
+      return;
+    }
+    const motion = Animated.timing(rot, { toValue, duration: TIME.press, easing: ease, useNativeDriver: true, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [open, rot]);
+
+  return (
+    <Animated.View
+      style={{
+        transform: [{ rotate: rot.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] }) }],
+      }}
+    >
+      <Icon name="chevron-down" size={size} color={color} />
+    </Animated.View>
+  );
+}
+
+const ChevronToggle = web ? WebChevronToggle : NativeChevronToggle;
 
 const { visitTripId, isVisitTrip, offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
 
@@ -115,6 +206,7 @@ function MinimalTripRow({ trip, onPress, last, featured = false }) {
       accessibilityLabel={trip.name + " 여행 열기" + (featured ? ", 대표 여행" : "")}
       onPress={onPress}
       hoverBg="#FFF6DB"
+      pressBg="#F9EED7"
       scaleTo={0.98}
       style={{
         flexDirection: "row",
@@ -498,7 +590,11 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
   const pass = <>
     <View style={{ ...row, gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-        {featured && <Icon name="star" size={18} color={theme.greenDark}/>}
+        {featured && (
+          <MotionPop trigger={featuredTripId || ""}>
+            <Icon name="star" size={18} color={theme.greenDark}/>
+          </MotionPop>
+        )}
         <Text style={{ ...title, fontSize: 21 }}>{featured ? "대표 여행" : "다음 여행"}</Text>
       </View>
       <TossPressable accessibilityLabel={featuredTripId ? "대표 여행 변경" : "대표 여행 설정"}
@@ -513,8 +609,10 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
       </TossPressable>
       {isWide && <TossButton solid small title="새 여행" icon="plus" onPress={() => addForScope(selectedProvince || undefined)}/>}
     </View>
-    <TravelPass overseas={isOverseas} small={width < 380} trip={resumeTrip} metrics={resume}
-      onPress={() => resumeTrip ? select(resumeTrip) : addForScope()}/>
+    <PageIn trigger={resumeTrip?.id || "empty"} skipFirst>
+      <TravelPass overseas={isOverseas} small={width < 380} trip={resumeTrip} metrics={resume}
+        onPress={() => resumeTrip ? select(resumeTrip) : addForScope()}/>
+    </PageIn>
   </>;
 
   const journeysColumn = (
@@ -530,9 +628,9 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
             <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
               {resumeTrip.name} · 1일차 일정 미리보기
             </Text>
-            <Pressable onPress={() => select(resumeTrip)}>
+            <TossPressable scaleTo={0.96} hitSlop={8} onPress={() => select(resumeTrip)}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>전체 보기</Text>
-            </Pressable>
+            </TossPressable>
           </View>
           <View style={{ borderTopWidth: 1, borderColor: theme.line }}>
             {resumeDay1Spots.map((spot, idx) => (
@@ -603,93 +701,93 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
           }}
         >
           {(searchOpen || !!query.trim() || trips.length >= 6) && (
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                backgroundColor: theme.surface,
-                borderRadius: 14,
-                paddingHorizontal: 14,
-                flex: isTablet ? 1 : undefined,
-                maxWidth: isTablet ? 300 : undefined,
-                ...cardShadow,
-              }}
+            <PageIn
+              trigger={searchOpen}
+              skipFirst={trips.length >= 6}
+              style={isTablet ? { flex: 1, maxWidth: 300 } : undefined}
             >
-              <Icon name="search" size={16} color={theme.gray} />
-              <TextInput
-                value={query}
-                onChangeText={Q}
-                accessibilityLabel="여행 검색"
-                placeholder="여행지, 지역으로 찾기"
-                placeholderTextColor={theme.gray}
-                style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
-              />
-              {(!!query || (searchOpen && trips.length < 6)) && (
-                <Pressable
-                  onPress={() => {
-                    Q("");
-                    setSearchOpen(false);
-                  }}
-                  accessibilityLabel="검색 닫기"
-                  hitSlop={8}
-                >
-                  <Icon name="x" size={15} color={theme.gray} />
-                </Pressable>
-              )}
-            </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  backgroundColor: theme.surface,
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  ...cardShadow,
+                }}
+              >
+                <Icon name="search" size={16} color={theme.gray} />
+                <TextInput
+                  value={query}
+                  onChangeText={Q}
+                  accessibilityLabel="여행 검색"
+                  placeholder="여행지, 지역으로 찾기"
+                  placeholderTextColor={theme.gray}
+                  style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
+                />
+                {(!!query || (searchOpen && trips.length < 6)) && (
+                  <TossPressable
+                    scaleTo={0.92}
+                    onPress={() => {
+                      Q("");
+                      setSearchOpen(false);
+                    }}
+                    accessibilityLabel="검색 닫기"
+                    hitSlop={8}
+                  >
+                    <Icon name="x" size={15} color={theme.gray} />
+                  </TossPressable>
+                )}
+              </View>
+            </PageIn>
           )}
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <View
-              style={{
-                flexDirection: "row",
-                backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
+            <SlidingTabTrack
+              options={["전체", "국내", "해외"]}
+              value={scopeTab}
+              onChange={switchScope}
+              pillRadius={9}
+              gap={2}
+              containerStyle={{
+                backgroundColor: theme.inputBg,
+                borderWidth: 1.4,
+                borderColor: theme.ink,
                 padding: 3,
                 borderRadius: 11,
-                gap: 2,
               }}
-            >
-              {["전체", "국내", "해외"].map((scope) => {
-                const active = scopeTab === scope;
-                return (
-                  <Pressable
-                    key={scope}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => switchScope(scope)}
-                    style={{
-                      paddingHorizontal: width<360?5:width<415?8:12,
-                      paddingVertical: 9,
-                      borderRadius: 9,
-                      backgroundColor: active ? theme.gold : "transparent",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12.5,
-                        fontWeight: active ? "700" : "600",
-                        color: active ? theme.ink : theme.inkSub,
-                      }}
-                    >
-                      {scope}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+              itemStyle={{
+                paddingHorizontal: width < 360 ? 5 : width < 415 ? 8 : 12,
+                paddingVertical: 9,
+              }}
+              renderLabel={(scope, active) => (
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: active ? "700" : "600",
+                    color: active ? theme.ink : theme.inkSub,
+                  }}
+                >
+                  {scope}
+                </Text>
+              )}
+            />
 
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               {["전체", "떠날 여행", "지난 여행"].map((st) => {
                 const active = filter === st;
                 return (
-                  <Pressable
+                  <TossPressable
                     key={st}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    scaleTo={0.96}
+                    hoverBg={active ? theme.greenSoftHover : "#EFE4CB"}
+                    pressBg={active ? theme.greenSoftHover : "#E8D9B8"}
                     onPress={() => F(st)}
                     style={{
-                      paddingHorizontal: width<360?4:width<415?6:10,
+                      paddingHorizontal: width < 360 ? 4 : width < 415 ? 6 : 10,
                       paddingVertical: 9,
                       borderRadius: 9,
                       backgroundColor: active ? theme.greenSoft : "transparent",
@@ -704,7 +802,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                     >
                       {st}
                     </Text>
-                  </Pressable>
+                  </TossPressable>
                 );
               })}
               {!searchOpen && !query.trim() && trips.length < 6 && (
@@ -728,7 +826,8 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         </View>
       </View>
 
-      {/* 날짜별 여행 기록 */}
+      {/* 날짜별 여행 기록 (검색 입력 중에는 재애니메이션하지 않도록 범위·필터만 trigger로 쓴다) */}
+      <PageIn trigger={`${scopeTab}-${filter}`} skipFirst>
       {timelineGroups.length > 0 ? (
         <View style={{ gap: 20 }}>
           {timelineGroups.map((group) => (
@@ -811,6 +910,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
           )}
         </View>
       )}
+      </PageIn>
     </View>
   );
 
@@ -882,52 +982,45 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         {isWide ? (
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
             <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignSelf: "flex-start",
-                  backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
-                  padding: 3,
-                  borderRadius: 12,
-                  gap: 2,
-                }}
-              >
-                {[
+              <SlidingTabTrack
+                options={[
                   { id: "trips", label: "여행 목록", icon: "compass" },
                   { id: "calendar", label: "여행 캘린더", icon: "calendar" },
-                ].map((tab) => {
-                  const active = (homeTab === "calendar" ? "calendar" : "trips") === tab.id;
-                  return (
-                    <Pressable
-                      key={tab.id}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      aria-selected={active}
-                      onPress={() => switchTab(tab.id)}
+                ]}
+                value={homeTab === "calendar" ? "calendar" : "trips"}
+                onChange={switchTab}
+                pillRadius={10}
+                gap={2}
+                containerStyle={{
+                  alignSelf: "flex-start",
+                  backgroundColor: theme.inputBg,
+                  borderWidth: 1.4,
+                  borderColor: theme.ink,
+                  padding: 3,
+                  borderRadius: 12,
+                }}
+                itemStyle={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 14,
+                  paddingVertical: 7,
+                }}
+                renderLabel={(tab, active) => (
+                  <>
+                    <Icon name={tab.icon} size={14} color={active ? theme.greenDark : theme.inkSub} />
+                    <Text
                       style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                        paddingHorizontal: 14,
-                        paddingVertical: 7,
-                        borderRadius: 10,
-                        backgroundColor: active ? theme.gold : "transparent",
+                        fontSize: 13,
+                        fontWeight: active ? "700" : "600",
+                        color: active ? theme.ink : theme.inkSub,
                       }}
                     >
-                      <Icon name={tab.icon} size={14} color={active ? theme.greenDark : theme.inkSub} />
-                      <Text
-                        style={{
-                          fontSize: 13,
-                          fontWeight: active ? "700" : "600",
-                          color: active ? theme.ink : theme.inkSub,
-                        }}
-                      >
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                      {tab.label}
+                    </Text>
+                  </>
+                )}
+              />
               <PageIn trigger={homeTab === "calendar"} skipFirst>{homeTab === "calendar" ? calendarColumn : journeysColumn}</PageIn>
             </View>
             <View style={{ width: 352, flexShrink: 0 }}>{footprintsColumn}</View>
@@ -1036,44 +1129,39 @@ export function ExpensePanel({
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {currency && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  backgroundColor: theme.inputBg,borderWidth:1.4,borderColor:theme.ink,
+              <SlidingTabTrack
+                options={[
+                  { id: "KRW", label: "원화" },
+                  { id: "LOCAL", label: currency.code },
+                ]}
+                value={displayMode}
+                onChange={setDisplayMode}
+                role="button"
+                pillRadius={99}
+                gap={0}
+                containerStyle={{
+                  backgroundColor: theme.inputBg,
+                  borderWidth: 1.4,
+                  borderColor: theme.ink,
                   padding: 2,
                   borderRadius: 99,
                 }}
-              >
-                {[
-                  { id: "KRW", label: "원화" },
-                  { id: "LOCAL", label: currency.code },
-                ].map((opt) => {
-                  const active = displayMode === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      accessibilityRole="button"
-                      onPress={() => setDisplayMode(opt.id)}
-                      style={{
-                        paddingHorizontal: 9,
-                        paddingVertical: 4,
-                        borderRadius: 99,
-                        backgroundColor: active ? theme.gold : "transparent",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: "700",
-                          color: active ? theme.ink : theme.inkSub,
-                        }}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                itemStyle={{
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                }}
+                renderLabel={(opt, active) => (
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color: active ? theme.ink : theme.inkSub,
+                    }}
+                  >
+                    {opt.label}
+                  </Text>
+                )}
+              />
             )}
             <TossPressable
               onPress={editBudget}
@@ -1113,23 +1201,12 @@ export function ExpensePanel({
 
         {budget > 0 && (
           <View style={{ gap: 8 }}>
-            <View
-              style={{
-                height: 8,
-                borderRadius: 99,
-                backgroundColor: "#F4E9D3",
-                overflow: "hidden",
-              }}
-            >
-              <View
-                style={{
-                  width: `${Math.round(ratio * 100)}%`,
-                  height: "100%",
-                  borderRadius: 99,
-                  backgroundColor: overBudget ? theme.danger : "#195951",
-                }}
-              />
-            </View>
+            <ProgressBar
+              ratio={ratio}
+              color={overBudget ? theme.danger : "#195951"}
+              trackColor="#F4E9D3"
+              height={8}
+            />
             <View style={row}>
               <Text
                 style={{
@@ -1169,9 +1246,12 @@ export function ExpensePanel({
                 환율 · {formatRateLabel(currency)}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Pressable
+                <TossPressable
                   accessibilityRole="button"
                   disabled={rateLoading}
+                  scaleTo={0.96}
+                  hoverBg="#EFE4CB"
+                  pressBg="#E6D8B8"
                   onPress={fetchLiveRate}
                   style={{
                     paddingHorizontal: 9,
@@ -1183,9 +1263,13 @@ export function ExpensePanel({
                   <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.greenDark }}>
                     {rateLoading ? "불러오는 중" : "최신 환율"}
                   </Text>
-                </Pressable>
-                <Pressable
+                </TossPressable>
+                <TossPressable
                   accessibilityRole="button"
+                  accessibilityState={{ expanded: editingRate }}
+                  scaleTo={0.96}
+                  hoverBg="#EFE4CB"
+                  pressBg="#E6D8B8"
                   onPress={() => {
                     const unit = currency.rateUnit || 1;
                     const currentVal = currency.rate * unit;
@@ -1203,39 +1287,43 @@ export function ExpensePanel({
                   <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub }}>
                     {editingRate ? "닫기" : "직접 입력"}
                   </Text>
-                </Pressable>
+                </TossPressable>
               </View>
             </View>
             {editingRate && (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-                  {(currency.rateUnit || 1).toLocaleString("ko-KR")} {currency.code} =
-                </Text>
-                <TextInput
-                  value={rateDraft}
-                  onChangeText={setRateDraft}
-                  keyboardType="decimal-pad"
-                  placeholder="원"
-                  placeholderTextColor={theme.gray}
-                  style={{
-                    flex: 1,
-                    minHeight: 36,
-                    backgroundColor: theme.surface,
-                    borderRadius: 9,
-                    paddingHorizontal: 10,
-                    fontSize: 13,
-                    color: theme.ink,
-                    fontVariant: ["tabular-nums"],
-                  }}
-                />
-                <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>원</Text>
-                <TossButton small solid title="저장" onPress={saveCustomRate} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 9 }} />
-              </View>
+              <PageIn trigger={editingRate}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
+                    {(currency.rateUnit || 1).toLocaleString("ko-KR")} {currency.code} =
+                  </Text>
+                  <TextInput
+                    value={rateDraft}
+                    onChangeText={setRateDraft}
+                    keyboardType="decimal-pad"
+                    placeholder="원"
+                    placeholderTextColor={theme.gray}
+                    style={{
+                      flex: 1,
+                      minHeight: 36,
+                      backgroundColor: theme.surface,
+                      borderRadius: 9,
+                      paddingHorizontal: 10,
+                      fontSize: 13,
+                      color: theme.ink,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  />
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>원</Text>
+                  <TossButton small solid title="저장" onPress={saveCustomRate} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 9 }} />
+                </View>
+              </PageIn>
             )}
             {!!rateNotice && (
-              <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.greenDark }}>
-                {rateNotice}
-              </Text>
+              <PageIn trigger={rateNotice}>
+                <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.greenDark }}>
+                  {rateNotice}
+                </Text>
+              </PageIn>
             )}
           </View>
         )}
@@ -1399,6 +1487,82 @@ function formatShortDate(ymd) {
   return `${pad2(p.m + 1)}.${pad2(p.d)} (${dow})`;
 }
 
+function CalendarDayCell({ ymd, colIdx, isStart, isEnd, inRange, hasSpan, isToday, onPickDate }) {
+  const [pop, setPop] = useState(0);
+  const dayNum = Number(ymd.slice(8, 10));
+  const isEdge = isStart || isEnd;
+  const showRangeBg = inRange || (isStart && hasSpan) || (isEnd && hasSpan);
+  return (
+    <View
+      style={[
+        {
+          flex: 1,
+          height: 34,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: showRangeBg ? theme.greenSoft : "transparent",
+          borderTopLeftRadius: isStart ? 99 : 0,
+          borderBottomLeftRadius: isStart ? 99 : 0,
+          borderTopRightRadius: isEnd ? 99 : 0,
+          borderBottomRightRadius: isEnd ? 99 : 0,
+        },
+        webTransition("background-color", TIME.press),
+      ]}
+    >
+      <TossPressable
+        accessibilityRole="button"
+        accessibilityLabel={formatDateLabel(ymd)}
+        accessibilityState={{ selected: isEdge }}
+        scaleTo={0.9}
+        onPress={() => {
+          setPop((n) => n + 1);
+          onPickDate(ymd);
+        }}
+        style={{
+          width: "100%",
+          height: 34,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <MotionPop trigger={pop}>
+          <View
+            style={[
+              {
+                width: 30,
+                height: 30,
+                borderRadius: 99,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: isEdge ? theme.green : "transparent",
+                borderWidth: isToday && !isEdge ? 1.5 : 0,
+                borderColor: theme.green,
+              },
+              webTransition("background-color", TIME.press),
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: isEdge || isToday ? "800" : "500",
+                color: isEdge
+                  ? "#FFFFFF"
+                  : colIdx === 0
+                    ? "#B74135"
+                    : colIdx === 6
+                      ? "#28768A"
+                      : theme.ink,
+              }}
+            >
+              {dayNum}
+            </Text>
+          </View>
+        </MotionPop>
+      </TossPressable>
+    </View>
+  );
+}
+
 function CalendarRangePicker({
   startDate,
   dayCount,
@@ -1522,78 +1686,37 @@ function CalendarRangePicker({
         ))}
       </View>
 
-      <View style={{ gap: 4 }}>
+      <PageIn trigger={`${cursor.y}-${cursor.m}`} skipFirst style={{ gap: 4 }}>
         {Array.from({ length: cells.length / 7 }, (_, weekIdx) => (
           <View key={weekIdx} style={{ flexDirection: "row" }}>
             {cells.slice(weekIdx * 7, weekIdx * 7 + 7).map((ymd, colIdx) => {
               if (!ymd) {
                 return <View key={"empty-" + colIdx} style={{ flex: 1, height: 34 }} />;
               }
-              const dayNum = Number(ymd.slice(8, 10));
               const isStart = !!startDate && ymd === startDate;
               const isEnd = !!endDate && ymd === endDate;
               const inRange =
                 !!startDate && !!endDate && ymd > startDate && ymd < endDate;
+              const hasSpan = !!startDate && !!endDate && endDate !== startDate;
               const isToday = ymd === today.ymd;
-              const isEdge = isStart || isEnd;
 
               return (
-                <Pressable
+                <CalendarDayCell
                   key={ymd}
-                  accessibilityRole="button"
-                  accessibilityLabel={formatDateLabel(ymd)}
-                  onPress={() => onPickDate(ymd)}
-                  style={{
-                    flex: 1,
-                    height: 34,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor:
-                      inRange ||
-                      (isStart && endDate && endDate !== startDate) ||
-                      (isEnd && startDate && endDate !== startDate)
-                        ? theme.greenSoft
-                        : "transparent",
-                    borderTopLeftRadius: isStart ? 99 : 0,
-                    borderBottomLeftRadius: isStart ? 99 : 0,
-                    borderTopRightRadius: isEnd ? 99 : 0,
-                    borderBottomRightRadius: isEnd ? 99 : 0,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 99,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: isEdge ? theme.green : "transparent",
-                      borderWidth: isToday && !isEdge ? 1.5 : 0,
-                      borderColor: theme.green,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: isEdge || isToday ? "800" : "500",
-                        color: isEdge
-                          ? "#FFFFFF"
-                          : colIdx === 0
-                            ? "#B74135"
-                            : colIdx === 6
-                              ? "#28768A"
-                              : theme.ink,
-                      }}
-                    >
-                      {dayNum}
-                    </Text>
-                  </View>
-                </Pressable>
+                  ymd={ymd}
+                  colIdx={colIdx}
+                  isStart={isStart}
+                  isEnd={isEnd}
+                  inRange={inRange}
+                  hasSpan={hasSpan}
+                  isToday={isToday}
+                  onPickDate={onPickDate}
+                />
               );
             })}
           </View>
         ))}
-      </View>
+      </PageIn>
 
       <Text style={{ fontSize: 11, color: theme.gray, textAlign: "center" }}>
         {canChangeCount
@@ -1718,7 +1841,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
 
       <View style={{ gap: 10 }}>
         <Text style={labelStyle}>{isOverseas ? "국가·지역" : "시·도 선택"}</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <PageIn trigger={isOverseas ? "overseas" : "domestic"} skipFirst style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {regionOptions.map((area) => {
             const active = values.province === area;
             return (
@@ -1752,7 +1875,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
               </TossPressable>
             );
           })}
-        </View>
+        </PageIn>
         {!isOverseas && cityOptions.length > 0 && (
           <View style={{ gap: 8 }}>
             <Text style={labelStyle}>{values.province} 시·군</Text>
@@ -1781,9 +1904,10 @@ export function TripForm({ values, onChange, areas, edit = false }) {
               }}>
                 {citySelected || (customCity ? "직접 입력" : "시·군 선택")}
               </Text>
-              <Icon name={cityOpen ? "chevron-up" : "chevron-down"} size={18} color={theme.inkSub} />
+              <ChevronToggle open={cityOpen} size={18} color={theme.inkSub} />
             </TossPressable>
             {cityOpen && (
+              <PageIn trigger={cityOpen}>
               <View style={{
                 borderWidth: 1,
                 borderColor: theme.line,
@@ -1869,6 +1993,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   {customCity ? <Icon name="check" size={18} color={theme.greenDark} /> : <Icon name="chevron-right" size={16} color={theme.gray} />}
                 </TossPressable>
               </View>
+              </PageIn>
             )}
           </View>
         )}
@@ -1893,8 +2018,10 @@ export function TripForm({ values, onChange, areas, edit = false }) {
           <Text style={labelStyle}>언제 가나요?</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {!!startDate && (
-              <Pressable
+              <TossPressable
                 accessibilityRole="button"
+                scaleTo={0.96}
+                hitSlop={6}
                 onPress={() => {
                   setField({ date: "" });
                   setPickingEnd(false);
@@ -1904,7 +2031,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 <Text style={{ fontSize: 13, fontWeight: "600", color: theme.gray }}>
                   날짜 지우기
                 </Text>
-              </Pressable>
+              </TossPressable>
             )}
           </View>
         </View>
@@ -1944,18 +2071,22 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 : "날짜 미정"}
             </Text>
           </View>
-          <Badge label={durationLabel} tone={startDate ? "green" : "neutral"} />
-          <Icon name={calendarOpen ? "chevron-up" : "chevron-down"} size={16} color={theme.inkSub} />
+          <MotionPop trigger={durationLabel}>
+            <Badge label={durationLabel} tone={startDate ? "green" : "neutral"} />
+          </MotionPop>
+          <ChevronToggle open={calendarOpen} size={16} color={theme.inkSub} />
         </TossPressable>
 
         {calendarOpen && (
-          <CalendarRangePicker
-            startDate={startDate}
-            dayCount={dayCount}
-            canChangeCount={!edit}
-            pickingEnd={pickingEnd}
-            onPickDate={handlePickDate}
-          />
+          <PageIn trigger={calendarOpen}>
+            <CalendarRangePicker
+              startDate={startDate}
+              dayCount={dayCount}
+              canChangeCount={!edit}
+              pickingEnd={pickingEnd}
+              onPickDate={handlePickDate}
+            />
+          </PageIn>
         )}
 
         {!edit && (
@@ -2020,17 +2151,20 @@ export function TripForm({ values, onChange, areas, edit = false }) {
               >
                 <Icon name="minus" size={14} color={theme.ink} />
               </TossPressable>
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: "800",
-                  color: theme.ink,
-                  minWidth: 28,
-                  textAlign: "center",
-                }}
-              >
-                {dayCount}일
-              </Text>
+              <MotionPop trigger={dayCount}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "800",
+                    color: theme.ink,
+                    minWidth: 28,
+                    textAlign: "center",
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {dayCount}일
+                </Text>
+              </MotionPop>
               <TossPressable
                 accessibilityLabel="일수 늘리기"
                 onPress={() => setDays(dayCount + 1)}
@@ -2071,15 +2205,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
               {detailSummary}
             </Text>
           </View>
-          <Icon
-            name={detailsOpen ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={theme.inkSub}
-          />
+          <ChevronToggle open={detailsOpen} size={18} color={theme.inkSub} />
         </TossPressable>
 
         {detailsOpen && (
-          <View style={{ gap: 16, paddingTop: 4 }}>
+          <PageIn trigger={detailsOpen} style={{ gap: 16, paddingTop: 4 }}>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ flex: 1, gap: 7 }}>
                 <Text style={labelStyle}>인원</Text>
@@ -2109,9 +2239,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   >
                     <Icon name="minus" size={15} color={theme.ink} />
                   </TossPressable>
-                  <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
-                    {peopleCount}명
-                  </Text>
+                  <MotionPop trigger={peopleCount}>
+                    <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink, fontVariant: ["tabular-nums"] }}>
+                      {peopleCount}명
+                    </Text>
+                  </MotionPop>
                   <TossPressable
                     accessibilityLabel="인원 늘리기"
                     onPress={() =>
@@ -2151,9 +2283,13 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   {QUICK_BUDGETS.map((b) => {
                     const active = String(values.budget ?? "0") === b.value;
                     return (
-                      <Pressable
+                      <TossPressable
                         key={b.label}
                         accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        scaleTo={0.95}
+                        hoverBg={active ? theme.greenSoftHover : "#E8DAC0"}
+                        pressBg={active ? theme.greenSoftHover : "#E0D0B2"}
                         onPress={() => setField({ budget: b.value })}
                         style={{
                           paddingHorizontal: 9,
@@ -2171,7 +2307,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                         >
                           {b.label}
                         </Text>
-                      </Pressable>
+                      </TossPressable>
                     );
                   })}
                 </View>
@@ -2197,6 +2333,9 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   return (
                     <TossPressable
                       key={st}
+                      accessibilityState={{ selected: active }}
+                      hoverBg={active ? theme.greenDark : "#E8DAC0"}
+                      pressBg={active ? theme.greenDark : "#E0D0B2"}
                       onPress={() => setField({ status: st })}
                       style={{
                         flex: 1,
@@ -2220,7 +2359,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 })}
               </View>
             </View>
-          </View>
+          </PageIn>
         )}
       </View>
     </View>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { TIME, ease, webTransition } from "./motion";
+import { TIME, ease, reducedMotion, webTransition } from "./motion";
 import Svg, { Circle, Rect, Path } from "react-native-svg";
 const { iconParts } = require("./appArt");
 const shapes = { Circle, Rect, Path };
@@ -171,9 +171,10 @@ export function TossPressable({
   const press = (down) => {
     setPressed(down);
     if (Platform.OS === "web") return;
+    if (reducedMotion() || scaleTo === 1) { scale.setValue(1); return; }
     Animated.timing(scale, {
       toValue: down ? scaleTo : 1,
-      duration: TIME.press,
+      duration: down ? 85 : TIME.press,
       easing: ease,
       useNativeDriver: true,
     }).start();
@@ -196,7 +197,7 @@ export function TossPressable({
       accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
       {...webAria}
       style={[style,activeBg?{backgroundColor:activeBg}:null,
-        {transform:[{scale:Platform.OS==="web"?(pressed?scaleTo:1):scale}]},webTransition("transform, background-color",TIME.press),Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
+        {transform:[{scale:Platform.OS==="web"?(pressed&&!reducedMotion()?scaleTo:1):scale}]},webTransition("transform, background-color",pressed?85:TIME.press),Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
     </AnimatedPressable>
   );
@@ -308,17 +309,24 @@ export function SegmentedControl({ options, value, onChange, style }) {
   const [width, setWidth] = useState(0);
   const activeIndex = Math.max(0, options.indexOf(value));
   const [translateX] = useState(() => new Animated.Value(0));
+  const lastWidth = useRef(0);
   const pad = 4;
   const segmentWidth = width > pad * 2 ? (width - pad * 2) / options.length : 0;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!segmentWidth) return;
-    Animated.timing(translateX, {
-      toValue: activeIndex * segmentWidth,
+    const resized = lastWidth.current !== segmentWidth;
+    lastWidth.current = segmentWidth;
+    const toValue = activeIndex * segmentWidth;
+    if (resized || reducedMotion()) { translateX.setValue(toValue); return; }
+    const motion = Animated.timing(translateX, {
+      toValue,
       duration: TIME.tab,
       easing: ease,
       useNativeDriver: Platform.OS !== "web",
-    }).start();
+    });
+    motion.start();
+    return () => motion.stop();
   }, [activeIndex, segmentWidth, translateX]);
 
   return (
@@ -393,12 +401,15 @@ export function ProgressBar({ ratio, color = theme.green, trackColor = theme.bg,
   const [anim] = useState(() => new Animated.Value(clamped));
 
   useEffect(() => {
-    Animated.timing(anim, {
+    if (reducedMotion()) { anim.setValue(clamped); return; }
+    const motion = Animated.timing(anim, {
       toValue: clamped,
-      duration: 350,
+      duration: TIME.tab,
       easing: ease,
       useNativeDriver: false,
-    }).start();
+    });
+    motion.start();
+    return () => motion.stop();
   }, [clamped, anim]);
 
   const widthInterpolated = anim.interpolate({

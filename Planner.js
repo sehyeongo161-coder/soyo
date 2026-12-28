@@ -21,8 +21,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
-import { KeepWhileClosing, PageIn, Sheet } from "./motion";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
@@ -98,6 +98,24 @@ const txt = (fontSize = 15, fontWeight = "500", color = theme.ink) => ({
 const muted = txt(13, "500", theme.gray);
 const bold = txt(16, "700", theme.ink);
 const duration = t => t.days.length === 1 ? "당일치기" : t.days.length - 1 + "박 " + t.days.length + "일";
+function TripTabs({ mode, gap, select }) {
+  const [spots, setSpots] = useState({});
+  const spot = spots[mode];
+  return <View style={{flexDirection:"row",gap}}>
+    {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab =>
+      <Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}}
+        aria-selected={mode===tab} onPress={()=>select(tab)}
+        onLayout={event=>{
+          const { x, width } = event.nativeEvent.layout;
+          setSpots(old=>old[tab]?.x===x && old[tab]?.width===width ? old : {...old,[tab]:{x,width}});
+        }}
+        style={{minHeight:44,justifyContent:"center",paddingBottom:3,paddingHorizontal:2}}>
+        <Text style={txt(15,mode===tab?"900":"600",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
+      </Pressable>)}
+    {spot && <TabIndicator {...spot} style={{left:0,bottom:0,height:3,borderRadius:2,backgroundColor:theme.danger}}/>}
+  </View>;
+}
+
 function ListRow({
   title,
   sub,
@@ -129,7 +147,9 @@ function ListRow({
             <Icon name="chevron-down" size={16} color={theme.inkSub} />
           </TossPressable>
         </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}>
-          <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#978263"} />
+          <MotionPop trigger={check} enabled={!!check}>
+            <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#978263"} />
+          </MotionPop>
         </TossPressable>}
       <TossPressable onPress={onPress} scaleTo={0.98} style={{
       flex: 1,
@@ -1123,14 +1143,11 @@ function Planner() {
   };
   // 사진은 넓게 보도록 지도를 함께 두지 않는다.
   const showMapForMode = mode !== "사진" && (isDesktop ? mapVisible : mobileMap);
+  const packed = mode === "준비물" ? t.checklist.filter(x => x.checked).length : 0;
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
-      <View style={{flexDirection:"row",gap:isDesktop?16:width<380?8:12}}>
-      {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab=><Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}} aria-selected={mode===tab} onPress={()=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}
-        style={{minHeight:44,justifyContent:"center",borderBottomWidth:3,borderColor:mode===tab?theme.danger:"transparent",paddingHorizontal:2}}>
-        <Text style={txt(15,mode===tab?"900":"600",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
-      </Pressable>)}
-      </View>
+      <TripTabs key={isDesktop?"wide":width<380?"small":"regular"} mode={mode} gap={isDesktop?16:width<380?8:12}
+        select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}/>
       {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg={showMapForMode ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
         <Icon name="map" size={21} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
@@ -1150,7 +1167,10 @@ function Planner() {
       <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text> : mode === "준비물" ? <View style={space}>
-      <Text style={txt(13,"600",theme.inkSub)}>{t.checklist.filter(x=>x.checked).length} / {t.checklist.length}개 챙겼어요</Text>
+      <View style={{flex:1, maxWidth:210, gap:5}}>
+        <Text style={txt(13,"600",theme.inkSub)}>{packed} / {t.checklist.length}개 챙겼어요</Text>
+        {t.checklist.length > 0 && <ProgressBar ratio={packed / t.checklist.length} height={5} trackColor={theme.line}/>}
+      </View>
       {t.checklist.length > 0 && <TossPressable accessibilityLabel={editingChecklist ? "준비물 수정 완료" : "준비물 순서 및 삭제 수정"} onPress={() => setEditingChecklist(v => !v)}
         hoverBg={editingChecklist ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:4,paddingHorizontal:10,minHeight:32,borderRadius:9,backgroundColor:editingChecklist?theme.greenSoft:theme.inputBg}}>
         <Icon name={editingChecklist ? "check" : "edit-2"} size={13} color={editingChecklist ? theme.greenDark : theme.inkSub}/>
@@ -1248,14 +1268,14 @@ function Planner() {
         ...muted,
         flex: 1
       }}>동기화가 멈췄어요. 설정에서 확인해 주세요.</Text><Icon name="chevron-right" size={16} /></TossPressable>}
- {!!notice && <TossPressable onPress={() => N("")} style={{
+ {!!notice && <PageIn trigger={notice}><TossPressable onPress={() => N("")} style={{
       ...space,
       padding: 14,
       backgroundColor: theme.warnSoft
     }}><Text style={{
         ...muted,
         flex: 1
-      }}>{notice}</Text><Icon name="x" size={16} /></TossPressable>}
+      }}>{notice}</Text><Icon name="x" size={16} /></TossPressable></PageIn>}
  <PageIn trigger={page} style={{
       flex: 1,
       minHeight: 0

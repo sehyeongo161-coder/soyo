@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Text, View, useWindowDimensions } from "react-native";
 import { AppIcon as Icon, TossPressable } from "./ui";
+import { PageIn, TIME, reducedMotion, webTransition } from "./motion";
 const {
   ASPECT_OPTIONS,
   defaultPhotoEdit,
@@ -65,6 +66,10 @@ function useSourcePhoto(file) {
 
 // 저장할 때와 같은 방향으로 보이도록, 회전 전 크기로 놓고 가운데를 기준으로 돌린다.
 function RotatedPhoto({ url, rotation, width, height }) {
+  // 270도에서 0도로 갈 때 거꾸로 한 바퀴 돌지 않도록 가까운 쪽으로 각도를 이어 간다.
+  const [angle, setAngle] = useState(() => normalizeRotation(rotation));
+  const turn = normalizeRotation(rotation - angle);
+  if (turn) setAngle(angle + (turn > 180 ? turn - 360 : turn));
   if (!WEB || !url) return null;
   const before = rotatedSize(width, height, rotation);
   return React.createElement("img", {
@@ -76,16 +81,17 @@ function RotatedPhoto({ url, rotation, width, height }) {
       width: before.width,
       height: before.height,
       maxWidth: "none",
-      left: (width - before.width) / 2,
-      top: (height - before.height) / 2,
-      transform: `rotate(${normalizeRotation(rotation)}deg)`,
+      left: "50%",
+      top: "50%",
+      transform: `translate(-50%, -50%) rotate(${angle}deg)`,
+      ...webTransition("transform, width, height", TIME.page),
       pointerEvents: "none",
       userSelect: "none",
     },
   });
 }
 
-function Corner({ id, box, drag }) {
+function Corner({ id, box, drag, glide }) {
   const west = id.includes("w"), north = id.includes("n");
   // 자르기 영역이 작을 때는 터치 영역을 바깥으로 밀어 가운데를 잡고 옮길 수 있게 남긴다.
   const inside = side => Math.max(8, Math.min(HANDLE / 2, (side - 24) / 2));
@@ -97,7 +103,7 @@ function Corner({ id, box, drag }) {
     position: "absolute", width: HANDLE, height: HANDLE,
     left: west ? box.left - HANDLE + inX : box.left + box.width - inX,
     top: north ? box.top - HANDLE + inY : box.top + box.height - inY,
-    ...noTouchScroll,
+    ...noTouchScroll, ...glide,
     ...(WEB ? { cursor: west === north ? "nwse-resize" : "nesw-resize" } : null),
   }}>
     <View pointerEvents="none" style={{ position: "absolute", ...edgeX, ...edgeY, width: armX, height: 4, backgroundColor: "white" }} />
@@ -105,7 +111,7 @@ function Corner({ id, box, drag }) {
   </View>;
 }
 
-function CropOverlay({ crop, width, height, drag }) {
+function CropOverlay({ crop, width, height, drag, glide }) {
   // 정수 픽셀에 맞춰 네 면의 어두운 막 사이에 틈이 보이지 않게 한다.
   const left = Math.round(crop.x * width), top = Math.round(crop.y * height);
   const box = {
@@ -113,7 +119,7 @@ function CropOverlay({ crop, width, height, drag }) {
     width: Math.round((crop.x + crop.w) * width) - left,
     height: Math.round((crop.y + crop.h) * height) - top,
   };
-  const scrim = style => <View pointerEvents="none" style={{ position: "absolute", backgroundColor: SCRIM, ...style }} />;
+  const scrim = style => <View pointerEvents="none" style={{ position: "absolute", backgroundColor: SCRIM, ...glide, ...style }} />;
   const guide = style => <View pointerEvents="none" style={{ position: "absolute", backgroundColor: GUIDE, ...style }} />;
   return <>
     {scrim({ left: 0, right: 0, top: 0, height: box.top })}
@@ -122,14 +128,14 @@ function CropOverlay({ crop, width, height, drag }) {
     {scrim({ left: box.left + box.width, right: 0, top: box.top, height: box.height })}
     <View {...drag("move")} testID="crop-move" style={{
       position: "absolute", ...box, borderWidth: 1, borderColor: "white",
-      ...noTouchScroll, ...(WEB ? { cursor: "move" } : null),
+      ...noTouchScroll, ...glide, ...(WEB ? { cursor: "move" } : null),
     }}>
       {["33.333%", "66.667%"].map(at => <React.Fragment key={at}>
         {guide({ left: at, top: 0, bottom: 0, width: 1 })}
         {guide({ top: at, left: 0, right: 0, height: 1 })}
       </React.Fragment>)}
     </View>
-    {["nw", "ne", "sw", "se"].map(id => <Corner key={id} {...{ id, box, drag }} />)}
+    {["nw", "ne", "sw", "se"].map(id => <Corner key={id} {...{ id, box, drag, glide }} />)}
   </>;
 }
 
@@ -141,13 +147,23 @@ function Tool({ title, icon, mirrored, disabled, onPress }) {
   </TossPressable>;
 }
 
-// 여는 동안에만 마운트한다. onDone에는 바뀐 것이 없으면 null을 넘기고, 실패하면 편집 화면에 그대로 남는다.
-export default function PhotoEditorModal({ file, edit: initialEdit, action = "완료", position = 1, total = 1, onCancel, onDone, onSkip }) {
+// onDone에는 바뀐 것이 없으면 null을 넘기고, 실패하면 편집 화면에 그대로 남는다.
+// 내용은 창이 다 닫히면 사라져 원본 사진의 임시 주소를 계속 들고 있지 않는다.
+export default function PhotoEditorModal({ visible = true, ...props }) {
+  const cancelRef = useRef(null);
+  return <Modal visible={visible} transparent accessibilityLabel="사진 편집" animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={() => cancelRef.current?.()}>
+    <Editor {...props} closing={!visible} cancelRef={cancelRef} />
+  </Modal>;
+}
+
+function Editor({ closing, cancelRef, file, edit: initialEdit, action = "완료", position = 1, total = 1, onCancel, onDone, onSkip }) {
   const photo = useSourcePhoto(file);
   const [edit, setEdit] = useState(() => initialEdit || defaultPhotoEdit());
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // 비율을 고를 때만 자르기 틀이 미끄러지고, 손으로 끌 때는 바로 따라온다.
+  const [gliding, setGliding] = useState(false);
   const dragRef = useRef(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -165,24 +181,29 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
     (stage.height - stagePadding * 2) / turned.height,
   )) : 0;
   const frame = { width: Math.round(turned.width * scale), height: Math.round(turned.height * scale) };
-  const locked = !ready || saving;
+  const locked = !ready || saving || closing;
   const doneLabel = position < total ? "다음" : action;
 
   const change = next => {
     dragRef.current = null;
     setError("");
+    setGliding(false);
     setEdit(next);
   };
-  const chooseAspect = id => change(cur => {
-    const size = rotatedSize(photo.width, photo.height, cur.rotation);
-    return { ...cur, aspect: id, crop: fitCropToAspect(size.width, size.height, id, cur.crop) };
-  });
+  const chooseAspect = id => {
+    change(cur => {
+      const size = rotatedSize(photo.width, photo.height, cur.rotation);
+      return { ...cur, aspect: id, crop: fitCropToAspect(size.width, size.height, id, cur.crop) };
+    });
+    setGliding(true);
+  };
 
   const endDrag = e => { if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null; };
   const drag = handle => ({
     onPointerDown: e => {
       if (locked || dragRef.current || (e.pointerType === "mouse" && e.button !== 0)) return;
       e.preventDefault();
+      setGliding(false);
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
       dragRef.current = { pointerId: e.pointerId, handle, x: e.clientX, y: e.clientY, crop: boundCrop(edit.crop) };
     },
@@ -203,7 +224,8 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
   });
 
   const savingRef = useRef(false);
-  const cancel = () => { if (!savingRef.current) onCancel(); };
+  const cancel = () => { if (!closing && !savingRef.current) onCancel(); };
+  useEffect(() => { cancelRef.current = cancel; });
   const finish = async (finishAll = false) => {
     if (locked || savingRef.current) return;
     savingRef.current = true;
@@ -222,8 +244,8 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
     }
   };
 
-  return <Modal visible transparent accessibilityLabel="사진 편집" animationType="fade" onRequestClose={cancel}>
-    <View style={{
+  return (
+    <View pointerEvents={closing ? "none" : "auto"} style={{
       flex: 1, backgroundColor: BG,
       ...(WEB ? { paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", overscrollBehavior: "contain" } : null),
     }}>
@@ -253,7 +275,8 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
             <View pointerEvents="none" style={{ ...fill, overflow: "hidden" }}>
               <RotatedPhoto url={photo.url} rotation={edit.rotation} width={frame.width} height={frame.height} />
             </View>
-            <CropOverlay crop={boundCrop(edit.crop)} width={frame.width} height={frame.height} drag={drag} />
+            <CropOverlay crop={boundCrop(edit.crop)} width={frame.width} height={frame.height} drag={drag}
+              glide={gliding ? webTransition("left, top, width, height", TIME.page) : null} />
           </View>
         ) : photo.failed ? (
           <View style={{ ...center, gap: 12, padding: 24 }}>
@@ -261,7 +284,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
               이 사진은 편집할 수 없어요.{"\n"}다른 사진으로 다시 시도해 주세요.
             </Text>
             {onSkip && (
-              <TossPressable accessibilityLabel="이 사진 건너뛰기" disabled={saving} onPress={() => { if (!savingRef.current) onSkip(); }} hoverBg="#33363B"
+              <TossPressable accessibilityLabel="이 사진 건너뛰기" disabled={saving} onPress={() => { if (!closing && !savingRef.current) onSkip(); }} hoverBg="#33363B"
                 style={{ ...center, minHeight: 44, paddingHorizontal: 18, borderRadius: 10, backgroundColor: "#26292D" }}>
                 <Text style={text(14, ACCENT)}>이 사진 건너뛰기</Text>
               </TossPressable>
@@ -272,7 +295,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
 
       <View style={{ backgroundColor: PANEL, paddingHorizontal: 12, paddingTop: compact ? 6 : 12, paddingBottom: compact ? 6 : 14 }}>
         <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: compact ? 6 : 10 }}>
-          {!!error && <Text accessibilityRole="alert" style={{ ...text(13, "#FFAB97"), textAlign: "center" }}>{error}</Text>}
+          {!!error && <PageIn trigger={error}><Text accessibilityRole="alert" style={{ ...text(13, "#FFAB97"), textAlign: "center" }}>{error}</Text></PageIn>}
           <View style={{ flexDirection: "row", gap: 6 }}>
             {ASPECT_OPTIONS.map(({ id, label }) => {
               const active = edit.aspect === id;
@@ -291,5 +314,5 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
         </View>
       </View>
     </View>
-  </Modal>;
+  );
 }

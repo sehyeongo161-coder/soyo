@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { Strip } from "./TravelArt";
 import { cardShadow, AppIcon as Icon, TossButton, TossPressable, floatShadow, theme } from "./ui";
-import { Sheet } from "./motion";
+import { PageIn, Sheet } from "./motion";
 
 const CONFIRMS = {
   pull: {
@@ -86,8 +86,12 @@ export default function SettingsScreen({ cloud }) {
             value={checking ? "확인 중…" : linked ? "연동됨" : stuck ? "확인 필요" : "확인 중…"}
             tone={stuck ? "warn" : linked ? "good" : undefined} />
           {!stuck && <Row icon="build-outline" label="동기화 문제 해결" trailing={fixOpen ? "chevron-up" : "chevron-down"} accessibilityState={{ expanded: fixOpen }} onPress={() => setFixOpen(!fixOpen)} />}
-          {showFix && <Row icon="cloud-download-outline" label="클라우드에서 가져오기" detail="이 기기의 기록이 바뀌어요" onPress={() => setConfirm("pull")} />}
-          {showFix && <Row icon="cloud-upload-outline" label="이 기기 내용으로 덮어쓰기" detail="클라우드와 다른 기기의 기록이 바뀌어요" onPress={() => setConfirm("push")} />}
+          {showFix && <PageIn trigger={showFix} skipFirst={stuck}>
+            <Row icon="cloud-download-outline" label="클라우드에서 가져오기" detail="이 기기의 기록이 바뀌어요" onPress={() => setConfirm("pull")} />
+            <View style={{borderTopWidth:1,borderColor:theme.line}}>
+              <Row icon="cloud-upload-outline" label="이 기기 내용으로 덮어쓰기" detail="클라우드와 다른 기기의 기록이 바뀌어요" onPress={() => setConfirm("push")} />
+            </View>
+          </PageIn>}
         </Group>
       ) : (
         <Group note="여행은 이 기기에만 저장돼요.">

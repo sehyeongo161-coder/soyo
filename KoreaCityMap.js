@@ -4,7 +4,7 @@ import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import { usePhotoUrl } from "./PhotoAlbum";
-import { Sheet } from "./motion";
+import { MotionPop, Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");
 const { isTripCompleted } = require("./model");
@@ -697,9 +697,9 @@ function StampGrid({keys, areas, selected, onPick}) {
           style={{alignItems:"center",justifyContent:"center",gap:3,height:80,borderRadius:14,
             borderWidth:active?2:1,borderColor:active?theme.ink:done?"#A3CDC0":planned?"#FF9481":theme.line,
             backgroundColor:done?"#E2F3EB":planned?"#FFE7DE":"#F8F2E5"}}>
-          <View style={Platform.OS === "web" && !done && !planned ? {filter:"grayscale(1)",opacity:.56}:null}>
+          <MotionPop trigger={active} enabled={active} style={Platform.OS === "web" && !done && !planned ? {filter:"grayscale(1)",opacity:.56}:null}>
             <RegionIcon trip={{province:key}} size={44} faded={Platform.OS !== "web" && !done && !planned}/>
-          </View>
+          </MotionPop>
           {planned && <View style={{position:"absolute",top:1,right:1,borderRadius:6,backgroundColor:"#FFC0AE",paddingHorizontal:4,paddingVertical:2}}>
             <Text style={{fontSize:10,fontWeight:"800",color:theme.ink}}>예정</Text>
           </View>}

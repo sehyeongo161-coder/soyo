@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Suitcase } from "./TravelArt";
+import { PageIn } from "./motion";
 import { Pressable, View, Text, TextInput, ScrollView, useWindowDimensions } from "react-native";
 import { AppIcon, TossButton, theme, cardShadow, useWebKeyboardInsets } from "./ui";
 const { signInMessage } = require("./syncLogic");
@@ -91,7 +92,7 @@ export default function PasswordScreen({ login }) {
           </Pressable>
         </View>
         <TossButton solid disabled={busy} title={busy ? "확인 중…" : "들어가기"} onPress={submit} />
-        {!!message && <Text accessibilityRole="alert" style={{ fontSize: 13, lineHeight: 20, color: theme.danger, textAlign: "center" }}>{message}</Text>}
+        {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={{ fontSize: 13, lineHeight: 20, color: theme.danger, textAlign: "center" }}>{message}</Text></PageIn>}
       </View>
     </ScrollView>
   );

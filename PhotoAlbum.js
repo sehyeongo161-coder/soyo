@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, cardShadow, TossPressable, TossButton, SegmentedControl, AppIcon as Icon } from "./ui";
+import { KeepWhileClosing, PageIn, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute from "./PhotoRoute";
 const { stopItems } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
+const WEB = Platform.OS === "web";
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
@@ -69,7 +71,12 @@ function ChipRow({ values, selected, labelOf, hintOf, onPick }) {
   );
 }
 
-function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemove }) {
+// 닫힌 동안에는 보여 줄 사진이 없으므로 뷰어를 만들지 않는다.
+function Viewer(props) {
+  return props.photos.length ? <ViewerBody {...props} /> : null;
+}
+
+function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onChange, onRemove }) {
   const { width, height } = useWindowDimensions();
   const list = useRef(null);
   const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
@@ -79,19 +86,19 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
   const at = Math.min(index, photos.length - 1);
   const photo = photos[at];
   const go = (next) => {
-    if (next >= 0 && next < photos.length) list.current?.scrollToOffset({ offset: next * width, animated: true });
+    if (next >= 0 && next < photos.length) list.current?.scrollToOffset({ offset: next * width, animated: !reducedMotion() });
   };
   useEffect(() => {
-    if (Platform.OS !== "web") return;
+    if (!WEB || !visible) return;
     const onKey = (event) => {
       const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
       if (!step) return;
       event.preventDefault();
-      if (at + step >= 0 && at + step < photos.length) list.current?.scrollToOffset({ offset: (at + step) * width, animated: true });
+      if (at + step >= 0 && at + step < photos.length) list.current?.scrollToOffset({ offset: (at + step) * width, animated: !reducedMotion() });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [at, photos.length, width]);
+  }, [visible, at, photos.length, width]);
   const day = photoDay(trip, photo), owner = photoOwner(photo);
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
@@ -104,7 +111,7 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
     setSaving(false);
   };
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
         <FlatList
           key={width}
@@ -137,22 +144,22 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
         </>}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, alignItems: "center" }}>
           <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
-            {!!message && <Text accessibilityRole="alert" style={white(13)}>{message}</Text>}
-            {panel === "delete" ? <>
+            {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={white(13)}>{message}</Text></PageIn>}
+            {panel === "delete" ? <PageIn trigger="delete" style={{ gap: 12 }}>
               <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <TossButton title="취소" onPress={() => setPanel("")} style={{ flex: 1 }} />
                 <TossButton danger title="삭제하기" onPress={() => { setPanel(""); onRemove(photo.id); }} style={{ flex: 1 }} />
               </View>
-            </> : <>
-              {panel === "info" && <>
+            </PageIn> : <>
+              {panel === "info" && <PageIn trigger="info" style={{ gap: 12 }}>
                 <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
                 <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value)} hintOf={(value) => dayLabel(trip, value) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
                 {stopItems(trip, day).length > 0 && <ChipRow values={["", ...stopItems(trip, day).map((x) => x.id)]} selected={stopItems(trip, day).some((x) => x.id === photo.stop) ? photo.stop : ""}
                   labelOf={(value) => stopItems(trip, day).find((x) => x.id === value)?.place || "장소 자동"} hintOf={(value) => value ? "찍은 곳을 " + stopItems(trip, day).find((x) => x.id === value)?.place + "로 정하기" : "찍은 곳 자동으로 정하기"}
                   onPick={(value) => change({ stop: value || undefined })} />}
-              </>}
+              </PageIn>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TossPressable accessibilityLabel="사진 주인·날짜·장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
@@ -196,8 +203,9 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
       {!groups.length && empty}
       {groups.length > 0 && <SegmentedControl options={["모아보기", "경로"]} value={mode} onChange={setMode} />}
-      {width > 0 && mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload }} onExpand={(id, order) => setViewing({ id, order })} />}
-      {width > 0 && mode === "모아보기" && groups.map((group) => (
+      {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
+      {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload }} onExpand={(id, order) => setViewing({ id, order })} />}
+      {mode === "모아보기" && groups.map((group) => (
         <View key={group.key} style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
@@ -208,7 +216,8 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
           </View>
         </View>
       ))}
-      {shown.length > 0 && <Viewer trip={trip} photos={shown} startId={viewing.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} />}
+      </PageIn>}
+      {(WEB || shown.length > 0) && <KeepWhileClosing visible={shown.length > 0}><Viewer visible={shown.length > 0} trip={trip} photos={shown} startId={viewing?.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} /></KeepWhileClosing>}
     </View>
   );
 }

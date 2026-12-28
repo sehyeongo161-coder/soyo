@@ -9,6 +9,31 @@ function routePadding(height) {
 }
 
 const CANDIDATE_SIZE = 28;
+// WebView와 SDK 마커는 React 트리 밖에 있다. 앱의 page/press와 같은 시간과 곡선을 쓴다.
+const PIN_MOTION = { select: 220, clear: 160, easing: "cubic-bezier(0.22, 1, 0.36, 1)", scale: 1.17 };
+const pinKey = stop => stop && (stop.n != null ? "stop:" + stop.n : "candidate:" + stop.id);
+
+// Google과 네이버는 갱신할 때 DOM을 교체하므로 실제로 선택이 바뀐 두 배지만 움직인다.
+function createPinMotion() {
+  let previous;
+  return (day, selected) => {
+    const from = previous;
+    const key = pinKey(selected);
+    previous = { day, key };
+    if (!from || from.day !== day || from.key === key ||
+        globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    return (node, stop) => {
+      const active = stop === selected;
+      if (!active && pinKey(stop) !== from.key) return;
+      const normal = { transform: "scale(1)", outline: "3px solid transparent" };
+      const focused = { transform: "scale(" + PIN_MOTION.scale + ")", outline: "3px solid #ffbf60" };
+      node.querySelector?.("[data-pin-badge]")?.animate?.(active ? [normal, focused] : [focused, normal], {
+        duration: active ? PIN_MOTION.select : PIN_MOTION.clear, easing: PIN_MOTION.easing,
+      });
+    };
+  };
+}
+
 // 선택 이름은 핀 확대의 영향을 받지 않도록 배지와 같은 레벨에 놓는다.
 const SELECTED_NAME_STYLE = [
   "position:absolute;bottom:calc(100% + 4px);left:50%;box-sizing:border-box",
@@ -24,13 +49,13 @@ function badge(category, size, selected, number, color, title) {
   const draft = number === "+";
   const aria = draft ? "위치 지정" : number ? number + "번 " + category : category;
   const caption = String(title || "").replace(/^\d{1,2}:\d{2}\s+/, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const accent = selected ? "outline:3px solid #ffbf60;transform:scale(1.17);" : "";
+  const accent = selected ? "outline:3px solid #ffbf60;transform:scale(" + PIN_MOTION.scale + ");" : "";
   const count = number && !draft ? '<span style="position:absolute;right:-7px;top:-7px;min-width:16px;height:16px;padding:0 2px;box-sizing:border-box;border-radius:12px;background:' + color + ';color:white;font:800 11px/16px system-ui;text-align:center;box-shadow:0 0 0 1.5px white">' + number + '</span>' : "";
-  return '<div aria-label="' + aria + '" style="position:relative;width:' + size + 'px;height:' + size +
+  return '<div data-pin-badge aria-label="' + aria + '" style="position:relative;width:' + size + 'px;height:' + size +
     'px;box-sizing:border-box;display:grid;place-items:center;border:2px solid white;border-radius:50%;background:' +
     (draft ? color : getCategoryStyle(category).bg) + ';box-shadow:0 1px 4px #30261955;color:white;font:bold 20px system-ui;' + accent + '">' +
-    (draft ? "+" : categorySvg(category, number ? 19 : 23)) + count +
-    (caption && !selected ? '<span data-place-name aria-hidden="true" style="display:none;position:absolute;pointer-events:none;top:calc(100% + 5px);left:50%;transform:translateX(-50%);width:96px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#302c2a;font:700 12px/18px system-ui;text-shadow:-1px -1px white,1px -1px white,-1px 1px white,1px 1px white,0 0 4px white">' + caption + '</span>' : "") + '</div>' +
+    (draft ? "+" : categorySvg(category, number ? 19 : 23)) + count + '</div>' +
+    (caption && !selected ? '<span data-place-name aria-hidden="true" style="display:none;position:absolute;pointer-events:none;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:96px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#302c2a;font:700 12px/18px system-ui;text-shadow:-1px -1px white,1px -1px white,-1px 1px white,1px 1px white,0 0 4px white">' + caption + '</span>' : "") +
     (selected && !draft ? '<button type="button" data-selected-name style="' + SELECTED_NAME_STYLE + '">' + (caption || "장소") + '</button>' : "");
 }
 function markerMarkup(n, type, tint, selected = false, title) {
@@ -96,4 +121,4 @@ function layoutNames(pins, width, height) {
     if (show) names.push(pin);
   }
 }
-module.exports = { layoutNames, routePadding, candidateMarkerMarkup, createCandidateNode, CANDIDATE_SIZE, markerMarkup, createMarkerNode, MARKER_WIDTH, MARKER_HEIGHT, SELECTED_NAME_STYLE, bindPlaceDetails };
+module.exports = { layoutNames, routePadding, candidateMarkerMarkup, createCandidateNode, CANDIDATE_SIZE, markerMarkup, createMarkerNode, MARKER_WIDTH, MARKER_HEIGHT, SELECTED_NAME_STYLE, bindPlaceDetails, PIN_MOTION, createPinMotion };

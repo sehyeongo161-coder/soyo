@@ -28,11 +28,59 @@ function play(node, frames, duration, fill = "none") {
   return node?.animate?.(frames, { duration, easing: CSS_EASE, fill }) || null;
 }
 
+// 처음에는 현재 탭에 바로 놓고 이후에는 직전 위치에서 이어서 움직인다.
+export function TabIndicator({ x, width, style }) {
+  const [offset] = useState(() => web ? null : new Animated.Value(x));
+  useLayoutEffect(() => {
+    if (web) return;
+    if (reducedMotion()) { offset.setValue(x); return; }
+    const motion = Animated.timing(offset, {
+      toValue: x, duration: TIME.tab, easing: ease, useNativeDriver: true, isInteraction: false,
+    });
+    motion.start();
+    return () => motion.stop();
+  }, [x, offset]);
+  return <Animated.View pointerEvents="none" style={[style, {
+    position: "absolute", width, transform: [{ translateX: web ? x : offset }],
+    ...webTransition("transform, width", TIME.tab),
+  }]} />;
+}
+
+// 아이콘만 움직여 주변 터치 영역과 자식의 상태를 유지한다.
+export function MotionPop({ trigger, enabled = true, style, children }) {
+  const previous = useRef(trigger);
+  const node = useRef(null);
+  const [scale] = useState(() => web ? null : new Animated.Value(1));
+  useLayoutEffect(() => {
+    const changed = !Object.is(previous.current, trigger);
+    previous.current = trigger;
+    if (!changed || !enabled || reducedMotion()) return;
+    const peak = 1.12;
+    const rise = 85;
+    if (web) {
+      const motion = node.current?.animate?.([
+        { transform: "scale(1)", easing: CSS_EASE },
+        { transform: "scale(" + peak + ")", offset: rise / TIME.page, easing: CSS_EASE },
+        { transform: "scale(1)" },
+      ], { duration: TIME.page });
+      return () => motion?.cancel();
+    }
+    const step = (toValue, duration) => Animated.timing(scale, {
+      toValue, duration, easing: ease, useNativeDriver: true, isInteraction: false,
+    });
+    const motion = Animated.sequence([step(peak, rise), step(1, TIME.page - rise)]);
+    motion.start();
+    return () => { motion.stop(); scale.setValue(1); };
+  }, [trigger, enabled, scale]);
+  if (web) return <View ref={node} style={style}>{children}</View>;
+  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>;
+}
+
 // trigger가 바뀔 때마다 내용이 살짝 올라오며 나타난다.
 export function PageIn({ trigger, skipFirst = false, style, children }) {
   const node = useRef(null);
   const first = useRef(true);
-  const [shown] = useState(() => new Animated.Value(1));
+  const [shown] = useState(() => web ? null : new Animated.Value(1));
   useLayoutEffect(() => {
     const skip = first.current && skipFirst;
     first.current = false;
@@ -44,9 +92,11 @@ export function PageIn({ trigger, skipFirst = false, style, children }) {
       ], TIME.page);
       return () => motion?.cancel();
     }
-    if (reducedMotion()) return;
+    if (reducedMotion()) { shown.setValue(1); return; }
     shown.setValue(0);
-    Animated.timing(shown, { toValue: 1, duration: TIME.page, easing: ease, useNativeDriver: true }).start();
+    const motion = Animated.timing(shown, { toValue: 1, duration: TIME.page, easing: ease, useNativeDriver: true, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
   }, [trigger, skipFirst, shown]);
   if (web) return <View ref={node} style={style}>{children}</View>;
   return (
@@ -146,6 +196,7 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
   // 여는 도중 창 크기가 바뀌어도 처음부터 다시 움직이지 않게 방향은 ref로 읽는다.
   const fromBottom = useRef(bottom);
   const dismiss = useRef(onDismiss);
+  const canDismiss = !!onDismiss;
   const dropped = useRef(0);
   useLayoutEffect(() => {
     fromBottom.current = bottom;
@@ -184,12 +235,12 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
     Animated.timing(shown, { toValue: 1, duration: TIME.open, easing: ease, useNativeDriver: true }).start();
   }, [closing, shown]);
   useEffect(() => {
-    if (!web || !bottom || closing) return;
+    if (!web || !bottom || closing || !canDismiss) return;
     return followDrag(panel.current, backdrop.current, (offset) => {
       dropped.current = offset;
       dismiss.current?.();
     });
-  }, [bottom, closing]);
+  }, [bottom, closing, canDismiss]);
   const nativeMotion = web ? null : {
     opacity: shown,
     transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [bottom ? 56 : 18, 0] }) }],
@@ -205,7 +256,7 @@ function SheetBody({ closing, bottom, keyboard, containerStyle, panelStyle, dism
         {onDismiss && <Pressable accessibilityLabel={dismissLabel} style={fill} onPress={onDismiss} />}
         <Animated.View ref={panel} style={[panelStyle, nativeMotion]}>
           {children}
-          {bottom && (
+          {bottom && onDismiss && (
             <View
               pointerEvents="none"
               style={{ position: "absolute", top: 8, alignSelf: "center", width: 38, height: 4, borderRadius: 99, backgroundColor: "#C9B698" }}
@@ -232,7 +283,7 @@ export function Sheet({ visible, onClose, children, ...body }) {
   // 네이티브는 창 두 개가 겹치면 열리지 않을 수 있어 닫기를 Modal에 맡긴다.
   const open = web ? visible || mounted : visible;
   return (
-    <Modal visible={open} transparent animationType={web ? "none" : "fade"} onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={web || reducedMotion() ? "none" : "fade"} onRequestClose={onClose}>
       <SheetBody closing={!visible} {...body}>{visible ? children : last}</SheetBody>
     </Modal>
   );
@@ -243,11 +294,18 @@ export function Sheet({ visible, onClose, children, ...body }) {
 export function KeepWhileClosing({ visible, children }) {
   const [was, setWas] = useState(visible);
   const [round, setRound] = useState(0);
-  const [last, setLast] = useState(children);
+  const [last, setLast] = useState(visible ? children : null);
+  // 닫힌 창이 원본 사진과 여행 데이터를 계속 붙잡지 않도록 한다.
+  // 웹 Modal의 기본 fade(250ms)와 Sheet가 모두 끝난 뒤에만 해제한다.
+  useEffect(() => {
+    if (visible || !last || !web) return;
+    const timer = setTimeout(() => setLast(null), Math.max(TIME.close, 250) + 100);
+    return () => clearTimeout(timer);
+  }, [visible, last]);
   if (was !== visible) {
     setWas(visible);
     if (visible) setRound(round + 1);
   }
   if (visible && last !== children) setLast(children);
-  return <Fragment key={round}>{visible ? children : cloneElement(last, { visible: false })}</Fragment>;
+  return <Fragment key={round}>{visible ? children : last && cloneElement(last, { visible: false })}</Fragment>;
 }

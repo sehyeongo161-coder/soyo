@@ -77,6 +77,20 @@ test("selected names are separate from collision-hidden text and escape place ti
  assert.doesNotMatch(candidateMarkerMarkup("카페",false,"A"),/data-selected-name/);
 });
 
+test("place names stay outside the scaling badge on selection and release",()=>{
+ const {candidateMarkerMarkup,createPinMotion}=require("./mapMarker");
+ for(const active of [true,false]){
+   for(const html of [markerMarkup(1,"카페",tint(0),active,"카페"),candidateMarkerMarkup("카페",active,"정원")]){
+     assert.match(html,/^<div data-pin-badge /);
+     assert.match(html,active?/<\/div><button type="button" data-selected-name /:/<\/div><span data-place-name /);
+   }
+ }
+ const motion=createPinMotion();
+ assert.equal(motion(0,{n:1}),undefined);
+ assert.equal(motion(0,{n:1,title:"시간 변경"}),undefined);
+ assert.equal(motion(1,{n:2}),undefined);
+});
+
 test("native WebView preserves its source only for matching camera-only updates",()=>{
  const source=require('node:fs').readFileSync(require.resolve('./RouteView.js'),'utf8');
  const ref={current:null};
@@ -119,7 +133,7 @@ test("Leaflet moves one clickable label between pins and clears selection withou
    const label={style:{},textContent:opts.icon.html};
    const el={classList:{add(){el.selected=true},remove(){el.selected=false}},
     querySelector:()=>label,appendChild(btn){btn.parent=el}};
-   const pin={el,addTo(){return this},on(type,fn){this[type]=fn},getElement:()=>el,
+   const pin={el,icon:opts.icon,addTo(){return this},on(type,fn){this[type]=fn},getElement:()=>el,
     getLatLng:()=>p,setZIndexOffset(z){this.z=z}};
    pins.push(pin);
    return pin;
@@ -133,6 +147,8 @@ test("Leaflet moves one clickable label between pins and clears selection withou
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}},clearTimeout(){},setTimeout:fn=>fn(),
  });
  const before=viewChanges;
+ assert.equal(pins[0].icon.className,"soyo-marker selected");
+ assert.equal(pins[1].icon.className,"soyo-marker");
  assert.equal(details.parent,pins[0].el);
  assert.equal(details.textContent,"카페");
  const other=pins[1].el.querySelector().style;

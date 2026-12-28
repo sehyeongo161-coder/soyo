@@ -4,14 +4,13 @@ import {
   Text,
   TextInput,
   ScrollView,
-  Pressable,
   Platform,
   Linking,
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
 import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
-import { Sheet } from "./motion";
+import { PageIn, Sheet, TabIndicator, TIME, webTransition } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
@@ -44,15 +43,19 @@ export default function PlaceSearch({
   const { width } = useWindowDimensions();
   const mobile = width < 620;
   const [result, R] = useState(null);
+  const [resultSeq, setResultSeq] = useState(0);
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
   const [tab, T] = useState("검색");
+  const [tabSpots, setTabSpots] = useState({});
   const [savedQuery, setSavedQuery] = useState("");
   const [savedCategory, setSavedCategory] = useState("전체");
   const request = useRef(null);
   const generation = useRef(0);
 
   useEffect(() => () => request.current?.abort(), []);
+
+  const activeTabSpot = tabSpots[tab];
 
   const saved = savedPlaces(trip);
 
@@ -113,7 +116,10 @@ export default function PlaceSearch({
       }
       if (!Array.isArray(data.items))
         throw Error("검색 결과를 읽지 못했어요.");
-      if (sequence === generation.current) R(data);
+      if (sequence === generation.current) {
+        R(data);
+        setResultSeq((n) => n + 1);
+      }
     } catch (err) {
       if (sequence === generation.current)
         E(
@@ -212,34 +218,59 @@ export default function PlaceSearch({
             </TossPressable>
           </View>
 
-          {!isSave && (saved.length > 0 || tab === "저장한 장소") && <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line }}>
-            {["검색", "저장한 장소"].map((x) => (
-              <Pressable
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tab === x }}
-                key={x}
-                onPress={() => T(x)}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingVertical: 10,
-                  borderBottomWidth: 2,
-                  borderColor: tab === x ? theme.greenDark : "transparent",
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 14,
-                    fontWeight: "700",
-                    color: tab === x ? theme.greenDark : theme.gray,
-                  }}
-                >
-                  {x}
-                  {x === "저장한 장소" ? " (" + saved.length + ")" : ""}
-                </Text>
-              </Pressable>
-            ))}
-          </View>}
+          {!isSave && (saved.length > 0 || tab === "저장한 장소") && (
+            <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line, position: "relative" }}>
+              {activeTabSpot && (
+                <TabIndicator
+                  x={activeTabSpot.x}
+                  width={activeTabSpot.width}
+                  style={{ left: 0, bottom: -1, height: 2, backgroundColor: theme.greenDark }}
+                />
+              )}
+              {["검색", "저장한 장소"].map((x) => {
+                const active = tab === x;
+                return (
+                  <View
+                    key={x}
+                    onLayout={(e) => {
+                      const { x: left, width: w } = e.nativeEvent.layout;
+                      setTabSpots((old) =>
+                        old[x]?.x === left && old[x]?.width === w ? old : { ...old, [x]: { x: left, width: w } },
+                      );
+                    }}
+                  >
+                    <TossPressable
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      scaleTo={0.97}
+                      onPress={() => T(x)}
+                      style={{
+                        minHeight: 44,
+                        justifyContent: "center",
+                        paddingVertical: 10,
+                        borderBottomWidth: activeTabSpot ? 0 : 2,
+                        borderColor: active ? theme.greenDark : "transparent",
+                      }}
+                    >
+                      <Text
+                        style={[
+                          {
+                            fontSize: 14,
+                            fontWeight: "700",
+                            color: active ? theme.greenDark : theme.gray,
+                          },
+                          webTransition("color", TIME.press),
+                        ]}
+                      >
+                        {x}
+                        {x === "저장한 장소" ? " (" + saved.length + ")" : ""}
+                      </Text>
+                    </TossPressable>
+                  </View>
+                );
+              })}
+            </View>
+          )}
 
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
             <TextInput
@@ -292,28 +323,32 @@ export default function PlaceSearch({
           </View>
 
           {tab === "검색" && !!error && (
-            <View
-              accessibilityRole="alert"
-              style={{
-                backgroundColor: theme.warnSoft,
-                padding: 13,
-                borderRadius: 14,
-                gap: 8,
-              }}
-            >
-              <Text style={{ ...caption, color: theme.warn }}>{error}</Text>
-              {!!errorUrl && (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => Linking.openURL(errorUrl)}
-                  style={{ alignSelf: "flex-start" }}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>
-                    {isGoogle ? "Google 지도에서 직접 열기 ↗" : "네이버에서 직접 열기 ↗"}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
+            <PageIn trigger={error}>
+              <View
+                accessibilityRole="alert"
+                style={{
+                  backgroundColor: theme.warnSoft,
+                  padding: 13,
+                  borderRadius: 14,
+                  gap: 8,
+                }}
+              >
+                <Text style={{ ...caption, color: theme.warn }}>{error}</Text>
+                {!!errorUrl && (
+                  <TossPressable
+                    accessibilityRole="link"
+                    scaleTo={0.97}
+                    hitSlop={6}
+                    onPress={() => Linking.openURL(errorUrl)}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>
+                      {isGoogle ? "Google 지도에서 직접 열기 ↗" : "네이버에서 직접 열기 ↗"}
+                    </Text>
+                  </TossPressable>
+                )}
+              </View>
+            </PageIn>
           )}
 
           {tab === "저장한 장소" && savedCategoryGroups.length > 1 && (
@@ -325,9 +360,12 @@ export default function PlaceSearch({
                 flexShrink: 0,
               }}
             >
-              <Pressable
+              <TossPressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeSavedCategory === "전체" }}
+                scaleTo={0.95}
+                hoverBg={activeSavedCategory === "전체" ? theme.greenSoftHover : "#E8DAC0"}
+                pressBg={activeSavedCategory === "전체" ? theme.greenSoftHover : "#E0D0B2"}
                 onPress={() => setSavedCategory("전체")}
                 style={{
                   flexDirection: "row",
@@ -349,14 +387,17 @@ export default function PlaceSearch({
                 >
                   전체 {savedMatches.length}
                 </Text>
-              </Pressable>
+              </TossPressable>
               {savedCategoryGroups.map((g) => {
                 const active = activeSavedCategory === g.category;
                 return (
-                  <Pressable
+                  <TossPressable
                     key={g.category}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
+                    scaleTo={0.95}
+                    hoverBg={active ? theme.greenSoftHover : "#E8DAC0"}
+                    pressBg={active ? theme.greenSoftHover : "#E0D0B2"}
                     onPress={() => setSavedCategory(active ? "전체" : g.category)}
                     style={{
                       flexDirection: "row",
@@ -380,7 +421,7 @@ export default function PlaceSearch({
                     >
                       {g.category} {g.items.length}
                     </Text>
-                  </Pressable>
+                  </TossPressable>
                 );
               })}
             </View>
@@ -391,6 +432,8 @@ export default function PlaceSearch({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 2, paddingBottom: 8 }}
           >
+            {/* 입력 중(query/savedQuery)에는 trigger를 바꾸지 않아 키 입력 방해를 막는다. */}
+            <PageIn trigger={tab === "검색" ? `search-${resultSeq}` : `saved-${activeSavedCategory}`} skipFirst style={{ gap: 2 }}>
             {tab === "검색" && result && (
               <View style={{ ...row, paddingBottom: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: "800", color: theme.greenDark }}>
@@ -398,8 +441,10 @@ export default function PlaceSearch({
                     ? "Google 지도 검색 결과"
                     : "NAVER 검색 결과"}
                 </Text>
-                <Pressable
+                <TossPressable
                   accessibilityRole="link"
+                  scaleTo={0.97}
+                  hitSlop={6}
                   onPress={() => Linking.openURL(result.searchUrl)}
                 >
                   <Text style={{ ...caption, color: theme.greenDark, fontWeight: "600" }}>
@@ -407,7 +452,7 @@ export default function PlaceSearch({
                       ? "Google 지도에서 더 보기 ↗"
                       : "네이버에서 더 보기 ↗"}
                   </Text>
-                </Pressable>
+                </TossPressable>
               </View>
             )}
 
@@ -452,6 +497,7 @@ export default function PlaceSearch({
                           accessibilityLabel={x.name + " 선택"}
                           onPress={() => onUsePlace(x)}
                           hoverBg="#FFF6DB"
+                          pressBg="#F9EED7"
                           scaleTo={0.98}
                           style={{
                             ...row,
@@ -490,15 +536,17 @@ export default function PlaceSearch({
                           </View>
                         </TossPressable>
                         {!!x.link && (
-                          <Pressable
+                          <TossPressable
                             accessibilityRole="link"
+                            scaleTo={0.97}
+                            hitSlop={6}
                             onPress={() => Linking.openURL(x.link)}
                             style={{ alignSelf: "flex-start", paddingVertical: 2 }}
                           >
                             <Text style={{ ...caption, color: theme.gray }}>
                               {x.source === "google" ? "Google 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
                             </Text>
-                          </Pressable>
+                          </TossPressable>
                         )}
                       </View>
                     ))}
@@ -518,6 +566,7 @@ export default function PlaceSearch({
                   accessibilityLabel={x.name + " 선택"}
                   onPress={() => onUsePlace(x)}
                   hoverBg="#FFF6DB"
+                  pressBg="#F9EED7"
                   scaleTo={0.98}
                   style={{
                     ...row,
@@ -559,15 +608,17 @@ export default function PlaceSearch({
                   </View>
                 </TossPressable>
                 {!!x.link && (
-                  <Pressable
+                  <TossPressable
                     accessibilityRole="link"
+                    scaleTo={0.97}
+                    hitSlop={6}
                     onPress={() => Linking.openURL(x.link)}
                     style={{ alignSelf: "flex-start", paddingVertical: 2 }}
                   >
                     <Text style={{ ...caption, color: theme.gray }}>
                       {x.source === "google" ? "Google 지도에서 보기 ↗" : "업체 제공 링크 ↗"}
                     </Text>
-                  </Pressable>
+                  </TossPressable>
                 )}
               </View>
             ))}
@@ -582,6 +633,7 @@ export default function PlaceSearch({
                 )}
               </View>
             )}
+            </PageIn>
           </ScrollView>
 
           <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>

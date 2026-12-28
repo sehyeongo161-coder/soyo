@@ -3,10 +3,15 @@ import React from 'react'
 import RouteView from './RouteView'
 const {css,js,license}=require('./leafletAssets.json')
 const {valid}=require('./route')
-const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE,SELECTED_NAME_STYLE}=require('./mapMarker')
+const {markerMarkup,MARKER_WIDTH,MARKER_HEIGHT,candidateMarkerMarkup,CANDIDATE_SIZE,SELECTED_NAME_STYLE,PIN_MOTION}=require('./mapMarker')
 const base=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>${css}
 body,html,#map{margin:0;width:100%;height:100%;background:#F9F1DD}
-.soyo-marker.selected>div{outline:3px solid #ffbf60;transform:scale(1.17)}
+.soyo-marker>[data-pin-badge]{outline:3px solid transparent}
+.soyo-marker.selected>[data-pin-badge]{outline-color:#ffbf60;transform:scale(${PIN_MOTION.scale})}
+@media (prefers-reduced-motion:no-preference){
+ .soyo-marker>[data-pin-badge]{transition:transform ${PIN_MOTION.clear}ms ${PIN_MOTION.easing},outline-color ${PIN_MOTION.clear}ms ${PIN_MOTION.easing}}
+ .soyo-marker.selected>[data-pin-badge]{transition-duration:${PIN_MOTION.select}ms}
+}
 .leaflet-control-attribution{font-size:10px}
 .leaflet-control-zoom{margin-top:92px!important;margin-right:16px!important;border:2px solid #392F26!important;box-shadow:2px 2px 0 #392F26;border-radius:12px!important;overflow:hidden}
 .leaflet-control-zoom a{background:#FFFCF3!important;color:#392F26!important}
@@ -82,7 +87,8 @@ if(pts.length>1){
 function badge(stop){
  const width=stop.candidate?candidateSize:stop.n==='+'?markerHeight:markerWidth
  const height=stop.candidate?candidateSize:markerHeight
- return L.divIcon({className:'soyo-marker',iconSize:[width,height],iconAnchor:[width/2,height/2],html:stop.markerHtml})
+ // 처음부터 선택된 핀은 DOM에 붙기 전에 최종 크기를 지정한다.
+ return L.divIcon({className:stop===active?'soyo-marker selected':'soyo-marker',iconSize:[width,height],iconAnchor:[width/2,height/2],html:stop.markerHtml})
 }
 function sendMsg(msg){
  if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify(msg))

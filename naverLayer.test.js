@@ -69,10 +69,18 @@ test("SDK transient load failures remove scripts and permit retry",async()=>{
  scripts[1].onerror();await assert.rejects(second);
 });
 
-test("drawNaver supports stateful update without recreating the map instance and updates selection highlight on keepCamera", () => {
+test("drawNaver supports stateful update without recreating the map instance and updates selection highlight on keepCamera", (t) => {
   let mapCount = 0, backgroundClick, selected, cameraChanges = 0;
-  const markers = [];
+  const markers = [], motions = [];
+  let reduce = false;
+  const beforeMatchMedia = global.matchMedia;
+  t.after(() => {
+    if (beforeMatchMedia) global.matchMedia = beforeMatchMedia;
+    else delete global.matchMedia;
+  });
+  global.matchMedia = query => ({ matches: reduce && query === "(prefers-reduced-motion: reduce)" });
   global.document = { createElement: () => ({ style: {}, querySelector(selector) {
+    if (selector === "[data-pin-badge]") return { animate: () => motions.push(this) };
     if (selector === "[data-selected-name]" && this.innerHTML.includes("data-selected-name")) {
       return { addEventListener: (type,fn) => { this[type] = fn; } };
     }
@@ -91,6 +99,7 @@ test("drawNaver supports stateful update without recreating the map instance and
   const api = drawNaver(m, { clientHeight: 300 }, { center: [35, 127], zoom: 10, stops, keepCamera: true }, undefined, value => { selected = value; });
   assert.equal(cameraChanges, 1);
   api.update({ center: [35, 127], zoom: 10, stops, focus: 1 });
+  assert.deepEqual(motions, [markers.at(-2).icon.content]);
   assert.equal(mapCount, 1);
   assert.equal(markers.at(-2).zIndex, 1000);
   assert.match(markers.at(-2).icon.content.innerHTML, /data-selected-name[^>]*>A</);
@@ -98,6 +107,9 @@ test("drawNaver supports stateful update without recreating the map instance and
   markers.at(-1).click();
   assert.equal(selected, 2);
   api.update({ center: [35, 127], zoom: 10, stops, focus: 2, keepCamera: true });
+  assert.equal(motions.length, 3);
+  assert.equal(motions[1], markers.at(-2).icon.content);
+  assert.equal(motions[2], markers.at(-1).icon.content);
   assert.equal(mapCount, 1);
   assert.equal(markers.at(-1).zIndex, 1000);
   assert.doesNotMatch(markers.at(-2).icon.content.innerHTML, /data-selected-name/);
@@ -105,13 +117,20 @@ test("drawNaver supports stateful update without recreating the map instance and
   markers.at(-1).click();
   assert.deepEqual(selected, { n: 2, openInfo: true });
   const candidates = [{id: "c", p: [35.3,127.4], title: "정원", type: "카페"}];
+  reduce = true;
   api.update({ center: [35, 127], zoom: 10, stops, candidates, focusCandidate: "c", keepCamera: true });
+  assert.equal(motions.length, 3);
+  assert.equal(markers.at(-3).zIndex, 1000);
   markers.at(-3).icon.content.click({ stopPropagation() {} });
   markers.at(-3).click();
   assert.deepEqual(selected, { candidateId: "c", openInfo: true });
   backgroundClick({});
   assert.equal(selected, null);
   api.update({ center: [35, 127], zoom: 10, stops, candidates, keepCamera: true });
+  assert.equal(motions.length, 3);
+  reduce = false;
+  api.update({ center: [35, 127], zoom: 10, stops, candidates, keepCamera: true });
+  assert.equal(motions.length, 3);
   assert.equal(cameraChanges, before);
   assert.ok(markers.slice(-3).every(marker => marker.zIndex !== 1000 && !marker.icon.content.innerHTML.includes("data-selected-name")));
   api();

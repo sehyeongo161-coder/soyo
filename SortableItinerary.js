@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { View, Text, Platform } from "react-native";
+import { Animated, View, Text, Platform } from "react-native";
 import { AppIcon as Icon, floatShadow } from "./ui";
+import { TIME, ease, reducedMotion, webTransition } from "./motion";
+
+const web = Platform.OS === "web";
 
 function DragHandle({ label, start, move, finish, cancel, shift, active }) {
   const callbacks = useRef({ start, move, finish, cancel, shift }), gesture = useRef(null), timer = useRef(null);
@@ -30,7 +33,7 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   const icon = <Icon name="reorder-three-outline" size={21} color={active ? "#195951" : "#978263"} />;
-  if (Platform.OS === "web") return <div role="button" tabIndex={0} aria-label={label + " 순서 변경"}
+  if (web) return <div role="button" tabIndex={0} aria-label={label + " 순서 변경"}
     aria-roledescription="드래그 손잡이" title="길게 누른 뒤 드래그 · 키보드 위/아래 화살표로 이동"
     style={{ width: 40, minHeight: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY, e.clientX); }}
@@ -52,6 +55,117 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
     onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "increment" || e.nativeEvent.actionName === "decrement") callbacks.current.shift(e.nativeEvent.actionName === "increment" ? 1 : -1); }}
     style={{ width: 40, minHeight: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{icon}</View>;
 }
+
+const activeUnderlayStyle = {
+  position: "absolute",
+  top: -1,
+  left: -1,
+  right: -1,
+  bottom: -1,
+  backgroundColor: "#FFFCF3",
+  borderRadius: 13,
+  ...floatShadow,
+};
+
+function WebSortableSlot({ active, dragging, dy, shift, showBetween, onHeight, children, between }) {
+  return (
+    <View
+      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      style={[
+        { zIndex: active ? 10 : 0, transform: [{ translateY: active ? dy : shift }] },
+        // 끌고 있는 행은 지연 없이 손가락을 1:1 추적하고, 드래그 중 밀려나는 형제 행만 부드럽게 비킨다.
+        dragging && !active ? webTransition("transform", TIME.press) : null,
+      ]}
+    >
+      <View
+        style={[
+          { position: "relative", transform: [{ scale: active && !reducedMotion() ? 1.02 : 1 }] },
+          webTransition("transform", TIME.press),
+        ]}
+      >
+        {/* floatShadow의 테두리가 행 레이아웃 높이를 바꾸지 않도록 절대 배치로 감싼다. */}
+        <View
+          pointerEvents="none"
+          style={[activeUnderlayStyle, { opacity: active ? 1 : 0 }, webTransition("opacity", TIME.press)]}
+        />
+        {children}
+      </View>
+      {showBetween && (
+        <View
+          style={[{ height: 44, opacity: dragging ? 0 : 1 }, webTransition("opacity", TIME.press)]}
+          pointerEvents={dragging ? "none" : "auto"}
+        >
+          {between}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function NativeSortableSlot({ active, dragging, dy, shift, showBetween, onHeight, children, between }) {
+  const [shiftAnim] = useState(() => new Animated.Value(0));
+  const [liftAnim] = useState(() => new Animated.Value(1));
+  const [betweenOpacity] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    // 드래그 종료 시 즉시 0으로 맞춰 재정렬 후 되튐(flyback)을 막는다.
+    if (!dragging || active) {
+      shiftAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion()) {
+      shiftAnim.setValue(shift);
+      return;
+    }
+    const motion = Animated.timing(shiftAnim, { toValue: shift, duration: TIME.press, easing: ease, useNativeDriver: true, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [dragging, active, shift, shiftAnim]);
+
+  useEffect(() => {
+    const toValue = active && !reducedMotion() ? 1.02 : 1;
+    if (reducedMotion()) {
+      liftAnim.setValue(toValue);
+      return;
+    }
+    const motion = Animated.timing(liftAnim, { toValue, duration: TIME.press, easing: ease, useNativeDriver: true, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [active, liftAnim]);
+
+  useEffect(() => {
+    const toValue = dragging ? 0 : 1;
+    if (reducedMotion()) {
+      betweenOpacity.setValue(toValue);
+      return;
+    }
+    const motion = Animated.timing(betweenOpacity, { toValue, duration: TIME.press, easing: ease, useNativeDriver: true, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [dragging, betweenOpacity]);
+
+  return (
+    <Animated.View
+      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      style={{ zIndex: active ? 10 : 0, transform: [{ translateY: active ? dy : shiftAnim }] }}
+    >
+      <Animated.View style={{ position: "relative", transform: [{ scale: liftAnim }] }}>
+        {active && <View pointerEvents="none" style={activeUnderlayStyle} />}
+        {children}
+      </Animated.View>
+      {showBetween && (
+        <Animated.View
+          style={{ height: 44, opacity: betweenOpacity }}
+          pointerEvents={dragging ? "none" : "auto"}
+        >
+          {between}
+        </Animated.View>
+      )}
+    </Animated.View>
+  );
+}
+
+const SortableSlot = web ? WebSortableSlot : NativeSortableSlot;
 
 export default function SortableItinerary({ items, renderItem, renderBetween, onReorder, onDragging, scroll, scrollInfo }) {
   const layouts = useRef(new Map()), drag = useRef(null), frame = useRef(null);
@@ -124,15 +238,18 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
       const handle = items.length > 1 && <DragHandle label={item.place} active={active}
         start={(y) => start(item, index, y)} move={(y) => { if (drag.current) { drag.current.pointer = y; refresh(); } }}
         finish={() => stop(true)} cancel={() => stop(false)} shift={(delta) => { if (!drag.current) onReorder(item.id, index + delta); }} />;
-      return <View key={item.id} onLayout={(e) => layouts.current.set(item.id, e.nativeEvent.layout.height)}
-        style={{ zIndex: active ? 10 : 0, transform: [{ translateY: active ? preview.dy : shift }] }}>
-        <View style={active ? { backgroundColor: "#FFFCF3", borderRadius: 13, ...floatShadow } : undefined}>
-          {renderItem(item, index, handle)}
-        </View>
-        {items.length > 1 && <View style={{ height: 44, opacity: preview ? 0 : 1 }} pointerEvents={preview ? "none" : "auto"}>
-          {index < items.length - 1 && renderBetween(item, items[index + 1])}
-        </View>}
-      </View>;
+      return <SortableSlot
+        key={item.id}
+        active={active}
+        dragging={!!preview}
+        dy={preview?.dy || 0}
+        shift={shift}
+        showBetween={items.length > 1}
+        onHeight={(height) => layouts.current.set(item.id, height)}
+        between={index < items.length - 1 ? renderBetween(item, items[index + 1]) : null}
+      >
+        {renderItem(item, index, handle)}
+      </SortableSlot>;
     })}
   </View>;
 }

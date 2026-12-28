@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
+import { KeepWhileClosing, PageIn, TIME, webTransition } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoEditorModal from "./PhotoEditorModal";
 import {
@@ -74,8 +75,10 @@ function Picture({ id, canDownload, large }) {
     }
     return <Icon name="cloud-offline-outline" size={16} color={c.gray} />;
   }
-  return <Image source={{ uri: url }} resizeMode={large ? "contain" : "cover"}
+  const image = <Image source={{ uri: url }} resizeMode={large ? "contain" : "cover"}
     style={{ width: "100%", height: "100%" }} />;
+  // 달력과 앨범은 사진이 많아 큰 사진만 부드럽게 나타낸다.
+  return large ? <PageIn trigger={url} style={{ width: "100%", height: "100%" }}>{image}</PageIn> : image;
 }
 
 const printFrame = {
@@ -257,7 +260,7 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
         style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
       <TossButton small title="남기기" disabled={!text.trim()} onPress={submit} />
     </View>
-    {!!alert && <Text accessibilityRole="alert" style={label(13, c.danger)}>{alert}</Text>}
+    {!!alert && <PageIn trigger={alert}><Text accessibilityRole="alert" style={label(13, c.danger)}>{alert}</Text></PageIn>}
   </View>;
 }
 
@@ -265,6 +268,8 @@ function Comments({ photo, who, list, tools }) {
   const { drafts, onRemove } = tools, replyKey = photo + "/reply";
   const [target, setTarget] = useState(() => drafts.get(replyKey)?.target || null);
   const [confirmId, setConfirmId] = useState("");
+  // 처음부터 있던 댓글은 그대로 두고, 보는 동안 새로 달린 댓글만 움직인다.
+  const [firstIds] = useState(() => new Set(list.map(comment => comment.id)));
   const replyTo = comment => {
     // 다른 댓글로 옮겨도 쓰던 답글은 이어서 쓴다. 취소하면 버린다.
     if (comment) drafts.set(replyKey, { text: drafts.get(replyKey)?.text || "", target: comment }); else drafts.delete(replyKey);
@@ -280,7 +285,7 @@ function Comments({ photo, who, list, tools }) {
 
   const line = comment => {
     const name = `${who} 댓글 ${order.indexOf(comment) + 1}`, selected = target?.id === comment.id, confirming = confirmId === comment.id;
-    return <View key={comment.id} style={{ gap: 2 }}>
+    return <PageIn key={comment.id} trigger={comment.id} skipFirst={firstIds.has(comment.id)} style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         {/* 댓글을 누르면 바로 답글을 쓴다. 삭제는 잘못 눌리지 않게 밖에 둔다. */}
         <TossPressable accessibilityLabel={`${name}에 답글: ${comment.by}, ${comment.text}`} accessibilityState={{ selected }} disabled={confirming}
@@ -296,12 +301,12 @@ function Comments({ photo, who, list, tools }) {
           <Text style={label(12, c.inkSub)}>삭제</Text>
         </TossPressable>}
       </View>
-      {confirming && <View style={{ ...row, justifyContent: "flex-end" }}>
+      {confirming && <PageIn trigger={comment.id} style={{ ...row, justifyContent: "flex-end" }}>
         <Text style={{ ...label(13), flex: 1 }}>지울까요?</Text>
         <TossButton small title="취소" onPress={() => setConfirmId("")} />
         <TossButton small danger title="삭제" onPress={() => onRemove(photo, comment.id)} />
-      </View>}
-    </View>;
+      </PageIn>}
+    </PageIn>;
   };
 
   return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
@@ -312,9 +317,9 @@ function Comments({ photo, who, list, tools }) {
     {threads.map(({ id, root, replies }) => <View key={id} style={{ gap: 6 }}>
       {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>지운 댓글이에요.</Text>}
       {!!replies.length && <View style={{ gap: 6, marginLeft: 10, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line }}>{replies.map(line)}</View>}
-      {openRoot === id && <View style={{ marginLeft: 10 }}>
+      {openRoot === id && <PageIn trigger={id} style={{ marginLeft: 10 }}>
         <CommentInput key={id} {...{ photo, who, target, tools }} onClose={() => replyTo(null)} />
-      </View>}
+      </PageIn>}
     </View>)}
     <CommentInput {...{ photo, who, tools }} />
   </View>;
@@ -535,17 +540,18 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   const locked = !!busy;
   const dirty = !!entry && !pendingPhoto && (note.trim() !== (entry.note || "") || place.trim() !== (entry.place || ""));
 
-  if (!entry && !expanded && !active && !error) {
-    return <TossPressable onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
+  const collapsed = !entry && !expanded && !active && !error;
+  if (collapsed) {
+    return <PageIn trigger={collapsed} skipFirst><TossPressable onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
       accessibilityLabel={`${ownerTitle(owner)} 추가`}
       style={{ ...printFrame, ...row, minHeight: 48, paddingHorizontal: 14 }}>
       <Icon name="plus" size={18} color={c.greenDark} />
       <Text style={{ ...label(14, c.greenDark), flex: 1 }}>{ownerTitle(owner)} 추가</Text>
       <Icon name="chevron-down" size={16} color={c.inkSub} />
-    </TossPressable>;
+    </TossPressable></PageIn>;
   }
 
-  return <View style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
+  return <PageIn trigger={collapsed} skipFirst style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
     <Tape owner={owner}/>
     <View style={{ ...row, flexWrap: "wrap" }}>
       <Text style={{ ...display, fontSize: 21, paddingTop: 4 }}>{m}월 {d}일</Text>
@@ -561,9 +567,9 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         <Text style={label(13, c.inkSub)}>삭제</Text>
       </TossPressable>}
     </View>
-    {pendingPhoto && <PhotoEditorModal file={pendingPhoto.file}
-      action={pendingPhoto.editingSaved ? "저장" : pendingPhoto.baseEntry ? "교체" : "첨부"}
-      onCancel={() => setPendingPhoto(null)} onDone={attachPhoto} />}
+    {(WEB || pendingPhoto) && <KeepWhileClosing visible={!!pendingPhoto}><PhotoEditorModal visible={!!pendingPhoto} file={pendingPhoto?.file}
+      action={pendingPhoto?.editingSaved ? "저장" : pendingPhoto?.baseEntry ? "교체" : "첨부"}
+      onCancel={() => setPendingPhoto(null)} onDone={attachPhoto} /></KeepWhileClosing>}
     {entry ? (
       <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
         <Picture id={entry.id} large canDownload={canDownload} />
@@ -575,7 +581,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         </TossPressable>}
       </View>
     ) : null}
-    {confirm ? <View style={{ gap: 10 }}>
+    {confirm ? <PageIn trigger="confirm" style={{ gap: 10 }}>
       <Text style={{ fontSize: 14, fontWeight: "600", color: c.ink, lineHeight: 20 }}>
         이 사진과 메모를 지울까요?
       </Text>
@@ -583,7 +589,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         <TossButton style={{ flex: 1 }} title="취소" onPress={() => setConfirm(false)} />
         <TossButton style={{ flex: 1 }} danger title="삭제" onPress={deleteEntry} />
       </View>
-    </View> : <>
+    </PageIn> : <>
       <View style={{ ...row, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, paddingVertical: 6 }}>
         <PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />
         <TextInput
@@ -600,7 +606,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
       <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry || pendingPhoto ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: inputSize(15), lineHeight: 22 }} />
-      {dirty && <TossButton solid disabled={locked} title="저장" onPress={saveEntry} />}
+      {dirty && <PageIn trigger="save"><TossButton solid disabled={locked} title="저장" onPress={saveEntry} /></PageIn>}
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> : entry ? (
         <View style={row}>
           <TossButton style={{ flex: 1 }} small icon="edit-2" disabled={locked || !!pendingPhoto} onPress={editSavedPhoto}
@@ -636,17 +642,18 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
           <Text style={label(12, c.greenDark)}>둘이 함께로 바꾸기</Text>
         </TossPressable>
       )}
-      {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+      {!!error && <PageIn trigger={error}><Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text></PageIn>}
       {entry && !pendingPhoto && <Comments key={photoId(entry)} photo={photoId(entry)} who={owner || "미분류"}
         list={commentsOf({ photoComments: comments }, photoId(entry))} tools={commentTools} />}
     </>}
-  </View>;
+  </PageIn>;
 }
 
 export default function DailyPhotos({ entries, canDownload, uploads, getData, getLatest, onChange, onEditingChange, comments, onAddComment, onRemoveComment }) {
   const [today, setToday] = useState(() => localDay());
   const [date, select] = useState(today);
-  const [recap, setRecap] = useState(false);
+  // null은 아직 앨범을 연 적이 없다는 뜻이다. 화면이 처음 열릴 때 달력이 겹쳐 움직이지 않게 구분한다.
+  const [recap, setRecap] = useState(null);
   const [drafts] = useState(() => new Map());
   const [commentDrafts] = useState(() => new Map());
   // 저장하지 않은 글은 보고 있는 날짜 안에서만 지킨다.
@@ -988,7 +995,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     select(target === today.slice(0, 7) ? today : recorded.sort().pop() || first);
     setConflictMsg("");
   };
-  const open = day => { select(day); setRecap(false); setConflictMsg(""); };
+  const open = day => { select(day); setRecap(prev => prev && false); setConflictMsg(""); };
 
   const hasTogether = inSlot(date, TOGETHER_OWNER).length > 0;
   const soloRecorded = PHOTO_OWNERS.filter(name => inSlot(date, name).length > 0);
@@ -1030,7 +1037,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
             </Text>
           </>
         ) : (
-          <View style={{ gap: 12 }}>
+          <PageIn trigger="batch" style={{ gap: 12 }}>
             <Text style={label(15, c.ink)}>선택한 사진 {batchItems.length}장 확인</Text>
             {batchItems.length > 1 && <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap" }}>
               <Text style={label(12.5, c.inkSub)}>누구의 사진</Text>
@@ -1219,12 +1226,12 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
                 onPress={commitBatchUpload}
               />
             </View>
-          </View>
+          </PageIn>
         )}
-        {!!editingItem && <PhotoEditorModal key={editingUid} file={editingItem.file} edit={editingItem.edit}
-          onCancel={() => setEditingUid("")} onSkip={() => removeBatchItem(editingItem.uid)} onDone={applyBatchEdit} />}
-        {!!batchNotice.ok && <Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice.ok}</Text>}
-        {!!batchNotice.error && <Text accessibilityRole="alert" style={label(12.5, c.danger)}>{batchNotice.error}</Text>}
+        {(WEB || editingItem) && <KeepWhileClosing visible={!!editingItem}><PhotoEditorModal key={editingUid} visible={!!editingItem} file={editingItem?.file} edit={editingItem?.edit}
+          onCancel={() => setEditingUid("")} onSkip={() => removeBatchItem(editingItem.uid)} onDone={applyBatchEdit} /></KeepWhileClosing>}
+        {!!batchNotice.ok && <PageIn trigger={batchNotice.ok}><Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice.ok}</Text></PageIn>}
+        {!!batchNotice.error && <PageIn trigger={batchNotice.error}><Text accessibilityRole="alert" style={label(12.5, c.danger)}>{batchNotice.error}</Text></PageIn>}
       </View>
 
       <View style={card}>
@@ -1244,7 +1251,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           <Text style={{ ...label(14, c.inkSub), flex: 1 }}>{summary}</Text>
           <TossButton small title={recap ? "달력 보기" : "앨범 보기"} onPress={() => setRecap(!recap)} />
         </View>
-        {!recap && <>
+        {!recap && <PageIn trigger={prefix} skipFirst={recap === null} style={{ gap: 14 }}>
           <View style={{ flexDirection: "row" }}>
             {[..."일월화수목금토"].map((w, i) => <Text key={w} style={{ ...label(12, i === 0 ? c.danger : i === 6 ? "#28768A" : c.gray), flex: 1, textAlign: "center" }}>{w}</Text>)}
           </View>
@@ -1256,7 +1263,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
               return <TossPressable key={day} accessibilityLabel={day + (has ? " " + items.map(p => p.owner || "미분류").join(", ") + " 사진 있음" : "")}
                 accessibilityState={{ selected }} disabled={day > today && !has} onPress={() => open(day)} style={{ width: "14.2857%", padding: 1 }}>
                 <View style={{ ...center, width: "100%", aspectRatio: 1, backgroundColor: selected ? c.gold : day === today ? c.greenSoft : c.surfaceTint,
-                  borderRadius: 8, borderWidth: selected ? 2 : 0, borderColor: c.ink, overflow: "hidden" }}>
+                  borderRadius: 8, borderWidth: selected ? 2 : 0, borderColor: c.ink, overflow: "hidden", ...webTransition("background-color", TIME.press) }}>
                   {has && <View style={{ flexDirection: "row", width: "100%", height: "100%" }}>
                     {items.map(p => <View key={p.key} style={{ ...center, flex: 1, height: "100%", overflow: "hidden" }}>
                       <Picture id={p.entry.id} canDownload={canDownload} />
@@ -1272,11 +1279,11 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
               </TossPressable>;
             })}
           </View>
-        </>}
+        </PageIn>}
       </View>
-      {recap && <Album {...{ photos, view, canDownload, open }}/>}
-      {!!conflictMsg && <Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text>}
-      {!recap && owners.flatMap(owner => {
+      {recap && <PageIn trigger={prefix + view}><Album {...{ photos, view, canDownload, open }}/></PageIn>}
+      {!!conflictMsg && <PageIn trigger={conflictMsg}><Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text></PageIn>}
+      {!recap && <PageIn trigger={date} skipFirst={recap === null} style={{ gap: 18 }}>{owners.flatMap(owner => {
         // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.
         const slotKey = dailyKey(date, owner), found = inSlot(date, owner);
         return (found.length ? found : [{ key: slotKey }]).map(p => ({ owner, slotKey: p.key, entry: p.entry }));
@@ -1290,7 +1297,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           onEditingChange={handleCardEditing}
           today={today === date}
         />;
-      })}
+      })}</PageIn>}
       {!!(uploads.error || uploads.pending) && <Text style={label(13, c.inkSub)}>{uploads.error || "사진 동기화 중…"}</Text>}
     </View>
   </ScrollView>;

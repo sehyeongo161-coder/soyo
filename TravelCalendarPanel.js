@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { Strip } from "./TravelArt";
 import { theme, cardShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
-import { Sheet } from "./motion";
+import { PageIn, Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
@@ -467,7 +467,7 @@ export default function TravelCalendarPanel({
 
       {/* 여행이 있는 달력 장만 최신순으로 표시 */}
       {visibleSheets.length > 0 ? (
-        <View style={{ gap: 18 }}>
+        <PageIn trigger={activeYear} skipFirst style={{ gap: 18 }}>
           {visibleSheets.map((sheet) => (
             <MonthCalendarSheet
               key={sheet.key}
@@ -479,7 +479,7 @@ export default function TravelCalendarPanel({
               onInspectVisit={setActiveVisit}
             />
           ))}
-        </View>
+        </PageIn>
       ) : (
         <View
           style={{

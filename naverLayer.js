@@ -1,5 +1,5 @@
 const {valid}=require('./route')
-const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE,bindPlaceDetails}=require('./mapMarker')
+const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE,bindPlaceDetails,createPinMotion}=require('./mapMarker')
 
 function drawNaver(m,root,initial,onPick,onSelect){
  const point=p=>new m.LatLng(p[0],p[1])
@@ -14,6 +14,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   zoomControlOptions:{position:m.Position.RIGHT_CENTER},
  })
  const mapHandlers=[],handlers=[],layers=[]
+ const pinMotion=createPinMotion()
  let options=initial,selected=initSelected,all=initAll,pinRecords=[],disposed=false,userMoved=false,inFit=false
 
  function listenMap(type,fn){mapHandlers.push(m.Event.addListener(map,type,fn))}
@@ -76,6 +77,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   const validCandidates=rawCandidates.filter(s=>valid(s.p))
   all=[...stops,...validCandidates]
   selected=stops.find(s=>s.n===focus)||validCandidates.find(s=>s.id===focusCandidate)
+  const animatePin=pinMotion(next.day,selected)
 
   const path=stops.map(s=>point(s.p))
   if(path.length>1)layers.push(new m.Polyline({map,path,strokeColor:tint,strokeWeight:4,strokeStyle:'shortdash',strokeOpacity:0.95}))
@@ -88,6 +90,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   }
 
   function bind(pin,el,s,isCandidate){
+   animatePin?.(el,s)
    const value=isCandidate?{candidateId:s.id}:{n:s.n}
    listen(pin,'click',()=>{if(s!==selected)onSelect?.(isCandidate?value:s.n)})
    if(s===selected)bindPlaceDetails(el,()=>onSelect?.({...value,openInfo:true}))
