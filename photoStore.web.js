@@ -1,6 +1,7 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDocFromServer, onSnapshot, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
 const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep } = require("./photos");
+const { normalizeRotation, rotatedSize, hasPhotoEdit, computeCropPixels } = require("./photoEdit");
 const { makeId } = require("./seed");
 
 export const PHOTOS_SUPPORTED = true;
@@ -232,8 +233,48 @@ export async function inspectPhotoFile(file, today = "") {
   const { date, source } = photoDateOf({ takenAt, savedAt, fallbackDate: today, maxDate: today });
   return { takenAt, gps, date, source };
 }
+// 아이폰은 약 1,670만 화소가 넘는 캔버스를 빈 그림으로 만든다. 원본 크기 캔버스를 거치지 않고
+// 자른 결과만 이 크기 안에 바로 그린다(최종 저장은 FULL_EDGE라 화질 여유가 있다).
+const EDIT_EDGE = FULL_EDGE * 2;
+function applyPhotoEditToCanvas(image, edit) {
+  const natW = image.naturalWidth, natH = image.naturalHeight;
+  if (!hasPhotoEdit(edit)) return { source: image, width: natW, height: natH, cleanup() {} };
+  const rotation = normalizeRotation(edit.rotation);
+  const { width: rotW, height: rotH } = rotatedSize(natW, natH, rotation);
+  const { sx, sy, sw, sh } = computeCropPixels(rotW, rotH, edit.crop);
+  const { width, height } = fitSize(sw, sh, EDIT_EDGE);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#FFFFFF";
+  pen.fillRect(0, 0, width, height);
+  pen.imageSmoothingQuality = "high";
+  pen.scale(width / sw, height / sh);
+  pen.translate(rotW / 2 - sx, rotH / 2 - sy);
+  pen.rotate((rotation * Math.PI) / 180);
+  pen.drawImage(image, -natW / 2, -natH / 2);
+  return { source: canvas, width, height, cleanup() { canvas.width = canvas.height = 0; } };
+}
+// 편집된 사진의 미리보기 URL을 생성한다. 호출 측이 URL.revokeObjectURL로 해제한다.
+export async function createEditedPreview(file, edit) {
+  if (!file) return "";
+  if (!hasPhotoEdit(edit)) {
+    try { return URL.createObjectURL(file); } catch { return ""; }
+  }
+  const image = await step("open", 30, () => decode(file));
+  const edited = applyPhotoEditToCanvas(image, edit);
+  try {
+    const preview = await shrink(edited.source, edited.width, edited.height, 720, 220000);
+    preview.canvas.width = preview.canvas.height = 0;
+    return URL.createObjectURL(new Blob([preview.bytes], { type: "image/jpeg" }));
+  } finally {
+    edited.cleanup();
+    image.src = "";
+  }
+}
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
-export async function addPhoto(file, { readGps = false } = {}) {
+export async function addPhoto(file, { readGps = false, edit = null } = {}) {
   const headBuf = await step("read", 60, () => file.slice(0, 524288).arrayBuffer());
   let takenAt = readTakenAt(headBuf);
   let gps = readGps ? readExifGps(headBuf) : null;
@@ -244,11 +285,18 @@ export async function addPhoto(file, { readGps = false } = {}) {
     if (readGps && !gps) gps = readExifGps(fullBuf);
   }
   const image = await step("open", 60, () => decode(file));
-  const full = await step("shrink", 60, () => shrink(image, image.naturalWidth, image.naturalHeight, FULL_EDGE, MAX_FULL_BYTES));
-  const thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
-  // 여러 장을 이어서 처리해도 휴대폰 메모리가 넘치지 않게 바로 비운다.
-  for (const { canvas } of [full, thumb]) canvas.width = canvas.height = 0;
-  image.src = "";
+  const edited = applyPhotoEditToCanvas(image, edit);
+  let full, thumb;
+  try {
+    full = await step("shrink", 60, () => shrink(edited.source, edited.width, edited.height, FULL_EDGE, MAX_FULL_BYTES));
+    thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
+  } finally {
+    edited.cleanup();
+    // 여러 장을 이어서 처리해도 휴대폰 메모리가 넘치지 않게 바로 비운다.
+    if (full?.canvas) full.canvas.width = full.canvas.height = 0;
+    if (thumb?.canvas) thumb.canvas.width = thumb.canvas.height = 0;
+    image.src = "";
+  }
   const id = makeId(), at = Date.now();
   await step("store", 20, () => withDb("readwrite", (files, jobs) => {
     files.put(full.bytes, id + ":full");
@@ -294,46 +342,13 @@ export async function reverseGeocode(gps) {
   );
   return formatReversePlace(bdc);
 }
-export function detectCurrentLocation(timeoutMs = 6000) {
-  if (typeof navigator === "undefined" || !navigator.geolocation || navigator.onLine === false) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (val) => { if (!done) { done = true; resolve(val); } };
-    // 최초 위치 권한 팝업 응답을 끊지 않도록 외부 안전 타이머는 넉넉하게 둔다.
-    const timer = setTimeout(() => finish(null), Math.max(timeoutMs * 4, 25000));
-    try {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          clearTimeout(timer);
-          const lat = pos?.coords?.latitude, lng = pos?.coords?.longitude;
-          finish(Number.isFinite(lat) && Number.isFinite(lng) ? [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5] : null);
-        },
-        () => { clearTimeout(timer); finish(null); },
-        { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 300000 },
-      );
-    } catch {
-      clearTimeout(timer);
-      finish(null);
-    }
-  });
-}
-// 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역 → 3) GPS 없는 오늘 사진이면 현재 기기 위치.
-export async function resolvePhotoPlace({ gps, date, today, trips }) {
+// 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역. 기기 위치는 묻지 않는다.
+export async function resolvePhotoPlace({ gps, date, trips }) {
   if (gps) {
     const byGps = await reverseGeocode(gps);
     if (byGps) return byGps;
   }
-  const byTrip = tripPlaceForDate(trips, date);
-  if (byTrip) return byTrip;
-  // 사진 자체 GPS가 있었는데 역지오코딩만 실패한 경우 현재 기기 위치로 오태깅하지 않는다.
-  if (!gps && date && today && date === today && (typeof navigator === "undefined" || navigator.onLine !== false)) {
-    const current = await detectCurrentLocation(6000);
-    if (current) {
-      const byCur = await reverseGeocode(current);
-      if (byCur) return byCur;
-    }
-  }
-  return "";
+  return tripPlaceForDate(trips, date) || "";
 }
 export async function removePhotos(ids) {
   if (!ids.length) return;

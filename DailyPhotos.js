@@ -4,6 +4,7 @@ import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
 import { usePhotoUrl } from "./PhotoAlbum";
+import PhotoEditorModal from "./PhotoEditorModal";
 import {
   pickPhotos,
   cancelPicking,
@@ -11,8 +12,7 @@ import {
   removePhotos,
   inspectPhotoFile,
   resolvePhotoPlace,
-  detectCurrentLocation,
-  reverseGeocode,
+  createEditedPreview,
 } from "./photoStore";
 const {
   photoIds,
@@ -33,6 +33,13 @@ const row = { flexDirection: "row", alignItems: "center", gap: 8 };
 const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 14, ...cardShadow };
 const label = (fontSize, color = c.ink) => ({ fontSize, color, fontWeight: "700" });
 const center = { alignItems: "center", justifyContent: "center" };
+
+// 좁은 화면에서 입력칸에 밀려 아이콘이 사라지지 않게 자리를 고정한다.
+function PlaceIcon({ size, color }) {
+  return <View style={{ width: size, height: size, flexShrink: 0 }}>
+    <Icon name="map-pin" size={size} color={color} style={{ flexShrink: 0 }} />
+  </View>;
+}
 
 function Picture({ id, canDownload, large }) {
   const { url, missing } = usePhotoUrl(id, large ? "full" : "thumb", canDownload);
@@ -113,7 +120,7 @@ function Album({ photos, view, canDownload, open }) {
             </View>
             <Text style={label(13, c.greenDark)}>{caption}</Text>
             {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-              <Icon name="map-pin" size={11} color={c.inkSub} />
+              <PlaceIcon size={11} color={c.inkSub} />
               <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
             </View>}
             {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
@@ -143,11 +150,12 @@ function revokePreviewUrl(url) {
   }
 }
 
-function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange, onAssigned, onConflict, today, todayDate }) {
+function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange, onAssigned, onConflict, today }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
-  const [pendingPhoto, setPendingPhoto] = useState(null); // { file, previewUrl, gps }
+  const [pendingPhoto, setPendingPhoto] = useState(null); // { file, previewUrl, gps, edit }
+  const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
   const [locating, setLocating] = useState(false);
@@ -200,6 +208,17 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       pendingUrlRef.current = "";
     }
     setPendingPhoto(null);
+    setEditing(false);
+  };
+
+  const applyEdit = async edit => {
+    const previewUrl = await createEditedPreview(pendingPhoto.file, edit);
+    if (!previewUrl) throw Error("preview failed");
+    if (!mountedRef.current) return revokePreviewUrl(previewUrl);
+    revokePreviewUrl(pendingUrlRef.current);
+    pendingUrlRef.current = previewUrl;
+    setPendingPhoto(cur => cur && { ...cur, previewUrl, edit });
+    setEditing(false);
   };
 
   // 모바일 사진 선택기에서 선택 취소 후 체크를 눌러 파일이 넘어오는 기기 오류에도 바로 저장되지 않도록 미리보기 확인 단계를 거친다.
@@ -223,7 +242,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         revokePreviewUrl(previewUrl);
         return;
       }
-      setPendingPhoto({ file, previewUrl, gps: meta.gps });
+      setPendingPhoto({ file, previewUrl, gps: meta.gps, edit: null });
 
       const hadEntry = !!entry;
       const initialPlace = place.trim();
@@ -234,7 +253,6 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
           const detected = await resolvePhotoPlace({
             gps: meta.gps,
             date,
-            today: todayDate,
             trips: hadEntry ? [] : (getData()?.destinations || []),
           }).catch(() => "");
           if (mountedRef.current && detected) {
@@ -263,7 +281,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
         return;
       }
-      const { id } = await addPhoto(pendingPhoto.file);
+      const { id } = await addPhoto(pendingPhoto.file, { edit: pendingPhoto.edit });
       const latest = getData().dailyPhotos?.[key];
       if (!mountedRef.current || !sameEntry(entry, latest)) {
         await removePhotos([id]);
@@ -284,28 +302,6 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       }
     } finally {
       if (mountedRef.current) setBusy("");
-    }
-  };
-
-  const fillCurrentPlace = async () => {
-    setLocating(true);
-    setError("");
-    try {
-      const cur = await detectCurrentLocation(6000);
-      if (!mountedRef.current) return;
-      if (!cur) {
-        setError("현재 위치를 가져오지 못했어요. 위치 권한을 확인하거나 직접 입력해 주세요.");
-        return;
-      }
-      const name = await reverseGeocode(cur);
-      if (!mountedRef.current) return;
-      if (!name) {
-        setError("현재 위치의 장소명을 찾지 못했어요. 직접 입력해 주세요.");
-        return;
-      }
-      setPlace(name);
-    } finally {
-      if (mountedRef.current) setLocating(false);
     }
   };
 
@@ -333,7 +329,8 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     </View>
     {pendingPhoto ? (
       <View style={{ gap: 6 }}>
-        <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceTint, borderWidth: 1.5, borderColor: c.greenDark }}>
+        <TossPressable accessibilityLabel="미리보기 사진 자르기·회전" disabled={busy === "save"} onPress={() => setEditing(true)} scaleTo={0.99}
+          style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceTint, borderWidth: 1.5, borderColor: c.greenDark }}>
           {pendingPhoto.previewUrl ? (
             <Image source={{ uri: pendingPhoto.previewUrl }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
           ) : (
@@ -342,7 +339,13 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
           <View style={{ position: "absolute", top: 8, left: 8, backgroundColor: c.gold, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
             <Text style={label(11.5, c.ink)}>올리기 전 미리보기</Text>
           </View>
-        </View>
+          {!!pendingPhoto.edit && <View style={{ position: "absolute", top: 8, right: 8, backgroundColor: c.greenDark, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+            <Text style={label(11.5, "white")}>편집됨</Text>
+          </View>}
+        </TossPressable>
+        <TossButton small icon="pencil" title="자르기 · 회전" disabled={busy === "save"} onPress={() => setEditing(true)} />
+        {editing && <PhotoEditorModal file={pendingPhoto.file} edit={pendingPhoto.edit}
+          onCancel={() => setEditing(false)} onDone={applyEdit} />}
       </View>
     ) : entry ? (
       <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
@@ -354,28 +357,17 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       removePhotos([entry.id]).catch(() => {});
     }} /> : <>
       <View style={{ ...row, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, paddingVertical: 6 }}>
-        <Icon name="map-pin" size={15} color={place.trim() ? c.greenDark : c.gray} />
+        <PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />
         <TextInput
           accessibilityLabel={(owner ? owner + " " : "") + "장소"}
-          placeholder="장소 (자동 저장 · 직접 입력)"
+          placeholder={locating ? "장소 찾는 중…" : "장소 (자동 저장 · 직접 입력)"}
           placeholderTextColor={c.gray}
           value={place}
           editable={!busy}
           onChangeText={setPlace}
           maxLength={60}
-          style={{ flex: 1, color: c.ink, fontSize: 14, fontWeight: "600", minHeight: 28, paddingVertical: 2 }}
+          style={{ flex: 1, minWidth: 0, color: c.ink, fontSize: 14, fontWeight: "600", minHeight: 28, paddingVertical: 2 }}
         />
-        {Platform.OS === "web" && !busy && (
-          <TossPressable
-            accessibilityLabel="현재 위치로 장소 채우기"
-            disabled={locating}
-            onPress={fillCurrentPlace}
-            hoverBg={c.greenSoft}
-            style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7, backgroundColor: c.surfaceTint }}
-          >
-            <Text style={label(11.5, c.greenDark)}>{locating ? "찾는 중…" : "현재 위치"}</Text>
-          </TossPressable>
-        )}
       </View>
       <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry || pendingPhoto ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
@@ -430,6 +422,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const [batchOwner, setBatchOwner] = useState(TOGETHER_OWNER);
   const [batchBusy, setBatchBusy] = useState(""); // "" | "pick" | "inspect" | "save"
   const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
+  const [editingUid, setEditingUid] = useState("");
   const batchUrlsRef = useRef([]);
   const batchMountedRef = useRef(true);
   const batchPickingRef = useRef(false);
@@ -450,10 +443,12 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     batchUrlsRef.current.forEach(revokePreviewUrl);
     batchUrlsRef.current = [];
     setBatchItems([]);
+    setEditingUid("");
     setBatchProgress({ done: 0, total: 0 });
   };
 
   const plannedBatch = useMemo(() => planDailyBatch(batchItems, entries, today), [batchItems, entries, today]);
+  const editingItem = batchItems.find(x => x.uid === editingUid);
   const uploadableCount = plannedBatch.filter(x => x.willUpload).length;
 
   const startAutoUpload = async () => {
@@ -483,6 +478,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           date: meta.date || today,
           dateSource: meta.source,
           gps: meta.gps,
+          edit: null,
           owner: defaultOwner,
           customOwner: false,
           place: "",
@@ -508,7 +504,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           detected = await resolvePhotoPlace({
             gps: item.gps,
             date: item.date,
-            today,
             trips,
           }).catch(() => "");
           placeCache.set(cacheKey, detected);
@@ -535,6 +530,17 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
 
   const updateBatchItem = (uid, patch) => {
     setBatchItems(prev => prev.map(x => (x.uid === uid ? { ...x, ...patch } : x)));
+  };
+
+  const applyBatchEdit = async edit => {
+    const { uid, file, previewUrl: oldUrl } = editingItem;
+    const previewUrl = await createEditedPreview(file, edit);
+    if (!previewUrl) throw Error("preview failed");
+    if (!batchMountedRef.current) return revokePreviewUrl(previewUrl);
+    revokePreviewUrl(oldUrl);
+    batchUrlsRef.current = [...batchUrlsRef.current.filter(u => u !== oldUrl), previewUrl];
+    updateBatchItem(uid, { previewUrl, edit });
+    setEditingUid("");
   };
 
   const removeBatchItem = (uid) => {
@@ -569,7 +575,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         const item = targets[i];
         setBatchProgress({ done: i, total: targets.length });
         try {
-          const { id } = await addPhoto(item.file);
+          const { id } = await addPhoto(item.file, { edit: item.edit });
           const latestMap = getData().dailyPhotos || {};
           const prevEntry = latestMap[item.key];
           if (prevEntry && !item.overwrite) {
@@ -727,13 +733,17 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
               {plannedBatch.map(item => (
                 <View key={item.uid} style={{ backgroundColor: c.surfaceTint, borderRadius: 12, padding: 10, gap: 8 }}>
                   <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-                    <View style={{ width: 60, height: 60, borderRadius: 8, overflow: "hidden", backgroundColor: c.line, ...center }}>
+                    <TossPressable accessibilityLabel="사진 미리보기 자르기·회전" disabled={batchBusy === "save"} onPress={() => setEditingUid(item.uid)}
+                      style={{ width: 60, height: 60, flexShrink: 0, borderRadius: 8, overflow: "hidden", backgroundColor: c.line, ...center }}>
                       {item.previewUrl ? (
                         <Image source={{ uri: item.previewUrl }} resizeMode="cover" style={{ width: 60, height: 60 }} />
                       ) : (
                         <Icon name="camera" size={20} color={c.gray} />
                       )}
-                    </View>
+                      {!!item.edit && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: c.greenDark, paddingVertical: 1 }}>
+                        <Text style={{ ...label(10.5, "white"), textAlign: "center" }}>편집됨</Text>
+                      </View>}
+                    </TossPressable>
                     <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
                       <View style={{ ...row, gap: 6, flexWrap: "wrap" }}>
                         <TextInput
@@ -761,7 +771,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
                         </Text>
                       </View>
                       <View style={{ ...row, gap: 4 }}>
-                        <Icon name="map-pin" size={12} color={item.place.trim() ? c.greenDark : c.gray} />
+                        <PlaceIcon size={12} color={item.place.trim() ? c.greenDark : c.gray} />
                         <TextInput
                           accessibilityLabel="사진 장소"
                           value={item.place}
@@ -770,9 +780,14 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
                           placeholder={item.locating ? "장소 찾는 중…" : "장소 직접 입력 (선택)"}
                           placeholderTextColor={c.gray}
                           maxLength={60}
-                          style={{ flex: 1, fontSize: 12.5, fontWeight: "600", color: c.ink, paddingVertical: 2 }}
+                          style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: "600", color: c.ink, paddingVertical: 2 }}
                         />
                       </View>
+                      <TossPressable accessibilityLabel="자르기·회전" disabled={batchBusy === "save"} onPress={() => setEditingUid(item.uid)}
+                        hitSlop={6} hoverBg={c.greenSoftHover}
+                        style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7, backgroundColor: c.greenSoft }}>
+                        <Text style={label(12, c.greenDark)}>자르기·회전</Text>
+                      </TossPressable>
                     </View>
                     <TossPressable
                       accessibilityLabel="이 사진 제외"
@@ -849,6 +864,8 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
             </View>
           </View>
         )}
+        {!!editingItem && <PhotoEditorModal key={editingUid} file={editingItem.file} edit={editingItem.edit}
+          onCancel={() => setEditingUid("")} onDone={applyBatchEdit} />}
         {!!batchNotice && <Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice}</Text>}
       </View>
 
@@ -936,7 +953,6 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           today={today === date}
-          todayDate={today}
         />;
       })}
       {!!(uploads.error || uploads.pending) && <Text style={label(13, c.inkSub)}>{uploads.error || "사진 동기화 중…"}</Text>}
