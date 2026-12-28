@@ -159,21 +159,12 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
-  const [pendingPhoto, setPendingPhoto] = useState(null); // { file, previewUrl, gps, edit, baseEntry }
-  const [editing, setEditing] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
-  const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
   const pickingRef = useRef(false);
-  const pendingUrlRef = useRef("");
-  const savingRef = useRef(false);
-  // 고를 때마다 번호를 올려, 취소한 사진의 장소가 늦게 도착해도 무시한다.
-  const pickGenRef = useRef(0);
-  const autoPlaceRef = useRef("");
-  const placeTouchedRef = useRef(false);
-  const draftRef = useRef({ note, place });
   const syncedRef = useRef({ id: entry?.id || "", note: entry?.note || "", place: entry?.place || "" });
   const [, m, d] = date.split("-").map(Number);
 
@@ -182,14 +173,8 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     return () => {
       mountedRef.current = false;
       if (pickingRef.current) cancelPicking();
-      if (pendingUrlRef.current) {
-        revokePreviewUrl(pendingUrlRef.current);
-        pendingUrlRef.current = "";
-      }
     };
   }, []);
-
-  useEffect(() => { draftRef.current = { note, place }; }, [note, place]);
 
   const active = !!pendingPhoto || !!busy;
   useEffect(() => {
@@ -222,35 +207,9 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     (a?.note || "") === (b?.note || "") &&
     (a?.place || "") === (b?.place || "");
 
-  const clearPending = () => {
-    pickGenRef.current++;
-    setLocating(false);
-    // 직접 고치지 않은 자동 장소는 사진과 함께 거둔다.
-    const autoPlace = autoPlaceRef.current;
-    autoPlaceRef.current = "";
-    if (autoPlace) setPlace(cur => (cur === autoPlace ? syncedRef.current.place : cur));
-    if (pendingUrlRef.current) {
-      revokePreviewUrl(pendingUrlRef.current);
-      pendingUrlRef.current = "";
-    }
-    setPendingPhoto(null);
-    setEditing(false);
-  };
-
-  const applyEdit = async edit => {
-    const previewUrl = await createEditedPreview(pendingPhoto.file, edit);
-    if (!previewUrl) throw Error("preview failed");
-    if (!mountedRef.current) return revokePreviewUrl(previewUrl);
-    revokePreviewUrl(pendingUrlRef.current);
-    pendingUrlRef.current = previewUrl;
-    setPendingPhoto(cur => cur && { ...cur, previewUrl, edit });
-    setEditing(false);
-  };
-
-  // 모바일 사진 선택기에서 선택 취소 후 체크를 눌러 파일이 넘어오는 기기 오류에도 바로 저장되지 않도록 미리보기 확인 단계를 거친다.
-  const pickForPreview = async () => {
+  const pickForEdit = async () => {
+    if (pickingRef.current || pendingPhoto) return;
     const baseEntry = entry;
-    let released = false;
     setBusy("pick");
     pickingRef.current = true;
     setError("");
@@ -262,90 +221,45 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
         return;
       }
-      clearPending();
-      placeTouchedRef.current = false;
-      const gen = pickGenRef.current;
-      const previewUrl = makePreviewUrl(file);
-      pendingUrlRef.current = previewUrl;
-      const meta = await inspectPhotoFile(file, date);
-      if (!mountedRef.current) {
-        revokePreviewUrl(previewUrl);
-        return;
-      }
-      setPendingPhoto({ file, previewUrl, gps: meta.gps, edit: null, baseEntry });
-      // 장소를 찾는 동안에도 취소·올리기·편집과 입력을 바로 할 수 있게 한다.
-      released = true;
-      setBusy("");
-
-      const hadEntry = !!entry;
-      const initialPlace = place.trim();
-      const shouldAutoLocate = (!hadEntry && !initialPlace) || (hadEntry && !initialPlace && !(entry?.place || "") && !!meta.gps);
-      if (shouldAutoLocate) {
-        setLocating(true);
-        try {
-          const detected = await resolvePhotoPlace({
-            gps: meta.gps,
-            date,
-            trips: hadEntry ? [] : (getData()?.destinations || []),
-          }).catch(() => "");
-          if (mountedRef.current && pickGenRef.current === gen && detected && !placeTouchedRef.current) {
-            const autoPlace = detected.slice(0, 60);
-            autoPlaceRef.current = autoPlace;
-            setPlace(cur => (cur.trim() ? cur : autoPlace));
-          }
-        } finally {
-          if (mountedRef.current && pickGenRef.current === gen) setLocating(false);
-        }
-      }
+      // 편집 중 장소를 찾아 두고, 체크한 뒤에만 기록에 반영한다.
+      const detectedPlace = place.trim() || entry?.place ? "" :
+        inspectPhotoFile(file, date).then(({ gps }) => resolvePhotoPlace({
+          gps, date, trips: entry ? [] : (getData()?.destinations || []),
+        })).catch(() => "");
+      setPendingPhoto({ file, baseEntry, detectedPlace });
     } catch {
       if (mountedRef.current) {
         setError("사진을 불러오지 못했어요. 다시 시도해 주세요.");
       }
     } finally {
-      // 장소를 찾는 사이 시작한 저장이나 새로 고르기의 잠금은 건드리지 않는다.
-      if (!released) {
-        pickingRef.current = false;
-        if (mountedRef.current) setBusy("");
-      }
+      pickingRef.current = false;
+      if (mountedRef.current) setBusy("");
     }
   };
 
-  const confirmUpload = async () => {
-    if (!pendingPhoto || savingRef.current) return;
-    savingRef.current = true;
-    const { baseEntry } = pendingPhoto;
-    setBusy("save");
-    setError("");
-    try {
-      if (!baseEntry && photoIds(getData()).size >= MAX_PHOTOS) {
-        setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
-        return;
-      }
-      const { id } = await addPhoto(pendingPhoto.file, { edit: pendingPhoto.edit });
-      const latest = getData().dailyPhotos?.[key];
-      // 고를 때 본 기록과 다르면 상대가 올린 사진일 수 있으므로 덮어쓰지 않는다.
-      if (!mountedRef.current || !sameEntry(baseEntry, latest)) {
-        await removePhotos([id]).catch(() => {});
-        if (mountedRef.current) {
-          clearPending();
-          onConflict?.("그사이 이날의 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
-        }
-        return;
-      }
-      const savedEntry = buildEntry({ id }, draftRef.current.note, draftRef.current.place);
-      onConflict?.("");
-      onChange({ [key]: savedEntry });
-      if (baseEntry) removePhotos([baseEntry.id]).catch(() => {});
-      autoPlaceRef.current = "";
-      clearPending();
-    } catch {
-      if (mountedRef.current) {
-        setError("사진을 담지 못했어요. 저장 공간을 확인하거나 다른 사진으로 다시 시도해 주세요.");
-      }
-    } finally {
-      savingRef.current = false;
-      if (mountedRef.current) setBusy("");
+  const attachPhoto = async edit => {
+    const { file, baseEntry, detectedPlace } = pendingPhoto;
+    const nextPlace = place.trim() || await detectedPlace;
+    if (!mountedRef.current) return;
+    if (!baseEntry && photoIds(getData()).size >= MAX_PHOTOS) {
+      setPendingPhoto(null);
+      setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
+      return;
     }
+    const { id } = await addPhoto(file, { edit });
+    const latest = getData().dailyPhotos?.[key];
+    if (!mountedRef.current || !sameEntry(baseEntry, latest)) {
+      await removePhotos([id]).catch(() => {});
+      if (mountedRef.current) {
+        setPendingPhoto(null);
+        onConflict?.("그사이 이날의 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
+      }
+      return;
+    }
+    onConflict?.("");
+    onChange({ [key]: buildEntry({ id }, note, nextPlace) });
+    if (baseEntry) removePhotos([baseEntry.id]).catch(() => {});
+    setPendingPhoto(null);
   };
 
   const assign = name => {
@@ -371,27 +285,10 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         <Text style={label(13, c.inkSub)}>{confirm ? "취소" : "삭제"}</Text>
       </TossPressable>}
     </View>
-    {pendingPhoto ? (
-      <View style={{ gap: 6 }}>
-        <TossPressable accessibilityLabel="미리보기 사진 자르기·회전" disabled={busy === "save"} onPress={() => setEditing(true)} scaleTo={0.99}
-          style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceTint, borderWidth: 1.5, borderColor: c.greenDark }}>
-          {pendingPhoto.previewUrl ? (
-            <Image source={{ uri: pendingPhoto.previewUrl }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
-          ) : (
-            <Text style={label(13, c.inkSub)}>선택한 사진</Text>
-          )}
-          <View style={{ position: "absolute", top: 8, left: 8, backgroundColor: c.gold, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={label(11.5, c.ink)}>올리기 전 미리보기</Text>
-          </View>
-          {!!pendingPhoto.edit && <View style={{ position: "absolute", top: 8, right: 8, backgroundColor: c.greenDark, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={label(11.5, "white")}>편집됨</Text>
-          </View>}
-        </TossPressable>
-        <TossButton small icon="pencil" title="자르기 · 회전" disabled={busy === "save"} onPress={() => setEditing(true)} />
-        {editing && <PhotoEditorModal file={pendingPhoto.file} edit={pendingPhoto.edit}
-          onCancel={() => setEditing(false)} onDone={applyEdit} />}
-      </View>
-    ) : entry ? (
+    {pendingPhoto && <PhotoEditorModal file={pendingPhoto.file}
+      action={pendingPhoto.baseEntry ? "교체" : "첨부"}
+      onCancel={() => setPendingPhoto(null)} onDone={attachPhoto} />}
+    {entry ? (
       <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
         <Picture id={entry.id} large canDownload={canDownload} />
       </View>
@@ -404,11 +301,11 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         <PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />
         <TextInput
           accessibilityLabel={(owner ? owner + " " : "") + "장소"}
-          placeholder={locating ? "장소 찾는 중…" : "장소 (자동 저장 · 직접 입력)"}
+          placeholder="장소 (자동 저장 · 직접 입력)"
           placeholderTextColor={c.gray}
           value={place}
           editable={!busy}
-          onChangeText={value => { placeTouchedRef.current = true; autoPlaceRef.current = ""; setPlace(value); }}
+          onChangeText={setPlace}
           maxLength={60}
           style={{ flex: 1, minWidth: 0, color: c.ink, fontSize: inputSize(14), fontWeight: "600", minHeight: 32, paddingVertical: 2 }}
         />
@@ -417,15 +314,9 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: inputSize(15), lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
-        pendingPhoto ? (
+        (
           <View style={row}>
-            <TossButton style={{ flex: 1 }} title="취소" disabled={!!busy} onPress={clearPending} />
-            <TossButton style={{ flex: 1 }} solid icon="check" disabled={!!busy} onPress={confirmUpload}
-              title={busy === "save" ? "올리는 중…" : "이 사진 올리기"} />
-          </View>
-        ) : (
-          <View style={row}>
-            <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={locked} onPress={pickForPreview}
+            <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={locked} onPress={pickForEdit}
               title={busy ? "불러오는 중…" : entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
             {dirty && <TossButton style={{ flex: 1 }} solid disabled={locked}
               title="저장" onPress={() => onChange({ [key]: buildEntry(entry, note, place) })} />}
@@ -466,6 +357,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const [batchOwner, setBatchOwner] = useState(TOGETHER_OWNER);
   const [batchBusy, setBatchBusy] = useState(""); // "" | "pick" | "inspect" | "save"
   const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
+  const [review, setReview] = useState(null);
   const [editingUid, setEditingUid] = useState("");
   const batchUrlsRef = useRef([]);
   const batchMountedRef = useRef(true);
@@ -477,7 +369,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const handleCardEditing = useCallback((cardKey, editing) => {
     setEditingCards(prev => ({ ...prev, [cardKey]: editing }));
   }, []);
-  const photoEditing = batchItems.length > 0 || !!batchBusy || Object.values(editingCards).some(Boolean);
+  const photoEditing = !!review || batchItems.length > 0 || !!batchBusy || Object.values(editingCards).some(Boolean);
   useEffect(() => {
     if (!photoEditing) return undefined;
     onEditingChange?.(true);
@@ -500,6 +392,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
     batchGenRef.current++;
     batchUrlsRef.current.forEach(revokePreviewUrl);
     batchUrlsRef.current = [];
+    setReview(null);
     setBatchItems([]);
     setEditingUid("");
     setBatchProgress({ done: 0, total: 0 });
@@ -550,9 +443,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
           issue: "",
         });
       }
-      // 촬영일 내림차순(최신 사진 위)으로 정리
-      inspected.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-      setBatchItems(inspected);
+      setReview({ items: inspected, index: 0 });
     } catch {
       if (alive()) {
         clearBatch();
@@ -566,7 +457,30 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
         setBatchBusy("");
       }
     }
-    await locateBatch(inspected, alive);
+  };
+
+  const acceptReview = async (edit, finishAll) => {
+    const { items, index } = review;
+    const current = items[index];
+    const gen = batchGenRef.current;
+    const alive = () => batchMountedRef.current && batchGenRef.current === gen;
+    const next = items.slice();
+    if (edit) {
+      const previewUrl = await createEditedPreview(current.file, edit);
+      if (!previewUrl) throw Error("preview failed");
+      if (!alive()) return revokePreviewUrl(previewUrl);
+      revokePreviewUrl(current.previewUrl);
+      batchUrlsRef.current = [...batchUrlsRef.current.filter(u => u !== current.previewUrl), previewUrl];
+      next[index] = { ...current, edit, previewUrl };
+    }
+    if (!finishAll && index + 1 < items.length) {
+      setReview({ items: next, index: index + 1 });
+      return;
+    }
+    next.sort((a, b) => b.date.localeCompare(a.date));
+    setReview(null);
+    setBatchItems(next);
+    void locateBatch(next, alive);
   };
 
   // 각 사진의 장소를 백그라운드에서 자동 채우되, 같은 좌표/날짜는 중복 조회하지 않는다. 화면 잠금(batchBusy)은 건드리지 않는다.
@@ -969,6 +883,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
             </View>
           </View>
         )}
+        {review && <PhotoEditorModal key={review.items[review.index].uid}
+          file={review.items[review.index].file} action="첨부"
+          position={review.index + 1} total={review.items.length}
+          onCancel={clearBatch} onDone={acceptReview} />}
         {!!editingItem && <PhotoEditorModal key={editingUid} file={editingItem.file} edit={editingItem.edit}
           onCancel={() => setEditingUid("")} onDone={applyBatchEdit} />}
         {!!batchNotice.ok && <Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice.ok}</Text>}

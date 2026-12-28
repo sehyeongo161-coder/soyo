@@ -130,7 +130,7 @@ function Tool({ title, icon, mirrored, disabled, onPress }) {
 }
 
 // 여는 동안에만 마운트한다. onDone에는 바뀐 것이 없으면 null을 넘기고, 실패하면 편집 화면에 그대로 남는다.
-export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, onDone }) {
+export default function PhotoEditorModal({ file, edit: initialEdit, action = "완료", position = 1, total = 1, onCancel, onDone }) {
   const photo = useSourcePhoto(file);
   const [edit, setEdit] = useState(() => initialEdit || defaultPhotoEdit());
   const [stage, setStage] = useState({ width: 0, height: 0 });
@@ -188,17 +188,20 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
     onLostPointerCapture: endDrag,
   });
 
-  const cancel = () => { if (!saving) onCancel(); };
-  const finish = async () => {
-    if (locked) return;
+  const savingRef = useRef(false);
+  const cancel = () => { if (!savingRef.current) onCancel(); };
+  const finish = async (finishAll = false) => {
+    if (locked || savingRef.current) return;
+    savingRef.current = true;
     dragRef.current = null;
     setSaving(true);
     setError("");
     try {
-      await onDone(hasPhotoEdit(edit) ? edit : null);
+      await onDone(hasPhotoEdit(edit) ? edit : null, finishAll);
     } catch {
       if (mountedRef.current) setError("편집한 사진을 만들지 못했어요. 다시 시도해 주세요.");
     } finally {
+      savingRef.current = false;
       if (mountedRef.current) setSaving(false);
     }
   };
@@ -209,17 +212,21 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
       ...(WEB ? { paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", overscrollBehavior: "contain" } : null),
     }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: compact ? 44 : 56 }}>
-        <TossPressable accessibilityLabel="사진 편집 취소" disabled={saving} onPress={cancel}
+        <TossPressable accessibilityLabel={total > 1 ? "사진 선택 전체 취소" : "사진 편집 취소"} disabled={saving} onPress={cancel}
           style={{ ...center, minWidth: 64, height: 44, borderRadius: 10 }}>
-          <Text style={text(15, MUTED)}>취소</Text>
+          <Text style={text(15, MUTED)}>{total > 1 ? "전체 취소" : "취소"}</Text>
         </TossPressable>
-        <Text accessibilityRole="header" style={{ ...text(16), flex: 1, textAlign: "center" }}>사진 편집</Text>
-        <TossPressable accessibilityLabel={saving ? "사진 편집 적용 중" : "사진 편집 완료"} disabled={locked} onPress={finish}
+        <Text accessibilityRole="header" style={{ ...text(16), flex: 1, textAlign: "center" }}>사진 편집{total > 1 ? ` ${position}/${total}` : ""}</Text>
+        <TossPressable accessibilityLabel={saving ? "사진 편집 적용 중" : `사진 ${action}`} disabled={locked} onPress={() => finish()}
           style={{ ...center, minWidth: 64, height: 44, borderRadius: 10, opacity: locked ? 0.5 : 1 }}>
-          <Text style={text(15, ACCENT)}>{saving ? "적용 중…" : "완료"}</Text>
+          <Text style={text(15, ACCENT)}>{saving ? "적용 중…" : `✓ ${action}`}</Text>
         </TossPressable>
       </View>
 
+      {position < total && <TossPressable disabled={locked} onPress={() => finish(true)}
+        style={{ ...center, minHeight: 44, opacity: locked ? 0.5 : 1 }}>
+        <Text style={text(14, ACCENT)}>이 사진 적용하고 나머지 {total - position}장은 원본으로 첨부</Text>
+      </TossPressable>}
       <View style={{ ...center, flex: 1, minHeight: 0, ...noTouchScroll }}
         onLayout={e => {
           const { width, height } = e.nativeEvent.layout;
