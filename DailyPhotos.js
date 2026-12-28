@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
-import { usePhotoUrl } from "./PhotoAlbum";
+import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoEditorModal from "./PhotoEditorModal";
 import {
   pickPhotos,

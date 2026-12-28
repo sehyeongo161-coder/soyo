@@ -1,109 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { theme, cardShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
-import { loadPhoto, savePhoto, waitForPhoto } from "./photoStore";
+import { theme, cardShadow, TossPressable, TossButton, SegmentedControl, AppIcon as Icon } from "./ui";
+import { savePhoto } from "./photoStore";
+import { usePhotoUrl } from "./usePhotoUrl";
+import PhotoRoute from "./PhotoRoute";
+const { stopItems } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
-
-// 다른 기기가 올리는 중이면 파일 도착 알림을 받고, 연결 오류 때만 다시 시도한다.
-export function usePhotoUrl(id, kind, canDownload) {
-  const [loaded, setLoaded] = useState({ id: "", kind: "", canDownload: false, url: "", missing: false });
-  const canDownloadRef = useRef(canDownload);
-  const prevCanDownloadRef = useRef(canDownload);
-  const triggerRef = useRef(null);
-
-  useEffect(() => {
-    canDownloadRef.current = canDownload;
-    if (prevCanDownloadRef.current === canDownload) return;
-    prevCanDownloadRef.current = canDownload;
-    triggerRef.current?.(canDownload);
-  }, [canDownload]);
-
-  useEffect(() => {
-    let alive = true, url = "", timer, unsubscribe, wait = 2000, loading = false;
-    const stopWait = () => {
-      const fn = unsubscribe;
-      unsubscribe = null;
-      fn?.();
-      clearTimeout(timer);
-      timer = undefined;
-    };
-    const show = blob => {
-      if (!alive || url) return;
-      url = URL.createObjectURL(blob);
-      stopWait();
-      setLoaded({ id, kind, canDownload: canDownloadRef.current, url, missing: false });
-    };
-    const retry = () => {
-      if (!alive || url) return;
-      stopWait();
-      if (!canDownloadRef.current) return;
-      timer = setTimeout(load, wait);
-      wait = Math.min(wait * 2, 300000);
-    };
-    const load = async () => {
-      if (!alive || url || loading) return;
-      loading = true;
-      const allowDownload = canDownloadRef.current;
-      try {
-        const blob = await loadPhoto(id, kind, allowDownload);
-        loading = false;
-        if (!alive || url) return;
-        if (blob) return show(blob);
-        if (!allowDownload && canDownloadRef.current) {
-          load();
-          return;
-        }
-        setLoaded({ id, kind, canDownload: canDownloadRef.current, url: "", missing: true });
-        if (canDownloadRef.current) {
-          let syncDone = false;
-          const onReady = nextBlob => { syncDone = true; show(nextBlob); };
-          const onError = () => { syncDone = true; retry(); };
-          const unsub = waitForPhoto(id, kind, onReady, onError);
-          if (!alive || url || syncDone || !canDownloadRef.current) {
-            unsub?.();
-          } else {
-            unsubscribe = unsub;
-            // 오래된 누락 파일마다 구독을 계속 유지하지 않는다.
-            timer = setTimeout(retry, 60000);
-          }
-        }
-      } catch {
-        loading = false;
-        if (!alive || url) return;
-        if (!allowDownload && canDownloadRef.current) {
-          load();
-          return;
-        }
-        setLoaded({ id, kind, canDownload: canDownloadRef.current, url: "", missing: true });
-        retry();
-      }
-    };
-    triggerRef.current = nextCanDownload => {
-      if (!alive || url) return;
-      if (nextCanDownload) {
-        stopWait();
-        wait = 2000;
-        load();
-      } else {
-        stopWait();
-        if (!loading) setLoaded({ id, kind, canDownload: false, url: "", missing: true });
-      }
-    };
-    load();
-    return () => {
-      alive = false;
-      triggerRef.current = null;
-      stopWait();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [id, kind]);
-
-  const valid = loaded.id === id && loaded.kind === kind && (!!loaded.url || loaded.canDownload === canDownload);
-  return valid ? { id: loaded.id, url: loaded.url, missing: loaded.missing } : { id, url: "", missing: false };
-}
 
 const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
@@ -244,9 +149,12 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
                 <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
                 <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value)} hintOf={(value) => dayLabel(trip, value) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
+                {stopItems(trip, day).length > 0 && <ChipRow values={["", ...stopItems(trip, day).map((x) => x.id)]} selected={stopItems(trip, day).some((x) => x.id === photo.stop) ? photo.stop : ""}
+                  labelOf={(value) => stopItems(trip, day).find((x) => x.id === value)?.place || "장소 자동"} hintOf={(value) => value ? "찍은 곳을 " + stopItems(trip, day).find((x) => x.id === value)?.place + "로 정하기" : "찍은 곳 자동으로 정하기"}
+                  onPick={(value) => change({ stop: value || undefined })} />}
               </>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TossPressable accessibilityLabel="사진 주인과 날짜 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
+                <TossPressable accessibilityLabel="사진 주인·날짜·장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
                   <Icon name="calendar" size={16} color="#FFFFFF" />
                   <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
@@ -267,6 +175,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
+  const [mode, setMode] = useState("모아보기");
   const groups = useMemo(() => groupPhotos(trip, owner, view), [trip, owner, view]);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
@@ -286,7 +195,9 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
       {!groups.length && empty}
-      {width > 0 && groups.map((group) => (
+      {groups.length > 0 && <SegmentedControl options={["모아보기", "경로"]} value={mode} onChange={setMode} />}
+      {width > 0 && mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload }} onExpand={(id, order) => setViewing({ id, order })} />}
+      {width > 0 && mode === "모아보기" && groups.map((group) => (
         <View key={group.key} style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>

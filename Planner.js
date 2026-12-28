@@ -11,7 +11,7 @@ import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads, reverseGeocode } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
@@ -835,7 +835,7 @@ function Planner() {
       setPhotoJob({ done: i, total: files.length });
       markProgress({ done: i, total: files.length });
       try {
-        const photo = { ...await addPhoto(files[i]), owner, ...(albumDay !== "all" && albumDay > 0 ? { day: albumDay } : {}) };
+        const photo = { ...await addPhoto(files[i], { readGps: true }), owner, ...(albumDay !== "all" && albumDay > 0 ? { day: albumDay } : {}) };
         // 넣을 여행이 없으면 멈춘다. 방금 저장한 파일은 7일 뒤 스스로 지워진다.
         if (!findTrip()) { tripGone = true; break; }
         patch(x => ({ photos: [...tripPhotos(x), photo] }));
@@ -854,6 +854,14 @@ function Planner() {
     const target = findTrip();
     if (tripGone || !target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
     N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
+    // 경로에 보여 줄 지점 이름. 가까운 곳은 한 번만 물어본다.
+    const names = new Map();
+    for (const photo of added.filter(x => x.gps)) {
+      const spot = photo.gps.map(x => x.toFixed(3)).join();
+      if (!names.has(spot)) names.set(spot, String(await reverseGeocode(photo.gps).catch(() => "") || "").slice(0, 60));
+      const place = names.get(spot);
+      if (place) patch(x => ({ photos: tripPhotos(x).map(p => p.id === photo.id ? { ...p, place } : p) }));
+    }
   };
   const removePhoto = id => {
     patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
@@ -1156,7 +1164,7 @@ function Planner() {
           <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
         </TossPressable>)}
       </ScrollView>
-      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "사진을 불러오는 데 시간이 걸려요. 몇 장씩 나눠서 다시 선택할 수 있어요." : "선택한 사진을 불러오는 중이에요."}</Text>}
+      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 휴대폰이 사진을 준비하고 있어요. 오래 걸리면 몇 장씩 나눠서 다시 선택해 주세요." : "사진을 고르고 나면 휴대폰이 준비해서 넘겨줘요. 여러 장이면 1분 넘게 걸릴 수 있으니 화면을 켜 두세요."}</Text>}
       <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}><Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text><Text style={muted}>후보 {places.filter(c=>!savedPlaceDays(t,c).length).length}곳</Text></View> : mode === "준비물" ? <View style={space}>

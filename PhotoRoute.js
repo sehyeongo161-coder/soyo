@@ -1,0 +1,155 @@
+import React, { useMemo, useState } from "react";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { theme, outline, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { display } from "./TravelArt";
+import { usePhotoUrl } from "./usePhotoUrl";
+const { photoRoute, distanceText } = require("./routeStops");
+const { photoOwner } = require("./photos");
+const { tint } = require("./route");
+
+const ROW = 176, TOP = 78, PRINT = 104;
+const print = {
+  backgroundColor: "#FFFEF9", ...outline, borderRadius: 4,
+  ...(Platform.OS === "web" ? { boxShadow: "2px 3px 0 #4A382B" } : { elevation: 3 }),
+};
+const text = (fontSize, color = theme.ink, fontWeight = "700") => ({ fontSize, color, fontWeight });
+const clockOf = photo => String(photo?.takenAt || "").slice(11, 16);
+const nameOf = stop => stop.name || "사진 찍은 곳";
+const timeOf = photos => {
+  const times = photos.map(clockOf).filter(Boolean);
+  return !times.length ? "" : times[0] === times[times.length - 1] ? times[0] : `${times[0]}–${times[times.length - 1]}`;
+};
+
+function Thumb({ id, canDownload }) {
+  const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
+  if (url) return <Image source={{ uri: url }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />;
+  return missing ? <Icon name="cloud-offline-outline" size={20} color={theme.gray} /> : <ActivityIndicator size="small" color={theme.gray} />;
+}
+
+// 지점은 왼쪽과 오른쪽에 번갈아 놓고, 그 사이를 구불구불한 길로 잇는다.
+function Road({ stops, width, color, canDownload, onOpen }) {
+  const at = i => ({ x: stops.length === 1 ? width / 2 : i % 2 ? width - PRINT / 2 - 14 : PRINT / 2 + 14, y: TOP + i * ROW });
+  const height = TOP + (stops.length - 1) * ROW + 84;
+  const road = stops.map((_, i) => {
+    const b = at(i);
+    if (!i) return `M${b.x} ${b.y}`;
+    const a = at(i - 1), bend = ROW * 0.62;
+    return `C${a.x} ${a.y + bend} ${b.x} ${b.y - bend} ${b.x} ${b.y}`;
+  }).join(" ");
+  return <View style={{ height: stops.length === 1 ? height + 56 : height }}>
+    <Svg width={width} height={height} style={{ position: "absolute", left: 0, top: 0 }} aria-hidden>
+      <Path d={road} fill="none" stroke={theme.ink} strokeWidth={19} strokeLinecap="round" />
+      <Path d={road} fill="none" stroke={theme.gold} strokeWidth={15} strokeLinecap="round" />
+      <Path d={road} fill="none" stroke="#FFFEF9" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="9 10" />
+    </Svg>
+    {stops.map((stop, i) => {
+      const { x, y } = at(i), right = i % 2 === 1, alone = stops.length === 1;
+      const count = stop.photos.length, time = timeOf(stop.photos);
+      return <React.Fragment key={stop.key}>
+        {i > 0 && stop.km !== null && stop.km >= 0.05 && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y - ROW / 2 - 12, alignItems: "center" }}>
+          <View style={{ backgroundColor: theme.surface, borderWidth: 1.4, borderColor: theme.ink, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3 }}>
+            <Text style={text(11.5)}>{distanceText(stop.km)}</Text>
+          </View>
+        </View>}
+        <TossPressable accessibilityLabel={`${i + 1}번째 지점 ${nameOf(stop)}, 사진 ${count}장 보기`} onPress={() => onOpen(stop.photos[0].id)} scaleTo={0.95}
+          style={{ position: "absolute", left: x - PRINT / 2, top: y - PRINT / 2, width: PRINT, height: PRINT + 6 }}>
+          {count > 1 && <View style={{ ...print, position: "absolute", width: PRINT, height: PRINT, transform: [{ rotate: right ? "-7deg" : "7deg" }] }} />}
+          <View style={{ ...print, width: PRINT, height: PRINT, padding: 6, transform: [{ rotate: right ? "2deg" : "-2deg" }] }}>
+            <View style={{ flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
+              <Thumb id={stop.photos[0].id} canDownload={canDownload} />
+            </View>
+          </View>
+          <View style={{ position: "absolute", left: -9, top: -9, width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
+            <Text style={text(13, "#FFFFFF", "800")}>{i + 1}</Text>
+          </View>
+        </TossPressable>
+        <View pointerEvents="none" style={alone
+          ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
+          : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: PRINT + 36, alignItems: "flex-end" } : { left: PRINT + 36, right: 6 }), gap: 2 }}>
+          <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>
+          <Text style={{ ...text(12, theme.inkSub), paddingHorizontal: 4 }}>{[time, `${count}장`].filter(Boolean).join(" · ")}</Text>
+          {stop.guess && <Text style={{ ...text(11, theme.gray, "600"), paddingHorizontal: 4 }}>일정 시간으로 짐작했어요</Text>}
+        </View>
+      </React.Fragment>;
+    })}
+  </View>;
+}
+
+// 지점을 누르면 뜨는 사진. 다음을 계속 누르면 경로를 따라 끝까지 볼 수 있다.
+function Popup({ list, index, canDownload, onMove, onClose, onExpand }) {
+  const { width, height } = useWindowDimensions();
+  const { photo, stop, number, section } = list[index];
+  const { url, missing } = usePhotoUrl(photo.id, "full", canDownload);
+  const small = usePhotoUrl(photo.id, "thumb", canDownload);
+  const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(180, height - 330));
+  const arrow = (label, icon, next) => <TossPressable accessibilityLabel={label} disabled={!list[next]} onPress={() => onMove(next)}
+    style={{ width: 46, height: 46, borderRadius: 23, ...outline, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center", opacity: list[next] ? 1 : 0.35 }}>
+    <Icon name={icon} size={18} color={theme.ink} />
+  </TossPressable>;
+  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(57,47,38,0.62)" }}>
+      <Pressable accessibilityLabel="사진 팝업 바깥 눌러 닫기" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+      <View style={{ ...print, width: w, padding: 14, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+          {!!stop && <View style={{ width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
+            <Text style={text(13, "#FFFFFF", "800")}>{number}</Text>
+          </View>}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ ...display, fontSize: 18 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
+            <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>{[section.label, clockOf(photo), photoOwner(photo)].filter(Boolean).join(" · ")}</Text>
+          </View>
+          <TossPressable accessibilityLabel="사진 팝업 닫기" onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="x" size={20} color={theme.ink} />
+          </TossPressable>
+        </View>
+        <View style={{ height: side, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
+          {url || small.url ? <Image accessibilityLabel="여행 사진" source={{ uri: url || small.url }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+            : missing ? <Text style={{ ...text(13, theme.gray), textAlign: "center" }}>아직 사진을 가져오지 못했어요.</Text> : <ActivityIndicator color={theme.gray} />}
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {arrow("이전 사진", "chevron-left", index - 1)}
+          <TossButton small title={`크게 보기 · ${index + 1}/${list.length}`} onPress={() => onExpand(photo.id)} style={{ flex: 1 }} />
+          {arrow("다음 사진", "chevron-right", index + 1)}
+        </View>
+      </View>
+    </View>
+  </Modal>;
+}
+
+export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand }) {
+  const sections = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
+  const [openId, setOpenId] = useState("");
+  const list = useMemo(() => sections.flatMap(section => [
+    ...section.stops.flatMap((stop, i) => stop.photos.map(photo => ({ photo, stop, number: i + 1, section }))),
+    ...section.unplaced.map(photo => ({ photo, stop: null, number: 0, section })),
+  ]), [sections]);
+  const index = list.findIndex(x => x.photo.id === openId);
+  const roadWidth = Math.min(width, 520);
+  return <View style={{ gap: 26 }}>
+    {sections.map(section => {
+      const km = section.stops.reduce((sum, s) => sum + (s.km || 0), 0);
+      return <View key={section.key} style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 }}>
+          <Text style={{ ...display, fontSize: 18 }}>{section.label}</Text>
+          <Text style={{ ...text(12.5, theme.inkSub), flex: 1 }}>{[section.stops.length ? `${section.stops.length}곳` : "", km >= 0.05 ? `직선으로 ${distanceText(km)}` : ""].filter(Boolean).join(" · ")}</Text>
+        </View>
+        {section.stops.length > 0 && <View style={{ width: roadWidth, alignSelf: "center" }}>
+          <Road stops={section.stops} width={roadWidth} color={tint(Math.max(0, section.day - 1))} canDownload={canDownload} onOpen={setOpenId} />
+        </View>}
+        {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
+          <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>
+          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>{section.day ? "사진을 크게 연 뒤 아래 날짜를 누르면 어디서 찍었는지 고를 수 있어요." : "사진을 크게 연 뒤 아래 날짜를 눌러 일차를 먼저 골라 주세요."}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {section.unplaced.map((photo, i) => <TossPressable key={photo.id} accessibilityLabel={`위치를 모르는 사진 ${i + 1} 보기`} onPress={() => setOpenId(photo.id)}
+              style={{ width: 64, height: 64, borderRadius: 4, borderWidth: 1.4, borderColor: theme.ink, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
+              <Thumb id={photo.id} canDownload={canDownload} />
+            </TossPressable>)}
+          </View>
+        </View>}
+      </View>;
+    })}
+    {index >= 0 && <Popup list={list} index={index} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
+      onExpand={id => { setOpenId(""); onExpand(id, list.map(x => x.photo.id)); }} />}
+  </View>;
+}

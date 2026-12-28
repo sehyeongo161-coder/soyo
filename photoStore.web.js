@@ -61,6 +61,7 @@ const finishJob = (job) => withDb("readwrite", (files, jobs) => {
 // ---- 사진 고르기와 줄이기 ----
 // 여러 장을 고르면 휴대폰이 사진을 변환하고 내려받느라 창이 닫힌 뒤 한참 있다가 넘겨주기도 한다.
 // 그사이 cancel을 먼저 보내거나 change를 빠뜨리는 경우가 있어, 돌아온 뒤에는 입력칸을 직접 확인한다.
+// 선택창이 앱 위에 겹쳐 뜨는 휴대폰은 닫혀도 알려 주지 않으므로, 고르는 동안부터 뒤에 안내를 띄워 둔다.
 // onState: "waiting"(기다리는 중) → "idle"(취소했거나 받음) 또는 "late"(오래 걸림)
 let stopPicking = null;
 export const cancelPicking = () => stopPicking?.();
@@ -126,6 +127,7 @@ export function pickPhotos(onState, multiple = true) {
     document.body.appendChild(input);
     markProgress({ picking: true });
     input.click();
+    tell("waiting");
   });
 }
 // 사진이 많아 브라우저가 앱을 다시 시작시키면 화면의 안내도 사라진다. 어디까지 했는지 남겨 다음에 알려 준다.
