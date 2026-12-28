@@ -145,16 +145,68 @@ function dedupeDailyPhotos(merged, localMap, stats) {
   }
   return changed ? out : merged;
 }
+function findPhotoMoves(baseMap, nextMap) {
+  const moves = new Map(); // id -> { from, to, entry }
+  if (!isObject(baseMap) || !isObject(nextMap)) return moves;
+  const baseById = new Map();
+  for (const [k, v] of Object.entries(baseMap)) {
+    if (isObject(v) && typeof v.id === "string" && v.id) baseById.set(v.id, k);
+  }
+  for (const [k, v] of Object.entries(nextMap)) {
+    if (!isObject(v) || typeof v.id !== "string" || !v.id) continue;
+    const from = baseById.get(v.id);
+    if (from && from !== k && nextMap[from]?.id !== v.id) {
+      moves.set(v.id, { from, to: k, entry: v });
+    }
+  }
+  return moves;
+}
+function mergeDailyPhotos(base, local, remote, stats) {
+  const bMap = isObject(base) ? base : {};
+  const lMap = isObject(local) ? local : {};
+  const rMap = isObject(remote) ? remote : {};
+  const merged = merge3(base, local, remote, stats);
+  if (!isObject(merged)) return merged;
+  const out = { ...merged };
+  const lMoves = findPhotoMoves(bMap, lMap);
+  const rMoves = findPhotoMoves(bMap, rMap);
+  const allMovedIds = new Set([...lMoves.keys(), ...rMoves.keys()]);
+
+  for (const id of allMovedIds) {
+    const lm = lMoves.get(id);
+    const rm = rMoves.get(id);
+    if (lm && !rm) {
+      // 한쪽이 이동하는 사이 다른 쪽이 원래 슬롯에서 메모·장소를 수정했으면 이동된 슬롯에 함께 병합한다.
+      const rOld = rMap[lm.from];
+      if (rOld?.id === id && out[lm.to]?.id === id) {
+        out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rOld, stats);
+        if (out[lm.from]?.id === id) delete out[lm.from];
+      }
+    } else if (rm && !lm) {
+      const lOld = lMap[rm.from];
+      if (lOld?.id === id && out[rm.to]?.id === id) {
+        out[rm.to] = mergeObject(bMap[rm.from], lOld, rm.entry, stats);
+        if (out[rm.from]?.id === id) delete out[rm.from];
+      }
+      // 다른 사진(local)이 같은 대상 슬롯을 차지해 원격 이동 사진이 탈락했다면 원래 슬롯에 보존해 고아화·유실을 막는다.
+      if (out[rm.to]?.id !== id && !Object.values(out).some(x => x?.id === id)) {
+        out[rm.from] = rm.entry;
+      }
+    }
+  }
+  return dedupeDailyPhotos(out, lMap, stats);
+}
 function mergeStates(base, local, remote) {
   const stats = { clashes: 0 };
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
   if (!destinations.length) stats.clashes++;
   const state = { ...local, destinations: destinations.length ? destinations : local.destinations };
-  for (const k of ["visitedCities", "dailyPhotos"]) {
-    const value = merge3(base[k], local[k], remote[k], stats);
-    if (value === undefined) delete state[k]; else state[k] = value;
+  const vc = merge3(base.visitedCities, local.visitedCities, remote.visitedCities, stats);
+  if (vc === undefined) delete state.visitedCities; else state.visitedCities = vc;
+  if (base.dailyPhotos !== undefined || local.dailyPhotos !== undefined || remote.dailyPhotos !== undefined) {
+    const dp = mergeDailyPhotos(base.dailyPhotos, local.dailyPhotos, remote.dailyPhotos, stats);
+    if (dp === undefined) delete state.dailyPhotos; else state.dailyPhotos = dp;
   }
-  if (state.dailyPhotos) state.dailyPhotos = dedupeDailyPhotos(state.dailyPhotos, local.dailyPhotos, stats);
   if (base.visitedCityMeta !== undefined || local.visitedCityMeta !== undefined || remote.visitedCityMeta !== undefined) {
     const metaValue = mergeVisitedCityMeta(base.visitedCityMeta, local.visitedCityMeta, remote.visitedCityMeta, stats);
     if (metaValue === undefined) delete state.visitedCityMeta; else state.visitedCityMeta = metaValue;

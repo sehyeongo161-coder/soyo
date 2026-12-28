@@ -28,19 +28,6 @@ const photoIds = state => new Set([
 ]);
 
 // 사진 파일 앞부분에서 촬영 시각과 GPS 좌표를 읽는다.
-function findExifStart(view) {
-  // JPEG와 HEIC 모두 "Exif\0\0" 다음에 TIFF 구조가 이어진다.
-  for (let i = 0; i + 14 < view.byteLength; i++) {
-    if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
-    const start = i + 6;
-    const order = view.getUint16(start);
-    if (order !== 0x4949 && order !== 0x4d4d) continue;
-    const little = order === 0x4949;
-    if (view.getUint16(start + 2, little) !== 42) continue;
-    return { start, little };
-  }
-  return null;
-}
 function readTakenAt(buffer) {
   const view = new DataView(buffer);
   for (let i = 0; i + 14 < view.byteLength; i++) {
@@ -75,51 +62,71 @@ function readTiff(view, start) {
   // 0x9003은 촬영 시각, 0x0132는 파일이 바뀐 시각이다.
   return (exif && text(find(u32(exif + 8), 0x9003))) || text(find(root, 0x0132));
 }
-// EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 실패하거나 좌표가 없으면 null.
+// EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 멀티-EXIF(썸네일+원본) 파일도 끝까지 탐색한다.
+function readTiffGps(view, start) {
+  const order = view.getUint16(start);
+  if (order !== 0x4949 && order !== 0x4d4d) return null;
+  const little = order === 0x4949;
+  const u16 = at => view.getUint16(start + at, little);
+  const u32 = at => view.getUint32(start + at, little);
+  if (u16(2) !== 42) return null;
+  const find = (dir, tag) => {
+    if (start + dir + 2 > view.byteLength) return 0;
+    const count = u16(dir);
+    for (let i = 0; i < count; i++) {
+      const pos = dir + 2 + i * 12;
+      if (start + pos + 12 > view.byteLength) return 0;
+      if (u16(pos) === tag) return pos;
+    }
+    return 0;
+  };
+  const root = u32(4);
+  const gpsPtr = find(root, 0x8825);
+  if (!gpsPtr) return null;
+  const gpsDir = u32(gpsPtr + 8);
+  const latRefEntry = find(gpsDir, 0x0001);
+  const latEntry = find(gpsDir, 0x0002);
+  const lngRefEntry = find(gpsDir, 0x0003);
+  const lngEntry = find(gpsDir, 0x0004);
+  if (!latEntry || !lngEntry) return null;
+  const readRef = (entry, allowed, fallback) => {
+    if (!entry) return fallback;
+    const ch = String.fromCharCode(view.getUint8(start + entry + 8)).toUpperCase();
+    return allowed.includes(ch) ? ch : "";
+  };
+  const latRef = readRef(latRefEntry, ["N", "S"], "N");
+  const lngRef = readRef(lngRefEntry, ["E", "W"], "E");
+  if (!latRef || !lngRef) return null;
+  const readDms = (entry) => {
+    // TIFF type 5(RATIONAL) 및 count >= 3(도·분·초)인지 검증한다.
+    if (u16(entry + 2) !== 5 || u32(entry + 4) < 3) return NaN;
+    const off = u32(entry + 8);
+    if (start + off + 24 > view.byteLength) return NaN;
+    const rat = (k) => {
+      const num = u32(off + k * 8), den = u32(off + k * 8 + 4);
+      return den ? num / den : NaN;
+    };
+    return rat(0) + rat(1) / 60 + rat(2) / 3600;
+  };
+  let lat = readDms(latEntry);
+  let lng = readDms(lngEntry);
+  if (latRef === "S") lat = -lat;
+  if (lngRef === "W") lng = -lng;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
+}
 function readExifGps(buffer) {
   if (!buffer || buffer.byteLength < 20) return null;
   const view = new DataView(buffer);
-  const header = findExifStart(view);
-  if (!header) return null;
-  const { start, little } = header;
-  try {
-    const u16 = at => view.getUint16(start + at, little);
-    const u32 = at => view.getUint32(start + at, little);
-    const find = (dir, tag) => {
-      const count = u16(dir);
-      for (let i = 0; i < count; i++) if (u16(dir + 2 + i * 12) === tag) return dir + 2 + i * 12;
-      return 0;
-    };
-    const root = u32(4);
-    const gpsPtr = find(root, 0x8825);
-    if (!gpsPtr) return null;
-    const gpsDir = u32(gpsPtr + 8);
-    const latRefEntry = find(gpsDir, 0x0001);
-    const latEntry = find(gpsDir, 0x0002);
-    const lngRefEntry = find(gpsDir, 0x0003);
-    const lngEntry = find(gpsDir, 0x0004);
-    if (!latEntry || !lngEntry) return null;
-    const readDms = (entry) => {
-      const off = u32(entry + 8);
-      if (start + off + 24 > view.byteLength) return NaN;
-      const rat = (k) => {
-        const num = u32(off + k * 8), den = u32(off + k * 8 + 4);
-        return den ? num / den : NaN;
-      };
-      return rat(0) + rat(1) / 60 + rat(2) / 3600;
-    };
-    const latRef = latRefEntry ? String.fromCharCode(view.getUint8(start + latRefEntry + 8)).toUpperCase() : "N";
-    const lngRef = lngRefEntry ? String.fromCharCode(view.getUint8(start + lngRefEntry + 8)).toUpperCase() : "E";
-    let lat = readDms(latEntry);
-    let lng = readDms(lngEntry);
-    if (latRef === "S") lat = -lat;
-    if (lngRef === "W") lng = -lng;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
-    return [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
-  } catch {
-    return null;
+  for (let i = 0; i + 14 < view.byteLength; i++) {
+    if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
+    try {
+      const found = readTiffGps(view, i + 6);
+      if (found) return found;
+    } catch {}
   }
+  return null;
 }
 
 const KR_PROVINCE_SHORT = {
@@ -140,8 +147,9 @@ function formatReversePlace(data) {
   const parts = [];
   const push = (v) => {
     const s = shortenKrRegion(v);
-    if (!s || parts.includes(s) || parts.some(p => p.includes(s) || s.includes(p))) return;
+    if (!s || parts.includes(s)) return false;
     parts.push(s);
+    return true;
   };
   if (data.address && typeof data.address === "object") {
     const a = data.address;
@@ -149,11 +157,11 @@ function formatReversePlace(data) {
     if (isKr) {
       push(a.city || a.province || a.state);
       push(a.county || a.borough || a.city_district);
-      const local = a.neighbourhood || a.quarter || a.suburb || a.town || a.village;
-      if (local) {
-        // 예: "서울 성동구 성수동" 대신 "서울 성수동"처럼 간결하게 줄인다.
-        if (parts.length >= 2) parts.pop();
-        push(local);
+      const local = shortenKrRegion(a.neighbourhood || a.quarter || a.suburb || a.town || a.village);
+      if (local && local !== parts[0]) {
+        // 예: "서울 성동구 성수동" 대신 "서울 성수동"처럼 간결하게 줄이되, 유효한 local이 있을 때만 교체한다.
+        if (parts.length >= 2) parts[1] = local;
+        else parts.push(local);
       }
       if (typeof data.name === "string" && data.name.trim() && !/^\d/.test(data.name.trim()) && parts.length < 2) {
         push(data.name.trim());

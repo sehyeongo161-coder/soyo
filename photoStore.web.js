@@ -262,12 +262,13 @@ export async function reverseGeocode(gps) {
   );
   return formatReversePlace(bdc);
 }
-export function detectCurrentLocation(timeoutMs = 5000) {
-  if (typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+export function detectCurrentLocation(timeoutMs = 6000) {
+  if (typeof navigator === "undefined" || !navigator.geolocation || navigator.onLine === false) return Promise.resolve(null);
   return new Promise((resolve) => {
     let done = false;
     const finish = (val) => { if (!done) { done = true; resolve(val); } };
-    const timer = setTimeout(() => finish(null), timeoutMs + 500);
+    // 최초 위치 권한 팝업 응답을 끊지 않도록 외부 안전 타이머는 넉넉하게 둔다.
+    const timer = setTimeout(() => finish(null), Math.max(timeoutMs * 4, 25000));
     try {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -284,7 +285,7 @@ export function detectCurrentLocation(timeoutMs = 5000) {
     }
   });
 }
-// 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역 → 3) 오늘 사진이면 현재 기기 위치.
+// 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역 → 3) GPS 없는 오늘 사진이면 현재 기기 위치.
 export async function resolvePhotoPlace({ gps, date, today, trips }) {
   if (gps) {
     const byGps = await reverseGeocode(gps);
@@ -292,8 +293,9 @@ export async function resolvePhotoPlace({ gps, date, today, trips }) {
   }
   const byTrip = tripPlaceForDate(trips, date);
   if (byTrip) return byTrip;
-  if (date && today && date === today) {
-    const current = await detectCurrentLocation(4500);
+  // 사진 자체 GPS가 있었는데 역지오코딩만 실패한 경우 현재 기기 위치로 오태깅하지 않는다.
+  if (!gps && date && today && date === today && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+    const current = await detectCurrentLocation(6000);
     if (current) {
       const byCur = await reverseGeocode(current);
       if (byCur) return byCur;

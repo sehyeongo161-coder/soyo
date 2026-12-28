@@ -1,280 +1,307 @@
-const test=require("node:test"),assert=require("node:assert/strict");
-const {Buffer}=require("node:buffer");
-const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews,dailyKey,parseDailyKey}=require("./photos");
-const {createInitialState}=require("./seed");
-const {syncStatePlaces,createVisitTrip,findVisitTrip}=require("./model");
-const {validateState,repairState}=require("./backup");
-const {syncPayload,readPayload}=require("./syncLogic");
-const {mergeStates}=require("./mergeState");
-const copy=x=>JSON.parse(JSON.stringify(x));
-const trip=(photos,travelDate="2026-05-03")=>({basic:{travelDate},days:[{items:[]},{items:[]}],photos});
-// 촬영 시각 하나만 든 최소 EXIF. 앞에 다른 바이트를 붙여 위치를 찾는지도 본다.
-function exif(little,date){
- const b=Buffer.alloc(100),t=16;
- const u16=(v,o)=>little?b.writeUInt16LE(v,t+o):b.writeUInt16BE(v,t+o),u32=(v,o)=>little?b.writeUInt32LE(v,t+o):b.writeUInt32BE(v,t+o);
- b.write("Exif\0\0",10,"latin1");b.write(little?"II":"MM",t,"latin1");u16(42,2);u32(8,4);
- u16(1,8);u16(0x8769,10);u16(4,12);u32(1,14);u32(26,18);
- u16(1,26);u16(0x9003,28);u16(2,30);u32(20,32);u32(44,36);
- b.write(date+"\0",t+44,"latin1");
- return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);
+const test=require("node:test"),assert=require("node:assert/strict");
+const {Buffer}=require("node:buffer");
+const {GRACE,readTakenAt,photoDay,groupPhotos,fitSize,removalJob,nextStep,photoIds,photoOwner,photosOf,addedMessage,dayViews,dailyKey,parseDailyKey}=require("./photos");
+const {createInitialState}=require("./seed");
+const {syncStatePlaces,createVisitTrip,findVisitTrip}=require("./model");
+const {validateState,repairState}=require("./backup");
+const {syncPayload,readPayload}=require("./syncLogic");
+const {mergeStates}=require("./mergeState");
+const copy=x=>JSON.parse(JSON.stringify(x));
+const trip=(photos,travelDate="2026-05-03")=>({basic:{travelDate},days:[{items:[]},{items:[]}],photos});
+// 촬영 시각 하나만 든 최소 EXIF. 앞에 다른 바이트를 붙여 위치를 찾는지도 본다.
+function exif(little,date){
+ const b=Buffer.alloc(100),t=16;
+ const u16=(v,o)=>little?b.writeUInt16LE(v,t+o):b.writeUInt16BE(v,t+o),u32=(v,o)=>little?b.writeUInt32LE(v,t+o):b.writeUInt32BE(v,t+o);
+ b.write("Exif\0\0",10,"latin1");b.write(little?"II":"MM",t,"latin1");u16(42,2);u32(8,4);
+ u16(1,8);u16(0x8769,10);u16(4,12);u32(1,14);u32(26,18);
+ u16(1,26);u16(0x9003,28);u16(2,30);u32(20,32);u32(44,36);
+ b.write(date+"\0",t+44,"latin1");
+ return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);
+}
+test("capture time is read from both byte orders without a timezone shift",()=>{
+ for(const little of [true,false])assert.equal(readTakenAt(exif(little,"2026:05:03 23:59:01")),"2026-05-03T23:59:01");
+});
+test("missing, blank or truncated capture times are ignored",()=>{
+ assert.equal(readTakenAt(new ArrayBuffer(0)),"");
+ assert.equal(readTakenAt(exif(true,"0000:00:00 00:00:00")),"");
+ assert.equal(readTakenAt(exif(true,"2026:05:03 23:59:01").slice(0,50)),"");
+});
+test("photos follow the trip dates unless a day was chosen by hand",()=>{
+ const p={id:"a",takenAt:"2026-05-04T01:00:00"};
+ assert.equal(photoDay(trip([]),p),2);
+ assert.equal(photoDay(trip([],"2026-05-04"),p),1);
+ assert.equal(photoDay(trip([],""),p),0);
+ assert.equal(photoDay(trip([],"2026-05-01"),p),0);
+ assert.equal(photoDay(trip([]),{...p,day:1}),1);
+ assert.equal(photoDay(trip([]),{...p,day:0}),0);
+ assert.equal(photoDay(trip([]),{...p,day:9}),0);
+});
+test("groups run in day order with undated photos last",()=>{
+ const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
+ assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
+});
+test("without a trip date the first shot is day 1, and out-of-range dates get their own group",()=>{
+ const shots=[{id:"b",takenAt:"2026-05-04T09:00:00"},{id:"a",takenAt:"2026-05-03T09:00:00"},{id:"far",takenAt:"2026-05-09T09:00:00"},{id:"n"},{id:"by-hand",takenAt:"2026-05-09T09:00:00",day:0}];
+ const shape=t=>groupPhotos(t).map(g=>[g.label,g.photos.map(p=>p.id)]);
+ assert.deepEqual(shape(trip(shots,"")),[["1일차 · 5.3 일",["a"]],["2일차 · 5.4 월",["b"]],["5.9 토 · 여행 기간 밖",["far"]],["날짜 미정",["by-hand","n"]]]);
+ assert.deepEqual(shape(trip(shots,"2026-05-04")).map(x=>x[0]),["1일차 · 5.4 월","5.3 일 · 여행 기간 밖","5.9 토 · 여행 기간 밖","날짜 미정"]);
+});
+test("a file date is used only inside a fixed trip period",()=>{
+ const p={id:"a",savedAt:"2026-05-04T10:00:00"};
+ assert.equal(photoDay(trip([p]),p),2);
+ assert.equal(photoDay(trip([p],"2026-04-01"),p),0);
+ assert.equal(photoDay(trip([p],""),p),0);
+});
+test("day views show every day, count by owner and filter the album",()=>{
+ const t=trip([{id:"a",day:1,owner:"세현"},{id:"b",day:2,owner:"장금"},{id:"c",owner:"세현"}]);
+ assert.deepEqual(dayViews(t).map(v=>[v.view,v.count]),[["all",3],[1,1],[2,1],[0,1]]);
+ assert.deepEqual(dayViews(t,"장금").map(v=>[v.view,v.count]),[["all",1],[1,0],[2,1]]);
+ assert.deepEqual(groupPhotos(t,undefined,2).flatMap(g=>g.photos.map(p=>p.id)),["b"]);
+ assert.deepEqual(groupPhotos(t,"세현",0).flatMap(g=>g.photos.map(p=>p.id)),["c"]);
+});
+test("photos split by owner, and older photos without one stay in the full album",()=>{
+ const t=trip([{id:"s",owner:"세현"},{id:"j",owner:"장금"},{id:"old"},{id:"odd",owner:"x"}]);
+ const ids=owner=>groupPhotos(t,owner).flatMap(g=>g.photos.map(p=>p.id)).sort();
+ assert.deepEqual(ids("세현"),["s"]);assert.deepEqual(ids("장금"),["j"]);
+ assert.deepEqual(ids(),["j","odd","old","s"]);
+ assert.equal(photosOf(t).length,4);assert.equal(photoOwner({owner:"x"}),"");
+});
+test("changing the owner on one device and the day on the other keeps both",()=>{
+ const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"a"}];
+ const l=copy(base),r=copy(base);l.destinations[0].photos[0].owner="장금";r.destinations[0].photos[0].day=2;
+ assert.deepEqual(mergeStates(base,l,r).state.destinations[0].photos,[{id:"a",day:2,owner:"장금"}]);
+});
+test("adding always reports where photos went and why any failed",()=>{
+ const t=trip([]),s=(id,takenAt)=>({id,takenAt,owner:"세현"});
+ assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 · 5.3 일 1장, 날짜 미정 1장)");
+ assert.match(addedMessage(t,[],["open"]),/^1장은 담지 못했어요. .*JPG/);
+ assert.match(addedMessage(t,[s("a")],["?","store"]),/1장을 담았어요[^]*2장은 담지 못했어요/);
+});
+test("the added notice matches where the album really puts photos without a trip date",()=>{
+ const added=[{id:"a",owner:"세현",takenAt:"2026-05-03T10:00:00"},{id:"b",owner:"세현",savedAt:"2026-05-03T12:00:00"}],t=trip([],"");
+ assert.match(addedMessage(t,added,[]),/1일차 · 5\.3 일 1장, 날짜 미정 1장/);
+ assert.deepEqual(groupPhotos({...t,photos:added}).map(g=>g.photos.length),[1,1]);
+});
+test("a photo deleted before upload is uploaded if a merge brings it back, else erased",()=>{
+ const job=removalJob("a",{id:"a",op:"put",at:1},1000),at=used=>nextStep(job,{used,canUpload:true,settled:true,now:1000+GRACE});
+ assert.equal(at(true),"upload");assert.equal(at(false),"erase");
+ assert.equal(nextStep(job,{used:false,canUpload:true,settled:true,now:2000}),"wait");
+ assert.equal(removalJob("a",undefined,1).op,"delete");
+ assert.equal(removalJob("a",{op:"delete",at:0},1).op,"delete");
+});
+test("resizing keeps the ratio and never enlarges",()=>{
+ assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});
+ assert.deepEqual(fitSize(300,200,1600),{width:300,height:200});
+});
+test("photos added on two devices are both kept through sync, and a delete carries over",()=>{
+ const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"old"}];
+ const l=copy(base),r=copy(base);
+ l.destinations[0].photos.push({id:"phone"});r.destinations[0].photos=[{id:"pc"}];
+ l.destinations[1].photos=[{id:"l1"}];r.destinations[1].photos=[{id:"r1"}];
+ const {state,clashes}=mergeStates(base,l,r);
+ assert.equal(clashes,0);
+ assert.deepEqual([...photoIds(readPayload(syncPayload(validateState(state))))].sort(),["l1","pc","phone","r1"]);
+});
+test("broken photo lists are repaired and good ones are untouched",()=>{
+ const s=syncStatePlaces(createInitialState());
+ s.destinations[0].photos=[{id:"a",takenAt:"2026-05-03T08:00:00"}];
+ assert.equal(repairState(s),s);
+ s.destinations[0].photos=[null,{},{id:"a"},{id:"a"}];s.destinations[1].photos="x";
+ const fixed=repairState(s);
+ assert.deepEqual(fixed.destinations[0].photos,[{id:"a"}]);assert.deepEqual(fixed.destinations[1].photos,[]);
+});
+test("files upload when allowed and are erased only after the grace period",()=>{
+ const at=1000,now=at+GRACE,all={used:true,canUpload:true,settled:true,now};
+ assert.equal(nextStep({op:"put",at},{...all,now:at}),"upload");
+ assert.equal(nextStep({op:"put",at},{...all,canUpload:false}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false,now:now-1}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false,settled:false}),"wait");
+ assert.equal(nextStep({op:"delete",at},{...all,used:false}),"erase");
+ assert.equal(nextStep({op:"delete",at},all),"forget");
+});
+test("a footprint visit becomes a dated trip that can hold photos",()=>{
+ const visit={id:"v1",date:"2026-05-03",endDate:"2026-05-05",spots:["죽녹원"],note:"좋았다"},t=createVisitTrip("전남:담양군",visit);
+ assert.deepEqual([t.name,t.province,t.municipality,t.days.length,t.basic.travelDate,t.basic.status],["담양","전남","담양군",3,"2026-05-03","여행 완료"]);
+ assert.equal(t.basic.memo,"다녀온 곳: 죽녹원\n좋았다");
+ assert.equal(photoDay(t,{id:"a",takenAt:"2026-05-04T10:00:00"}),2);
+ const state={...createInitialState(),visitedCities:["전남:담양군"],visitedCityMeta:{"전남:담양군":{visits:[visit]}}};
+ const add=p=>({...copy(state),destinations:[{...createVisitTrip("전남:담양군",visit),photos:[{id:p}]},...copy(state).destinations]});
+ const l=add("l"),r=add("r"),both=validateState(mergeStates(copy(state),l,r).state).destinations.filter(x=>x.id===t.id);
+ assert.equal(both.length,1);assert.deepEqual(both[0].photos.map(p=>p.id).sort(),["l","r"]);
+ assert.equal(findVisitTrip([t],"전남:담양군",visit),t);
+ assert.equal(findVisitTrip([],"전남:담양군",visit),undefined);
+ const own={id:"mine",name:"봄 여행",province:"전남",municipality:"담양군",basic:{travelDate:"2026-05-03"}};
+ assert.equal(findVisitTrip([own],"전남:담양군",visit),own);
+ assert.deepEqual([createVisitTrip("서울:서울",{id:"x",note:"m"})].map(x=>[x.name,x.days.length,x.basic.travelDate]),[["서울",1,""]]);
+});
+
+test("missing local photo bytes preserve the upload job and report an error",async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const source=fs.readFileSync(require.resolve('./photoStore.web.js'),'utf8');
+ for(const missing of ['full','thumb']){
+  let finished=0;
+  const context={readFile:async(id,kind)=>kind===missing?null:new ArrayBuffer(1),
+   withDb:async()=>[{id:'photo',op:'put'}],nextStep:()=> 'upload',
+   finishJob:async()=>{finished++},navigator:{onLine:true},Date,Set};
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('async function upload(id)'),source.indexOf('async function erase('))+
+   source.slice(source.indexOf('function uploadMessage(')).replace('export function runUploads','function runUploads'),context);
+  const result=await context.runUploads(()=>({shared:true,canUpload:true,settled:true,ids:new Set(['photo'])}),()=>{});
+  assert.equal(finished,0);assert.equal(result.pending,1);assert.match(result.error,/사진/);
+ }
+});
+
+test("daily photos persist independently of trips and merge by calendar date", () => {
+ const base=syncStatePlaces(createInitialState());
+ const left=copy(base), right=copy(base);
+ left.dailyPhotos={"2028-02-29":{id:"first",note:"picnic"}};
+ right.dailyPhotos={"2028-02-28":{id:"second",note:"walk"}};
+ const both=mergeStates(base,left,right).state;
+ const restored=readPayload(syncPayload(repairState(both)),base.selectedId);
+ assert.deepEqual(restored.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
+ assert.deepEqual([...photoIds(restored)].sort(),["first","second"]);
+ const edited=copy(restored), replaced=copy(restored);
+ edited.dailyPhotos["2028-02-29"].note="edited";
+ replaced.dailyPhotos["2028-02-29"]={id:"new",note:"picnic"};
+ assert.deepEqual(mergeStates(restored,replaced,edited).state.dailyPhotos,replaced.dailyPhotos);
+ delete edited.dailyPhotos["2028-02-29"];
+ assert.deepEqual(mergeStates(restored,edited,restored).state.dailyPhotos,right.dailyPhotos);
+ assert.deepEqual(repairState({...base,dailyPhotos:{"2027-02-29":{id:"bad"}}}).dailyPhotos,{});
+});
+
+
+test("daily photo keys parse only real dates and known owners", () => {
+ assert.equal(dailyKey("2026-12-27",""),"2026-12-27");
+ assert.equal(dailyKey("2026-12-27","세현"),"2026-12-27/세현");
+ assert.deepEqual(parseDailyKey("2026-12-27"),{date:"2026-12-27",owner:""});
+ assert.deepEqual(parseDailyKey("2026-12-27/장금"),{date:"2026-12-27",owner:"장금"});
+ for(const bad of ["2027-02-29","2027-02-29/세현","2026-12-27/","2026-12-27/x","2026-12-27/세현/장금","x"])assert.equal(parseDailyKey(bad),null,bad);
+});
+test("per-person daily photos and legacy bare dates survive repair and sync", () => {
+ const state=syncStatePlaces(createInitialState());
+ const good={"2026-12-26":{id:"old",note:"o"},"2026-12-27/세현":{id:"s",note:"a"},"2026-12-27/장금":{id:"j",note:"b"}};
+ state.dailyPhotos={...good,"2026-12-27/x":{id:"bad"},"2027-02-29/세현":{id:"bad2"}};
+ const restored=readPayload(syncPayload(repairState(state)),state.selectedId);
+ assert.deepEqual(restored.dailyPhotos,good);
+ assert.deepEqual([...photoIds(restored)].sort(),["j","old","s"]);
+});
+test("each person's daily photo merges independently across devices", () => {
+ const base=syncStatePlaces(createInitialState()),mine={id:"s",note:""},theirs={id:"j",note:""};
+ const left={...copy(base),dailyPhotos:{"2026-12-27/세현":mine}},right={...copy(base),dailyPhotos:{"2026-12-27/장금":theirs}};
+ const both=mergeStates(base,left,right);
+ assert.equal(both.clashes,0);
+ assert.deepEqual(both.state.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
+ // 한 사람이 지우는 동안 다른 사람이 추가하면 추가한 것만 남는다.
+ const removed={...copy(base),dailyPhotos:{}};
+ const added={...copy(base),dailyPhotos:{...left.dailyPhotos,...right.dailyPhotos}};
+ for(const [l,r] of [[removed,added],[added,removed]]){
+  const result=mergeStates(left,l,r);
+  assert.equal(result.clashes,0);
+  assert.deepEqual(result.state.dailyPhotos,right.dailyPhotos);
+ }
+});
+
+function exifGps(little, latRef, latDms, lngRef, lngDms) {
+ const b = Buffer.alloc(180), t = 16;
+ const u16 = (v, o) => little ? b.writeUInt16LE(v, t + o) : b.writeUInt16BE(v, t + o);
+ const u32 = (v, o) => little ? b.writeUInt32LE(v, t + o) : b.writeUInt32BE(v, t + o);
+ b.write("Exif\0\0", 10, "latin1");
+ b.write(little ? "II" : "MM", t, "latin1");
+ u16(42, 2); u32(8, 4);
+ // IFD0: 1 entry -> GPSInfo (0x8825) at offset 26
+ u16(1, 8); u16(0x8825, 10); u16(4, 12); u32(1, 14); u32(26, 18);
+ // GPS IFD at 26: 4 entries (4*12 + 2 = 50 -> data starts at 80)
+ u16(4, 26);
+ // 0x0001 LatRef
+ u16(0x0001, 28); u16(2, 30); u32(2, 32); b.write(latRef + "\0", t + 36, "latin1");
+ // 0x0002 Lat at 80
+ u16(0x0002, 40); u16(5, 42); u32(3, 44); u32(80, 48);
+ // 0x0003 LngRef
+ u16(0x0003, 52); u16(2, 54); u32(2, 56); b.write(lngRef + "\0", t + 60, "latin1");
+ // 0x0004 Lng at 104
+ u16(0x0004, 64); u16(5, 66); u32(3, 68); u32(104, 72);
+ const writeDms = (off, dms) => dms.forEach(([n, d], i) => { u32(n, off + i * 8); u32(d, off + i * 8 + 4); });
+ writeDms(80, latDms);
+ writeDms(104, lngDms);
+ return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 }
-test("capture time is read from both byte orders without a timezone shift",()=>{
- for(const little of [true,false])assert.equal(readTakenAt(exif(little,"2026:05:03 23:59:01")),"2026-05-03T23:59:01");
-});
-test("missing, blank or truncated capture times are ignored",()=>{
- assert.equal(readTakenAt(new ArrayBuffer(0)),"");
- assert.equal(readTakenAt(exif(true,"0000:00:00 00:00:00")),"");
- assert.equal(readTakenAt(exif(true,"2026:05:03 23:59:01").slice(0,50)),"");
-});
-test("photos follow the trip dates unless a day was chosen by hand",()=>{
- const p={id:"a",takenAt:"2026-05-04T01:00:00"};
- assert.equal(photoDay(trip([]),p),2);
- assert.equal(photoDay(trip([],"2026-05-04"),p),1);
- assert.equal(photoDay(trip([],""),p),0);
- assert.equal(photoDay(trip([],"2026-05-01"),p),0);
- assert.equal(photoDay(trip([]),{...p,day:1}),1);
- assert.equal(photoDay(trip([]),{...p,day:0}),0);
- assert.equal(photoDay(trip([]),{...p,day:9}),0);
-});
-test("groups run in day order with undated photos last",()=>{
- const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
- assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
-});
-test("without a trip date the first shot is day 1, and out-of-range dates get their own group",()=>{
- const shots=[{id:"b",takenAt:"2026-05-04T09:00:00"},{id:"a",takenAt:"2026-05-03T09:00:00"},{id:"far",takenAt:"2026-05-09T09:00:00"},{id:"n"},{id:"by-hand",takenAt:"2026-05-09T09:00:00",day:0}];
- const shape=t=>groupPhotos(t).map(g=>[g.label,g.photos.map(p=>p.id)]);
- assert.deepEqual(shape(trip(shots,"")),[["1일차 · 5.3 일",["a"]],["2일차 · 5.4 월",["b"]],["5.9 토 · 여행 기간 밖",["far"]],["날짜 미정",["by-hand","n"]]]);
- assert.deepEqual(shape(trip(shots,"2026-05-04")).map(x=>x[0]),["1일차 · 5.4 월","5.3 일 · 여행 기간 밖","5.9 토 · 여행 기간 밖","날짜 미정"]);
-});
-test("a file date is used only inside a fixed trip period",()=>{
- const p={id:"a",savedAt:"2026-05-04T10:00:00"};
- assert.equal(photoDay(trip([p]),p),2);
- assert.equal(photoDay(trip([p],"2026-04-01"),p),0);
- assert.equal(photoDay(trip([p],""),p),0);
-});
-test("day views show every day, count by owner and filter the album",()=>{
- const t=trip([{id:"a",day:1,owner:"세현"},{id:"b",day:2,owner:"장금"},{id:"c",owner:"세현"}]);
- assert.deepEqual(dayViews(t).map(v=>[v.view,v.count]),[["all",3],[1,1],[2,1],[0,1]]);
- assert.deepEqual(dayViews(t,"장금").map(v=>[v.view,v.count]),[["all",1],[1,0],[2,1]]);
- assert.deepEqual(groupPhotos(t,undefined,2).flatMap(g=>g.photos.map(p=>p.id)),["b"]);
- assert.deepEqual(groupPhotos(t,"세현",0).flatMap(g=>g.photos.map(p=>p.id)),["c"]);
-});
-test("photos split by owner, and older photos without one stay in the full album",()=>{
- const t=trip([{id:"s",owner:"세현"},{id:"j",owner:"장금"},{id:"old"},{id:"odd",owner:"x"}]);
- const ids=owner=>groupPhotos(t,owner).flatMap(g=>g.photos.map(p=>p.id)).sort();
- assert.deepEqual(ids("세현"),["s"]);assert.deepEqual(ids("장금"),["j"]);
- assert.deepEqual(ids(),["j","odd","old","s"]);
- assert.equal(photosOf(t).length,4);assert.equal(photoOwner({owner:"x"}),"");
-});
-test("changing the owner on one device and the day on the other keeps both",()=>{
- const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"a"}];
- const l=copy(base),r=copy(base);l.destinations[0].photos[0].owner="장금";r.destinations[0].photos[0].day=2;
- assert.deepEqual(mergeStates(base,l,r).state.destinations[0].photos,[{id:"a",day:2,owner:"장금"}]);
-});
-test("adding always reports where photos went and why any failed",()=>{
- const t=trip([]),s=(id,takenAt)=>({id,takenAt,owner:"세현"});
- assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 · 5.3 일 1장, 날짜 미정 1장)");
- assert.match(addedMessage(t,[],["open"]),/^1장은 담지 못했어요. .*JPG/);
- assert.match(addedMessage(t,[s("a")],["?","store"]),/1장을 담았어요[^]*2장은 담지 못했어요/);
-});
-test("the added notice matches where the album really puts photos without a trip date",()=>{
- const added=[{id:"a",owner:"세현",takenAt:"2026-05-03T10:00:00"},{id:"b",owner:"세현",savedAt:"2026-05-03T12:00:00"}],t=trip([],"");
- assert.match(addedMessage(t,added,[]),/1일차 · 5\.3 일 1장, 날짜 미정 1장/);
- assert.deepEqual(groupPhotos({...t,photos:added}).map(g=>g.photos.length),[1,1]);
-});
-test("a photo deleted before upload is uploaded if a merge brings it back, else erased",()=>{
- const job=removalJob("a",{id:"a",op:"put",at:1},1000),at=used=>nextStep(job,{used,canUpload:true,settled:true,now:1000+GRACE});
- assert.equal(at(true),"upload");assert.equal(at(false),"erase");
- assert.equal(nextStep(job,{used:false,canUpload:true,settled:true,now:2000}),"wait");
- assert.equal(removalJob("a",undefined,1).op,"delete");
- assert.equal(removalJob("a",{op:"delete",at:0},1).op,"delete");
-});
-test("resizing keeps the ratio and never enlarges",()=>{
- assert.deepEqual(fitSize(4000,3000,1600),{width:1600,height:1200});
- assert.deepEqual(fitSize(300,200,1600),{width:300,height:200});
-});
-test("photos added on two devices are both kept through sync, and a delete carries over",()=>{
- const base=syncStatePlaces(createInitialState());base.destinations[0].photos=[{id:"old"}];
- const l=copy(base),r=copy(base);
- l.destinations[0].photos.push({id:"phone"});r.destinations[0].photos=[{id:"pc"}];
- l.destinations[1].photos=[{id:"l1"}];r.destinations[1].photos=[{id:"r1"}];
- const {state,clashes}=mergeStates(base,l,r);
- assert.equal(clashes,0);
- assert.deepEqual([...photoIds(readPayload(syncPayload(validateState(state))))].sort(),["l1","pc","phone","r1"]);
-});
-test("broken photo lists are repaired and good ones are untouched",()=>{
- const s=syncStatePlaces(createInitialState());
- s.destinations[0].photos=[{id:"a",takenAt:"2026-05-03T08:00:00"}];
- assert.equal(repairState(s),s);
- s.destinations[0].photos=[null,{},{id:"a"},{id:"a"}];s.destinations[1].photos="x";
- const fixed=repairState(s);
- assert.deepEqual(fixed.destinations[0].photos,[{id:"a"}]);assert.deepEqual(fixed.destinations[1].photos,[]);
-});
-test("files upload when allowed and are erased only after the grace period",()=>{
- const at=1000,now=at+GRACE,all={used:true,canUpload:true,settled:true,now};
- assert.equal(nextStep({op:"put",at},{...all,now:at}),"upload");
- assert.equal(nextStep({op:"put",at},{...all,canUpload:false}),"wait");
- assert.equal(nextStep({op:"delete",at},{...all,used:false,now:now-1}),"wait");
- assert.equal(nextStep({op:"delete",at},{...all,used:false,settled:false}),"wait");
- assert.equal(nextStep({op:"delete",at},{...all,used:false}),"erase");
- assert.equal(nextStep({op:"delete",at},all),"forget");
-});
-test("a footprint visit becomes a dated trip that can hold photos",()=>{
- const visit={id:"v1",date:"2026-05-03",endDate:"2026-05-05",spots:["죽녹원"],note:"좋았다"},t=createVisitTrip("전남:담양군",visit);
- assert.deepEqual([t.name,t.province,t.municipality,t.days.length,t.basic.travelDate,t.basic.status],["담양","전남","담양군",3,"2026-05-03","여행 완료"]);
- assert.equal(t.basic.memo,"다녀온 곳: 죽녹원\n좋았다");
- assert.equal(photoDay(t,{id:"a",takenAt:"2026-05-04T10:00:00"}),2);
- const state={...createInitialState(),visitedCities:["전남:담양군"],visitedCityMeta:{"전남:담양군":{visits:[visit]}}};
- const add=p=>({...copy(state),destinations:[{...createVisitTrip("전남:담양군",visit),photos:[{id:p}]},...copy(state).destinations]});
- const l=add("l"),r=add("r"),both=validateState(mergeStates(copy(state),l,r).state).destinations.filter(x=>x.id===t.id);
- assert.equal(both.length,1);assert.deepEqual(both[0].photos.map(p=>p.id).sort(),["l","r"]);
- assert.equal(findVisitTrip([t],"전남:담양군",visit),t);
- assert.equal(findVisitTrip([],"전남:담양군",visit),undefined);
- const own={id:"mine",name:"봄 여행",province:"전남",municipality:"담양군",basic:{travelDate:"2026-05-03"}};
- assert.equal(findVisitTrip([own],"전남:담양군",visit),own);
- assert.deepEqual([createVisitTrip("서울:서울",{id:"x",note:"m"})].map(x=>[x.name,x.days.length,x.basic.travelDate]),[["서울",1,""]]);
-});
 
-test("missing local photo bytes preserve the upload job and report an error",async()=>{
- const vm=require('node:vm'),fs=require('node:fs');
- const source=fs.readFileSync(require.resolve('./photoStore.web.js'),'utf8');
- for(const missing of ['full','thumb']){
-  let finished=0;
-  const context={readFile:async(id,kind)=>kind===missing?null:new ArrayBuffer(1),
-   withDb:async()=>[{id:'photo',op:'put'}],nextStep:()=> 'upload',
-   finishJob:async()=>{finished++},navigator:{onLine:true},Date,Set};
-  vm.createContext(context);
-  vm.runInContext(source.slice(source.indexOf('async function upload(id)'),source.indexOf('async function erase('))+
-   source.slice(source.indexOf('function uploadMessage(')).replace('export function runUploads','function runUploads'),context);
-  const result=await context.runUploads(()=>({shared:true,canUpload:true,settled:true,ids:new Set(['photo'])}),()=>{});
-  assert.equal(finished,0);assert.equal(result.pending,1);assert.match(result.error,/사진/);
+test("readExifGps reads coordinates in both byte orders and ignores missing or invalid GPS", () => {
+ const { readExifGps } = require("./photos");
+ for (const little of [true, false]) {
+  // 서울 성수동 (37.54458, 127.05605)
+  const seoul = exifGps(little, "N", [[37, 1], [32, 1], [4049, 100]], "E", [[127, 1], [3, 1], [2178, 100]]);
+  const pt = readExifGps(seoul);
+  assert.ok(pt && Math.abs(pt[0] - 37.54458) < 0.001 && Math.abs(pt[1] - 127.05605) < 0.001);
  }
+ // 남반구/서반구 (S, W)
+ const sw = exifGps(true, "S", [[33, 1], [52, 1], [0, 1]], "W", [[70, 1], [39, 1], [0, 1]]);
+ const swPt = readExifGps(sw);
+ assert.ok(swPt && swPt[0] < -33 && swPt[1] < -70);
+ assert.equal(readExifGps(new ArrayBuffer(0)), null);
+ assert.equal(readExifGps(exif(true, "2026:05:03 10:00:00")), null);
 });
 
-test("daily photos persist independently of trips and merge by calendar date", () => {
- const base=syncStatePlaces(createInitialState());
- const left=copy(base), right=copy(base);
- left.dailyPhotos={"2028-02-29":{id:"first",note:"picnic"}};
- right.dailyPhotos={"2028-02-28":{id:"second",note:"walk"}};
- const both=mergeStates(base,left,right).state;
- const restored=readPayload(syncPayload(repairState(both)),base.selectedId);
- assert.deepEqual(restored.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
- assert.deepEqual([...photoIds(restored)].sort(),["first","second"]);
- const edited=copy(restored), replaced=copy(restored);
- edited.dailyPhotos["2028-02-29"].note="edited";
- replaced.dailyPhotos["2028-02-29"]={id:"new",note:"picnic"};
- assert.deepEqual(mergeStates(restored,replaced,edited).state.dailyPhotos,replaced.dailyPhotos);
- delete edited.dailyPhotos["2028-02-29"];
- assert.deepEqual(mergeStates(restored,edited,restored).state.dailyPhotos,right.dailyPhotos);
- assert.deepEqual(repairState({...base,dailyPhotos:{"2027-02-29":{id:"bad"}}}).dailyPhotos,{});
+test("formatReversePlace and tripPlaceForDate format concise Korean and overseas places", () => {
+ const { formatReversePlace, tripPlaceForDate } = require("./photos");
+ assert.equal(formatReversePlace({ address: { country_code: "kr", city: "서울특별시", borough: "성동구", suburb: "성수동1가" } }), "서울 성수동1가");
+ assert.equal(formatReversePlace({ address: { country_code: "kr", province: "전라남도", county: "구례군", town: "구례읍" } }), "전남 구례읍");
+ assert.equal(formatReversePlace({ address: { country_code: "jp", country: "일본", city: "도쿄", suburb: "시부야" } }), "일본 도쿄");
+ assert.equal(formatReversePlace({ countryCode: "KR", principalSubdivision: "부산광역시", locality: "해운대구" }), "부산 해운대구");
+ assert.equal(formatReversePlace(null), "");
+ const trips = [{ name: "구례 봄여행", province: "전남", municipality: "구례군", basic: { travelDate: "2026-05-03" }, days: [{ items: [] }, { items: [] }] }];
+ assert.equal(tripPlaceForDate(trips, "2026-05-03"), "전남 구례군");
+ assert.equal(tripPlaceForDate(trips, "2026-05-04"), "전남 구례군");
+ assert.equal(tripPlaceForDate(trips, "2026-05-05"), "");
 });
 
-
-test("daily photo keys parse only real dates and known owners", () => {
- assert.equal(dailyKey("2026-12-27",""),"2026-12-27");
- assert.equal(dailyKey("2026-12-27","세현"),"2026-12-27/세현");
- assert.deepEqual(parseDailyKey("2026-12-27"),{date:"2026-12-27",owner:""});
- assert.deepEqual(parseDailyKey("2026-12-27/장금"),{date:"2026-12-27",owner:"장금"});
- for(const bad of ["2027-02-29","2027-02-29/세현","2026-12-27/","2026-12-27/x","2026-12-27/세현/장금","x"])assert.equal(parseDailyKey(bad),null,bad);
-});
-test("per-person daily photos and legacy bare dates survive repair and sync", () => {
- const state=syncStatePlaces(createInitialState());
- const good={"2026-12-26":{id:"old",note:"o"},"2026-12-27/세현":{id:"s",note:"a"},"2026-12-27/장금":{id:"j",note:"b"}};
- state.dailyPhotos={...good,"2026-12-27/x":{id:"bad"},"2027-02-29/세현":{id:"bad2"}};
- const restored=readPayload(syncPayload(repairState(state)),state.selectedId);
- assert.deepEqual(restored.dailyPhotos,good);
- assert.deepEqual([...photoIds(restored)].sort(),["j","old","s"]);
-});
-test("each person's daily photo merges independently across devices", () => {
- const base=syncStatePlaces(createInitialState()),mine={id:"s",note:""},theirs={id:"j",note:""};
- const left={...copy(base),dailyPhotos:{"2026-12-27/세현":mine}},right={...copy(base),dailyPhotos:{"2026-12-27/장금":theirs}};
- const both=mergeStates(base,left,right);
- assert.equal(both.clashes,0);
- assert.deepEqual(both.state.dailyPhotos,{...left.dailyPhotos,...right.dailyPhotos});
- // 한 사람이 지우는 동안 다른 사람이 추가하면 추가한 것만 남는다.
- const removed={...copy(base),dailyPhotos:{}};
- const added={...copy(base),dailyPhotos:{...left.dailyPhotos,...right.dailyPhotos}};
- for(const [l,r] of [[removed,added],[added,removed]]){
-  const result=mergeStates(left,l,r);
-  assert.equal(result.clashes,0);
-  assert.deepEqual(result.state.dailyPhotos,right.dailyPhotos);
- }
+test("together daily photos and places survive repair, sync, and concurrent merges", () => {
+ const { TOGETHER_OWNER } = require("./photos");
+ assert.equal(dailyKey("2026-12-28", TOGETHER_OWNER), "2026-12-28/함께");
+ assert.deepEqual(parseDailyKey("2026-12-28/함께"), { date: "2026-12-28", owner: "함께" });
+ const base = syncStatePlaces(createInitialState());
+ const withPlace = {
+  ...copy(base),
+  dailyPhotos: {
+   "2026-12-28/함께": { id: "tog1", note: "데이트", place: "서울 성수동" },
+   "2026-12-27/세현": { id: "solo1", note: "출근", place: "  판교  " },
+  },
+ };
+ const restored = readPayload(syncPayload(repairState(withPlace)), base.selectedId);
+ assert.deepEqual(restored.dailyPhotos["2026-12-28/함께"], { id: "tog1", note: "데이트", place: "서울 성수동" });
+ assert.deepEqual(restored.dailyPhotos["2026-12-27/세현"], { id: "solo1", note: "출근", place: "판교" });
+ // 메모 수정과 장소 수정이 다른 기기에서 동시에 일어나면 둘 다 보존된다.
+ const left = copy(restored), right = copy(restored);
+ left.dailyPhotos["2026-12-28/함께"].note = "카페 갔다";
+ right.dailyPhotos["2026-12-28/함께"].place = "성수동 어니언";
+ const merged = mergeStates(restored, left, right);
+ assert.equal(merged.clashes, 0);
+ assert.deepEqual(merged.state.dailyPhotos["2026-12-28/함께"], { id: "tog1", note: "카페 갔다", place: "성수동 어니언" });
 });
 
-function exifGps(little, latRef, latDms, lngRef, lngDms) {
- const b = Buffer.alloc(180), t = 16;
- const u16 = (v, o) => little ? b.writeUInt16LE(v, t + o) : b.writeUInt16BE(v, t + o);
- const u32 = (v, o) => little ? b.writeUInt32LE(v, t + o) : b.writeUInt32BE(v, t + o);
- b.write("Exif\0\0", 10, "latin1");
- b.write(little ? "II" : "MM", t, "latin1");
- u16(42, 2); u32(8, 4);
- // IFD0: 1 entry -> GPSInfo (0x8825) at offset 26
- u16(1, 8); u16(0x8825, 10); u16(4, 12); u32(1, 14); u32(26, 18);
- // GPS IFD at 26: 4 entries (4*12 + 2 = 50 -> data starts at 80)
- u16(4, 26);
- // 0x0001 LatRef
- u16(0x0001, 28); u16(2, 30); u32(2, 32); b.write(latRef + "\0", t + 36, "latin1");
- // 0x0002 Lat at 80
- u16(0x0002, 40); u16(5, 42); u32(3, 44); u32(80, 48);
- // 0x0003 LngRef
- u16(0x0003, 52); u16(2, 54); u32(2, 56); b.write(lngRef + "\0", t + 60, "latin1");
- // 0x0004 Lng at 104
- u16(0x0004, 64); u16(5, 66); u32(3, 68); u32(104, 72);
- const writeDms = (off, dms) => dms.forEach(([n, d], i) => { u32(n, off + i * 8); u32(d, off + i * 8 + 4); });
- writeDms(80, latDms);
- writeDms(104, lngDms);
- return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
-}
-
-test("readExifGps reads coordinates in both byte orders and ignores missing or invalid GPS", () => {
+test("readExifGps scans multi-EXIF buffers and validates TIFF type, count, and hemisphere refs", () => {
  const { readExifGps } = require("./photos");
- for (const little of [true, false]) {
-  // 서울 성수동 (37.54458, 127.05605)
-  const seoul = exifGps(little, "N", [[37, 1], [32, 1], [4049, 100]], "E", [[127, 1], [3, 1], [2178, 100]]);
-  const pt = readExifGps(seoul);
-  assert.ok(pt && Math.abs(pt[0] - 37.54458) < 0.001 && Math.abs(pt[1] - 127.05605) < 0.001);
- }
- // 남반구/서반구 (S, W)
- const sw = exifGps(true, "S", [[33, 1], [52, 1], [0, 1]], "W", [[70, 1], [39, 1], [0, 1]]);
- const swPt = readExifGps(sw);
- assert.ok(swPt && swPt[0] < -33 && swPt[1] < -70);
- assert.equal(readExifGps(new ArrayBuffer(0)), null);
- assert.equal(readExifGps(exif(true, "2026:05:03 10:00:00")), null);
+ // 첫 번째 Exif 블록에는 GPS가 없고 두 번째 Exif 블록에 GPS가 있는 멀티-EXIF 파일
+ const first = Buffer.from(exif(true, "2026:05:03 10:00:00"));
+ const second = Buffer.from(exifGps(true, "N", [[35, 1], [10, 1], [0, 1]], "E", [[129, 1], [4, 1], [0, 1]]));
+ const combined = Buffer.concat([first, second]);
+ const pt = readExifGps(combined.buffer.slice(combined.byteOffset, combined.byteOffset + combined.length));
+ assert.ok(pt && Math.abs(pt[0] - 35.16667) < 0.001 && Math.abs(pt[1] - 129.06667) < 0.001);
+
+ // 잘못된 LatRef(\0) 또는 RATIONAL count < 3, 분모 0은 거부한다.
+ const badRef = exifGps(true, "\0", [[37, 1], [30, 1], [0, 1]], "E", [[127, 1], [0, 1], [0, 1]]);
+ assert.equal(readExifGps(badRef), null);
+ const badDen = exifGps(true, "N", [[37, 0], [30, 1], [0, 1]], "E", [[127, 1], [0, 1], [0, 1]]);
+ assert.equal(readExifGps(badDen), null);
+ const badCountBuf = Buffer.from(exifGps(true, "N", [[37, 1], [30, 1], [0, 1]], "E", [[127, 1], [0, 1], [0, 1]]));
+ badCountBuf.writeUInt32LE(2, 16 + 44); // latEntry count = 2 (< 3)
+ assert.equal(readExifGps(badCountBuf.buffer.slice(badCountBuf.byteOffset, badCountBuf.byteOffset + badCountBuf.length)), null);
 });
 
-test("formatReversePlace and tripPlaceForDate format concise Korean and overseas places", () => {
- const { formatReversePlace, tripPlaceForDate } = require("./photos");
- assert.equal(formatReversePlace({ address: { country_code: "kr", city: "서울특별시", borough: "성동구", suburb: "성수동1가" } }), "서울 성수동1가");
- assert.equal(formatReversePlace({ address: { country_code: "kr", province: "전라남도", county: "구례군", town: "구례읍" } }), "전남 구례읍");
- assert.equal(formatReversePlace({ address: { country_code: "jp", country: "일본", city: "도쿄", suburb: "시부야" } }), "일본 도쿄");
- assert.equal(formatReversePlace({ countryCode: "KR", principalSubdivision: "부산광역시", locality: "해운대구" }), "부산 해운대구");
- assert.equal(formatReversePlace(null), "");
- const trips = [{ name: "구례 봄여행", province: "전남", municipality: "구례군", basic: { travelDate: "2026-05-03" }, days: [{ items: [] }, { items: [] }] }];
- assert.equal(tripPlaceForDate(trips, "2026-05-03"), "전남 구례군");
- assert.equal(tripPlaceForDate(trips, "2026-05-04"), "전남 구례군");
- assert.equal(tripPlaceForDate(trips, "2026-05-05"), "");
-});
-
-test("together daily photos and places survive repair, sync, and concurrent merges", () => {
- const { TOGETHER_OWNER } = require("./photos");
- assert.equal(dailyKey("2026-12-28", TOGETHER_OWNER), "2026-12-28/함께");
- assert.deepEqual(parseDailyKey("2026-12-28/함께"), { date: "2026-12-28", owner: "함께" });
- const base = syncStatePlaces(createInitialState());
- const withPlace = {
-  ...copy(base),
-  dailyPhotos: {
-   "2026-12-28/함께": { id: "tog1", note: "데이트", place: "서울 성수동" },
-   "2026-12-27/세현": { id: "solo1", note: "출근", place: "  판교  " },
-  },
- };
- const restored = readPayload(syncPayload(repairState(withPlace)), base.selectedId);
- assert.deepEqual(restored.dailyPhotos["2026-12-28/함께"], { id: "tog1", note: "데이트", place: "서울 성수동" });
- assert.deepEqual(restored.dailyPhotos["2026-12-27/세현"], { id: "solo1", note: "출근", place: "판교" });
- // 메모 수정과 장소 수정이 다른 기기에서 동시에 일어나면 둘 다 보존된다.
- const left = copy(restored), right = copy(restored);
- left.dailyPhotos["2026-12-28/함께"].note = "카페 갔다";
- right.dailyPhotos["2026-12-28/함께"].place = "성수동 어니언";
- const merged = mergeStates(restored, left, right);
- assert.equal(merged.clashes, 0);
- assert.deepEqual(merged.state.dailyPhotos["2026-12-28/함께"], { id: "tog1", note: "카페 갔다", place: "성수동 어니언" });
+test("formatReversePlace keeps districts and cities that share a prefix with their province or country", () => {
+ const { formatReversePlace } = require("./photos");
+ assert.equal(formatReversePlace({ countryCode: "KR", principalSubdivision: "부산광역시", locality: "부산진구" }), "부산 부산진구");
+ assert.equal(formatReversePlace({ countryCode: "KR", principalSubdivision: "제주특별자치도", locality: "제주시" }), "제주 제주시");
+ assert.equal(formatReversePlace({ address: { country_code: "kr", city: "서울특별시", borough: "중구", neighbourhood: "서울역" } }), "서울 서울역");
+ assert.equal(formatReversePlace({ address: { country_code: "mx", country: "멕시코", city: "멕시코시티" } }), "멕시코 멕시코시티");
 });
