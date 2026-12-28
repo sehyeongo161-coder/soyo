@@ -35,6 +35,50 @@ function groupDaily(dailyPhotos) {
 }
 
 const isPhoto = x => x !== null && typeof x === "object" && typeof x.id === "string" && x.id.length > 0;
+// 댓글은 하루 사진 기록 밖에 사진번호(편집본이면 원래 번호)별로 둔다. 사진·메모 수정이나 칸 이동과 섞이지 않는다.
+const MAX_COMMENTS = 100;
+const dailyPhotoIds = dailyPhotos => new Set(Object.values(dailyPhotos || {}).filter(isPhoto).map(p => p.editOf || p.id));
+function cleanComment(x) {
+  if (!x || typeof x.id !== "string" || !/^[a-z0-9]+$/i.test(x.id) || !PHOTO_OWNERS.includes(x.by) || !Number.isFinite(x.at)) return null;
+  const text = typeof x.text === "string" ? x.text.trim().slice(0, 200).trim() : "";
+  return text ? {id: x.id, by: x.by, text, at: x.at} : null;
+}
+function cleanComments(value) {
+  const out = {};
+  for (const [photo, list] of Object.entries(value !== null && typeof value === "object" && !Array.isArray(value) ? value : {})) {
+    if (!/^[a-z0-9]+$/i.test(photo) || !Array.isArray(list)) continue;
+    const seen = new Set();
+    const kept = list.map(cleanComment).filter(x => x && !seen.has(x.id) && seen.add(x.id));
+    if (kept.length) out[photo] = kept;
+  }
+  return out;
+}
+// 빈 목록이면 필드 자체를 없앤다.
+function withComments(state, photoComments) {
+  const next = {...state, photoComments};
+  if (!Object.keys(photoComments).length) delete next.photoComments;
+  return next;
+}
+const commentsOf = (state, photo) => Object.hasOwn(state.photoComments || {}, photo) ? state.photoComments[photo] : [];
+function addComment(state, photo, comment) {
+  const clean = cleanComment(comment), list = commentsOf(state, photo);
+  if (!clean || !dailyPhotoIds(state.dailyPhotos).has(photo) || list.length >= MAX_COMMENTS || list.some(x => x.id === clean.id)) return state;
+  return withComments(state, {...state.photoComments, [photo]: [...list, clean]});
+}
+function removeComment(state, photo, id) {
+  const list = commentsOf(state, photo), kept = list.filter(x => x.id !== id);
+  if (kept.length === list.length) return state;
+  const photoComments = {...state.photoComments, [photo]: kept};
+  if (!kept.length) delete photoComments[photo];
+  return withComments(state, photoComments);
+}
+function pruneComments(state) {
+  if (state.photoComments === undefined) return state;
+  const photos = dailyPhotoIds(state.dailyPhotos), entries = Object.entries(state.photoComments);
+  const kept = entries.filter(([photo, list]) => photos.has(photo) && list.length);
+  if (entries.length && kept.length === entries.length) return state;
+  return withComments(state, Object.fromEntries(kept));
+}
 const tripPhotos = trip => Array.isArray(trip?.photos) ? trip.photos.filter(isPhoto) : [];
 const photoOwner = photo => PHOTO_OWNERS.includes(photo?.owner) ? photo.owner : "";
 const photosOf = (trip, owner = ALL_PHOTOS) => tripPhotos(trip).filter(p => owner === ALL_PHOTOS || photoOwner(p) === owner);
@@ -362,4 +406,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments};

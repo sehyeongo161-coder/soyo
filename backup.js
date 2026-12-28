@@ -1,4 +1,4 @@
-const { parseDailyKey } = require("./photos");
+const { parseDailyKey, cleanComments } = require("./photos");
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const hasId = x => isObject(x) && typeof x.id === "string" && x.id.length > 0;
 const scalar = x => x === null || typeof x !== "object";
@@ -114,6 +114,10 @@ function repairState(state) {
         const editOf = typeof p.editOf === "string" && /^[a-z0-9]+$/i.test(p.editOf) && p.editOf !== p.id ? p.editOf : "";
         return [key, { id: p.id, note: typeof p.note === "string" ? p.note.slice(0, 100) : "", ...(place ? { place } : {}), ...(editOf ? { editOf } : {}) }];
       }));
+  }
+  if (out.photoComments !== undefined) {
+    out.photoComments = cleanComments(out.photoComments);
+    if (!Object.keys(out.photoComments).length) delete out.photoComments;
   }
   if (out.visitedCities !== undefined) out.visitedCities = Array.isArray(out.visitedCities) ? out.visitedCities.filter(x => typeof x === "string" && x) : [];
   if (out.visitedCityMeta !== undefined) out.visitedCityMeta = Object.fromEntries(Object.entries(isObject(out.visitedCityMeta) ? out.visitedCityMeta : {})

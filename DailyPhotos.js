@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
 import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
@@ -16,6 +17,7 @@ import {
   createEditedPreview,
 } from "./photoStore";
 const { dated } = require("./model");
+const { makeId } = require("./seed");
 const {
   photoIds,
   MAX_PHOTOS,
@@ -28,9 +30,12 @@ const {
   groupDaily,
   tripPlaceForDate,
   planDailyBatch,
+  MAX_COMMENTS,
+  dailyPhotoIds,
 } = require("./photos");
 
 const WEB = Platform.OS === "web";
+const authorKey = "soyo.comment-author.v1";
 // 아이폰 Safari는 글자가 16보다 작은 입력칸을 누르면 화면을 확대한다.
 const inputSize = size => (WEB ? 16 : size);
 const pad = n => String(n).padStart(2, "0");
@@ -189,7 +194,70 @@ async function placeWithin(promise, ms) {
   }
 }
 
-function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today, drafts }) {
+const commentTime = at => {
+  const d = new Date(at);
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, getLatest, onAdd, onRemove } }) {
+  // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 댓글이 남도록 화면 전체의 보관함에도 적어 둔다.
+  const [text, setText] = useState(() => drafts.get(photo) || "");
+  const [confirmId, setConfirmId] = useState("");
+  const [error, setError] = useState("");
+  const ready = !!text.trim() && !!author;
+
+  const type = value => {
+    drafts.set(photo, value);
+    setText(value);
+    setError("");
+  };
+  const submit = () => {
+    if (!ready) return;
+    const latest = getLatest();
+    if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError("그사이 사진이 바뀌어 댓글을 남기지 못했어요.");
+    if ((latest.photoComments?.[photo]?.length || 0) >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
+    onAdd(photo, { id: makeId(), by: author, text: text.trim(), at: Date.now() });
+    type("");
+  };
+
+  return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
+    <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
+    {list.map((comment, index) => <View key={comment.id} style={{ gap: 2 }}>
+      <View style={{ ...row, flexWrap: "wrap" }}>
+        <Text style={label(13)}>{comment.by}</Text>
+        <Text style={{ fontSize: 12, fontWeight: "600", color: c.gray, flex: 1 }}>{commentTime(comment.at)}</Text>
+        {confirmId !== comment.id && <TossPressable accessibilityLabel={`${who} 댓글 ${index + 1} 삭제`}
+          onPress={() => setConfirmId(comment.id)} style={tapArea}>
+          <Text style={label(12, c.inkSub)}>삭제</Text>
+        </TossPressable>}
+      </View>
+      <Text style={{ fontSize: 14, lineHeight: 20, color: c.ink, ...(WEB ? { overflowWrap: "anywhere" } : {}) }}>{comment.text}</Text>
+      {confirmId === comment.id && <View style={{ ...row, justifyContent: "flex-end" }}>
+        <Text style={{ ...label(13), flex: 1 }}>지울까요?</Text>
+        <TossButton small title="취소" onPress={() => setConfirmId("")} />
+        <TossButton small danger title="삭제" onPress={() => onRemove(photo, comment.id)} />
+      </View>}
+    </View>)}
+    <View style={{ ...row, gap: 6 }}>
+      {PHOTO_OWNERS.map(name => {
+        const active = author === name;
+        return <TossPressable key={name} accessibilityLabel={`${who} 댓글 작성자 ${name}`} accessibilityState={{ selected: active }}
+          onPress={() => chooseAuthor(name)} style={{ ...tapArea, borderRadius: 8, backgroundColor: active ? c.gold : c.surfaceTint }}>
+          <Text style={label(12, active ? c.ink : c.inkSub)}>{name}</Text>
+        </TossPressable>;
+      })}
+    </View>
+    <View style={row}>
+      <TextInput accessibilityLabel={who + " 댓글"} placeholder="댓글을 남겨 보세요" placeholderTextColor={c.gray}
+        value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
+      <TossButton small title="남기기" disabled={!ready} onPress={submit} />
+    </View>
+    {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+  </View>;
+}
+
+function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today, drafts, comments, commentTools }) {
   const [note, setNote] = useState(() => drafts.get(photoId(entry))?.note ?? (entry?.note || ""));
   const [place, setPlace] = useState(() => drafts.get(photoId(entry))?.place ?? (entry?.place || ""));
   const [pendingPhoto, setPendingPhoto] = useState(null);
@@ -471,17 +539,31 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         </TossPressable>
       )}
       {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+      {entry && !pendingPhoto && <Comments key={photoId(entry)} photo={photoId(entry)} who={owner || "미분류"}
+        list={comments?.[photoId(entry)] || []} tools={commentTools} />}
     </>}
   </View>;
 }
 
-export default function DailyPhotos({ entries, canDownload, uploads, getData, getLatest, onChange, onEditingChange }) {
+export default function DailyPhotos({ entries, canDownload, uploads, getData, getLatest, onChange, onEditingChange, comments, onAddComment, onRemoveComment }) {
   const [today, setToday] = useState(() => localDay());
   const [date, select] = useState(today);
   const [recap, setRecap] = useState(false);
   const [drafts] = useState(() => new Map());
+  const [commentDrafts] = useState(() => new Map());
   // 저장하지 않은 글은 보고 있는 날짜 안에서만 지킨다.
-  useEffect(() => { drafts.clear(); }, [date, recap, drafts]);
+  useEffect(() => { drafts.clear(); commentDrafts.clear(); }, [date, recap, drafts, commentDrafts]);
+  // 댓글 작성자는 이 기기에서 마지막으로 고른 사람이다. 저장소를 못 써도 화면은 그대로 쓴다.
+  const [author, setAuthor] = useState("");
+  useEffect(() => {
+    AsyncStorage.getItem(authorKey)
+      .then(saved => { if (PHOTO_OWNERS.includes(saved)) setAuthor(chosen => chosen || saved); })
+      .catch(() => {});
+  }, []);
+  const chooseAuthor = name => {
+    setAuthor(name);
+    AsyncStorage.setItem(authorKey, name).catch(() => {});
+  };
   const [view, setView] = useState(ALL_PHOTOS);
   const [conflictMsg, setConflictMsg] = useState("");
   const [batchNotice, setBatchNotice] = useState({ ok: "", error: "" });
@@ -824,6 +906,8 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     }
   };
 
+  const commentTools = { author, chooseAuthor, drafts: commentDrafts, getLatest, onAdd: onAddComment, onRemove: onRemoveComment };
+
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
     <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 18 }}>
       <Strip title={recap ? "이달의 앨범" : "우리의 사진일기"} code={recap ? "PHOTO ALBUM" : "PHOTO DIARY"} icon="camera" color={c.coral}/>
@@ -1102,7 +1186,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
         return <DayCard
           key={slotKey}
-          {...{ date, owner, slotKey, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, drafts }}
+          {...{ date, owner, slotKey, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, drafts, comments, commentTools }}
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}

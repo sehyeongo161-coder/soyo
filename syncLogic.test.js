@@ -319,3 +319,29 @@ test("a storage event from an old tab puts the second photo back once",async()=>
  held({key:'key',newValue:packLocal({...plain,dailyPhotos:{[slot]:X}})});held({key:'key',newValue:JSON.stringify({...plain,dailyPhotos:{[slot]:X}})});
  assert.deepEqual(pending.current.value.dailyPhotos,{[slot]:X});
 });
+
+test("comments written back by an old tab are replaced with the last known ones",()=>{
+ const plain=require('./model').syncStatePlaces(createInitialState()),slot='2026-05-01/세현';
+ const said=id=>({id,by:'세현',text:id,at:1});
+ const last={...plain,dailyPhotos:{[slot]:{id:'x1',note:''},[slot+'/y1']:{id:'y1',note:''}},photoComments:{x1:[said('new')],y1:[said('second')]}};
+ // 구버전 탭은 옛 댓글을 그대로 두고 두 번째 사진 표시만 남긴다.
+ const old=JSON.stringify({...last,photoComments:{x1:[said('stale')]},dailyPhotos:{...last.dailyPhotos,'extra-slots':{}}});
+ const read=unpackLocal(old,last);
+ assert.deepEqual([read.repaired,read.state.photoComments],[true,last.photoComments]);
+ // 마지막에 댓글이 없었으면 옛 댓글을 되살리지 않는다.
+ const none={...last};delete none.photoComments;
+ assert.equal('photoComments' in unpackLocal(old,none).state,false);
+ // 구버전 탭에서 지운 사진의 댓글은 따라 지운다.
+ const dropped=unpackLocal(JSON.stringify({...last,dailyPhotos:{[slot]:{id:'x1',note:''},'extra-slots':{}}}),last);
+ assert.deepEqual(dropped.state.photoComments,{x1:[said('new')]});
+ // 새 앱의 저장본은 댓글 삭제까지 그대로 따른다.
+ const deleted=unpackLocal(packLocal(none),last);
+ assert.deepEqual([deleted.repaired,'photoComments' in deleted.state],[false,false]);
+ // 다시 열 때는 따로 적어 둔 값을 쓰고, 그것이 없으면 저장본을 둔다.
+ const side={dailyPhotos:JSON.parse(packExtras(last)).dailyPhotos,photoComments:JSON.parse(JSON.stringify(last.photoComments))};
+ assert.deepEqual(unpackLocal(old,side).state.photoComments,last.photoComments);
+ assert.deepEqual(unpackLocal(old,{photoComments:null}).state.photoComments,{x1:[said('stale')]});
+ // 두 번째 사진 표시까지 없는 더 옛 저장본도 사진과 댓글을 함께 되돌린다.
+ const older=unpackLocal(JSON.stringify({...plain,dailyPhotos:{[slot]:{id:'x1',note:''}}}),side);
+ assert.deepEqual(older.state.photoComments,last.photoComments);
+});

@@ -373,3 +373,34 @@ test("a deleted photo stays deleted when the slot it was moved to is taken", () 
   const noted = run(base, deleted, { [day + "/세현"]: { ...B, note: "수정" } });
   assert.deepEqual(Object.values(noted).map(p => p.id).sort(), ["a1", "b1"]);
 });
+
+const said=(id,at)=>({id,by:"장금",text:"댓글 "+id,at});
+const slot="2026-05-01/세현";
+const talk=(...list)=>({...start(),dailyPhotos:{[slot]:{id:"p1",note:""}},...(list.length?{photoComments:{p1:list}}:{})});
+// 어느 기기에서 합쳐도 같아야 한다.
+const both=(b,l,r)=>{
+ const a=mergeStates(b,l,r),z=mergeStates(b,r,l);
+ assert.equal(a.clashes,0);
+ assert.deepEqual(a.state.photoComments,z.state.photoComments);
+ assert.deepEqual(a.state.dailyPhotos,z.state.dailyPhotos);
+ return a.state;
+};
+
+test("comments from both devices are kept and deletions are respected",()=>{
+ const x=said("x",1),y=said("y",3),z=said("z",2);
+ assert.deepEqual(both(talk(),talk(y),talk(z)).photoComments,{p1:[z,y]});
+ assert.deepEqual(both(talk(x),talk(),talk(x,y)).photoComments,{p1:[y]});
+ assert.equal("photoComments" in both(talk(x),talk(),talk(x)),false);
+});
+
+test("deleting or replacing a photo drops its comments, and reviving it brings them back",()=>{
+ const x=said("x",1),y=said("y",2),base=talk(x);
+ const deleted={...start(),dailyPhotos:{}};
+ const removed=both(base,deleted,talk(x,y));
+ assert.deepEqual(removed.dailyPhotos,{});
+ assert.equal("photoComments" in removed,false);
+ const edited={...talk(x,y),dailyPhotos:{[slot]:{id:"p1",note:"고침"}}};
+ assert.deepEqual(both(base,deleted,edited).photoComments,{p1:[x,y]});
+ const replaced={...start(),dailyPhotos:{[slot]:{id:"p9",note:""}}};
+ assert.equal("photoComments" in both(base,replaced,talk(x,y)),false);
+});

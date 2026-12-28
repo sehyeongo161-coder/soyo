@@ -3,7 +3,7 @@ const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
-const {hasExtraDaily,parseDailyKey}=require("./photos");
+const {hasExtraDaily,parseDailyKey,cleanComments,withComments,pruneComments}=require("./photos");
 let pristineSignatures;
 function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
@@ -24,7 +24,9 @@ function decideSharedSync(local,remote,base,pristine=false) {
   return pristine&&["choose","push","conflict"].includes(choice)?"pull":choice;
 }
 // 한 칸에 사진이 두 장인 기록은 v11로 저장한다. 두 번째 사진을 모르는 v10 앱이 읽어 지우고 덮어쓰지 못하게 한다.
-function syncPayload(state, version = hasExtraDaily(state?.dailyPhotos) ? 11 : 10) {
+// 댓글이 있으면 v12다. v11 이하 앱은 댓글을 버리고 덮어쓰므로 읽기를 거부해야 한다.
+const hasComments=state=>Object.keys(state?.photoComments||{}).length>0;
+function syncPayload(state, version = hasComments(state) ? 12 : hasExtraDaily(state?.dailyPhotos) ? 11 : 10) {
   validateState(state);
   const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
   const citySet = new Set(
@@ -86,6 +88,8 @@ function syncPayload(state, version = hasExtraDaily(state?.dailyPhotos) ? 11 : 1
       ? state.destinations.map(t => t.id === state.featuredTripId ? { ...t, isFeaturedTrip: true } : t)
       : state.destinations,
     ...(state.dailyPhotos ? { dailyPhotos: state.dailyPhotos } : {}),
+    // 사진 순서를 고정해 같은 댓글이면 기기마다 같은 글이 되게 한다.
+    ...(version === 12 && hasComments(state) ? { photoComments: Object.fromEntries(Object.keys(state.photoComments).sort().map(k => [k, state.photoComments[k]])) } : {}),
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
   };
@@ -113,31 +117,39 @@ function comparePayloads(state,local,remote,baseline) {
 function readPayload(payload,selectedId) {
   if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
   const parsed=JSON.parse(payload);
-  const normalized=parsed&&[8,9,10,11].includes(parsed.version)?{...parsed,version:7}:parsed;
+  const normalized=parsed&&[8,9,10,11,12].includes(parsed.version)?{...parsed,version:7}:parsed;
   return validateState(repairState({...normalized,selectedId}));
 }
 // 한 칸 두 장을 모르는 구버전 탭은 두 번째 사진과 이 표시를 함께 지우고 저장한다. 표시가 없으면 사용자가 지운 것이 아니다.
 const EXTRA_MARK="extra-slots";
+// 댓글을 모르는 구버전 탭은 댓글 필드를 옛 내용 그대로 되쓴다. 이 표시가 없으면 저장본의 댓글을 믿지 않는다.
+const COMMENT_MARK="photo-comments";
 function packLocal(state) {
-  return JSON.stringify(state.dailyPhotos?{...state,dailyPhotos:{...state.dailyPhotos,[EXTRA_MARK]:{}}}:state);
+  return JSON.stringify(state.dailyPhotos?{...state,dailyPhotos:{...state.dailyPhotos,[EXTRA_MARK]:{},[COMMENT_MARK]:{}}}:state);
 }
 // 새 앱이 마지막으로 저장한 두 번째 사진만 따로 적어 둔다. 앱을 닫은 사이 사라진 것이 삭제인지 구버전의 누락인지 구분한다.
 function packExtras(state) {
   return JSON.stringify({dailyPhotos:Object.fromEntries(Object.entries(state.dailyPhotos||{}).filter(([key])=>parseDailyKey(key)?.extra))});
 }
-// 기기 저장본을 읽는다. 구버전 탭이 저장했으면 거기서 사라진 두 번째 사진을 마지막으로 알던 저장본(base)에서 되돌린다.
+// 기기 저장본을 읽는다. 구버전 탭이 저장했으면 거기서 사라진 두 번째 사진과 댓글을 마지막으로 알던 저장본(base)에서 되돌린다.
 function unpackLocal(raw,base) {
   const parsed=JSON.parse(raw);
-  const state=syncStatePlaces(validateState(repairState(parsed)));
-  if(parsed.dailyPhotos?.[EXTRA_MARK]||!hasExtraDaily(base?.dailyPhotos))return {state,repaired:false};
-  const dailyPhotos={...state.dailyPhotos},photo=x=>x.editOf||x.id;
-  const known=new Set(Object.values(dailyPhotos).flatMap(x=>[x.id,photo(x)]));
-  let repaired=false;
-  for(const [key,entry] of Object.entries(base.dailyPhotos)) {
-    if(!parseDailyKey(key)?.extra||dailyPhotos[key]||known.has(entry.id)||known.has(photo(entry)))continue;
-    dailyPhotos[key]=entry;repaired=true;
+  let state=syncStatePlaces(validateState(repairState(parsed))),repaired=false;
+  if(!parsed.dailyPhotos?.[EXTRA_MARK]&&hasExtraDaily(base?.dailyPhotos)) {
+    const dailyPhotos={...state.dailyPhotos},photo=x=>x.editOf||x.id;
+    const known=new Set(Object.values(dailyPhotos).flatMap(x=>[x.id,photo(x)]));
+    for(const [key,entry] of Object.entries(base.dailyPhotos)) {
+      if(!parseDailyKey(key)?.extra||dailyPhotos[key]||known.has(entry.id)||known.has(photo(entry)))continue;
+      dailyPhotos[key]=entry;repaired=true;
+    }
+    if(repaired)state={...state,dailyPhotos};
   }
-  return repaired?{state:{...state,dailyPhotos},repaired}:{state,repaired};
+  // base.photoComments가 null이면 마지막 댓글을 알 수 없어 저장본을 그대로 둔다.
+  if(!parsed.dailyPhotos?.[COMMENT_MARK]&&base&&base.photoComments!==null) {
+    const next=pruneComments(withComments(state,cleanComments(base.photoComments)));
+    if(JSON.stringify(next.photoComments||{})!==JSON.stringify(state.photoComments||{})) { state=next;repaired=true; }
+  }
+  return {state,repaired};
 }
 // 내용이 깨져 읽을 수 없는 저장본도 '이 기기 기준으로 저장'으로 교체할 수 있게 겉 정보만 읽는다.
 function recordEnvelope(value) {

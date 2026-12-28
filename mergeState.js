@@ -1,4 +1,4 @@
-const { extraDailyKey } = require("./photos");
+const { extraDailyKey, dailyPhotoIds, withComments } = require("./photos");
 // 두 기기(또는 두 탭)의 수정을 마지막 공통 저장본(base) 기준으로 합친다.
 // 한쪽만 고친 값은 그 값을, 양쪽이 같은 값을 다르게 고쳤으면 local을 쓰고 clashes에 센다.
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -261,6 +261,23 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
   keepDisplacedPhotos(deduped, bMap, lMap, rMap, stats);
   return deduped;
 }
+// 댓글은 고치지 않으므로 새로 단 것은 남기고 어느 한쪽이 지운 것은 지운다.
+// 사진이 없는 쪽은 댓글을 지운 것이 아니라서 기준과 같게 본다. 병합에서 사진이 되살아나면 댓글도 돌아온다.
+function mergeComments(base, local, remote, dailyPhotos) {
+  const [, localMap, remoteMap] = restoreEditOf([base.dailyPhotos, local.dailyPhotos, remote.dailyPhotos]);
+  const sides = [[local, dailyPhotoIds(localMap)], [remote, dailyPhotoIds(remoteMap)]];
+  const out = {};
+  for (const photo of [...dailyPhotoIds(dailyPhotos)].sort()) {
+    const listOf = state => new Map((state.photoComments?.[photo] || []).map(x => [x.id, x]));
+    const before = listOf(base);
+    const [mine, theirs] = sides.map(([state, photos]) => photos.has(photo) ? listOf(state) : before);
+    const list = [...new Map([...mine, ...theirs]).values()]
+      .filter(x => (mine.has(x.id) && theirs.has(x.id)) || !before.has(x.id))
+      .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    if (list.length) out[photo] = list;
+  }
+  return out;
+}
 function mergeStates(base, local, remote) {
   const stats = { clashes: 0, moved: 0 };
   const destinations = mergeArray(base.destinations, local.destinations, remote.destinations, stats);
@@ -272,6 +289,7 @@ function mergeStates(base, local, remote) {
     const dp = mergeDailyPhotos(base.dailyPhotos, local.dailyPhotos, remote.dailyPhotos, stats);
     if (dp === undefined) delete state.dailyPhotos; else state.dailyPhotos = dp;
   }
+  const comments = mergeComments(base, local, remote, state.dailyPhotos);
   if (base.visitedCityMeta !== undefined || local.visitedCityMeta !== undefined || remote.visitedCityMeta !== undefined) {
     const metaValue = mergeVisitedCityMeta(base.visitedCityMeta, local.visitedCityMeta, remote.visitedCityMeta, stats);
     if (metaValue === undefined) delete state.visitedCityMeta; else state.visitedCityMeta = metaValue;
@@ -284,6 +302,6 @@ function mergeStates(base, local, remote) {
     state.featuredTripId = state.destinations.some(t => t.id === id) ? id : null;
   }
   if (!state.destinations.some(t => t.id === state.selectedId)) state.selectedId = state.destinations[0].id;
-  return { state, clashes: stats.clashes, movedPhotos: stats.moved };
+  return { state: withComments(state, comments), clashes: stats.clashes, movedPhotos: stats.moved };
 }
 module.exports = { mergeStates };

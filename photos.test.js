@@ -690,3 +690,41 @@ test("planDailyBatch treats a slot holding only its second photo as occupied", (
   assert.equal(first.willUpload, true);
   assert.equal(second.duplicate, true);
 });
+
+const said=(id,at=1,text="댓글 "+id,by="세현")=>({id,by,text,at});
+const commented=()=>({...syncStatePlaces(createInitialState()),dailyPhotos:{"2026-12-27/세현":{id:"p2",note:"",editOf:"p1"}}});
+
+test("comments attach to the logical photo, respect the cap, and go away with the photo",()=>{
+ const {addComment,removeComment,pruneComments,MAX_COMMENTS}=require("./photos");
+ const state=commented(),one=addComment(state,"p1",said("c1",1,"  좋다  "));
+ assert.deepEqual(one.photoComments,{p1:[said("c1",1,"좋다")]});
+ for(const [photo,comment] of [["p2",said("c2")],["p1",said("c2",1,"   ")],["p1",said("c2",1,"x","함께")],["p1",said("c1")]])assert.equal(addComment(one,photo,comment),one);
+ assert.equal(addComment(one,"p1",said("c2",2,"가".repeat(300))).photoComments.p1[1].text.length,200);
+ let full=state;
+ for(let i=0;i<MAX_COMMENTS;i++)full=addComment(full,"p1",said("n"+i,i));
+ assert.equal(full.photoComments.p1.length,100);
+ assert.equal(addComment(full,"p1",said("over")),full);
+ assert.equal(removeComment(one,"p1","none"),one);
+ assert.equal("photoComments" in removeComment(one,"p1","c1"),false);
+ assert.equal(pruneComments(one),one);
+ assert.equal(pruneComments(state),state);
+ assert.equal("photoComments" in pruneComments({...one,dailyPhotos:{}}),false);
+});
+
+test("repairState keeps only valid comments without pruning orphans",()=>{
+ const state=commented(),good={...state,photoComments:{p1:[said("c1")],gone:[said("c2")]}};
+ assert.equal(repairState(good),good);
+ const bad={...state,photoComments:{p1:[said("c1"),said("c1",2),said("c/2"),said("c3",1," "),said("c4",1,"x","누구"),{...said("c5"),at:"1"},null],"a/b":[said("c6")],p3:[],p4:"x"}};
+ assert.deepEqual(repairState(bad).photoComments,{p1:[said("c1")]});
+ for(const photoComments of [{},[],"x",null])assert.equal("photoComments" in repairState({...state,photoComments}),false);
+});
+
+test("comments are written as v12 so that older apps refuse them",()=>{
+ const state=commented(),withOne={...state,photoComments:{p1:[said("c1")]}};
+ assert.equal(JSON.parse(syncPayload(state)).version,10);
+ assert.equal(JSON.parse(syncPayload({...state,photoComments:{}})).version,10);
+ const payload=syncPayload(withOne);
+ assert.equal(JSON.parse(payload).version,12);
+ assert.deepEqual(readPayload(payload,state.selectedId).photoComments,withOne.photoComments);
+ for(const version of [9,10,11])assert.equal(JSON.parse(syncPayload(withOne,version)).photoComments,undefined);
+});

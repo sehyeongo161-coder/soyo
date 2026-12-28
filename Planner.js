@@ -52,7 +52,7 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, addComment, removeComment, pruneComments } = require("./photos");
 const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
 function mergeTab(base, current, external) {
@@ -71,8 +71,11 @@ const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
 const extrasKey = "soyo.local.extra-photos.v1";
+// 구버전 앱이 extrasKey를 덮어쓰므로 댓글은 따로 적어 둔다.
+const commentsKey = "soyo.local.photo-comments.v1";
 async function saveLocal(state) {
   await AsyncStorage.setItem(extrasKey, packExtras(state));
+  await AsyncStorage.setItem(commentsKey, JSON.stringify(state.photoComments || {}));
   await AsyncStorage.setItem(key, packLocal(state));
 }
 const footprintsBackupKey = "soyo.footprints.backup.v1";
@@ -265,9 +268,10 @@ function Planner() {
         const v2 = await AsyncStorage.getItem(key);
         const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
         if (v2) {
-          // 앱을 닫아 둔 사이 구버전 탭이 저장했을 수 있어, 새 앱이 마지막으로 적어 둔 두 번째 사진과 견줘 읽는다.
-          let base = null;
-          try { base = JSON.parse(await AsyncStorage.getItem(extrasKey)); } catch {}
+          // 앱을 닫아 둔 사이 구버전 탭이 저장했을 수 있어, 새 앱이 마지막으로 적어 둔 두 번째 사진·댓글과 견줘 읽는다.
+          const base = { photoComments: null };
+          try { base.dailyPhotos = JSON.parse(await AsyncStorage.getItem(extrasKey))?.dailyPhotos; } catch {}
+          try { base.photoComments = JSON.parse(await AsyncStorage.getItem(commentsKey)); } catch {}
           const initial = unpackLocal(v2, base).state; commonStored.current = initial; set(initial); return;
         }
         const v1 = await AsyncStorage.getItem(legacyKey);
@@ -410,7 +414,7 @@ function Planner() {
     await work;
     return next;
   }
-  if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey]} />;
+  if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey, commentsKey]} />;
   if (cloud.access === "locked") return <PasswordScreen login={cloud.login} />;
   if (!data || cloud.access === "checking") return <View style={{
     flex: 1,
@@ -1274,6 +1278,9 @@ function Planner() {
       return pending ? mergeStates(pending.base, latestData.current, pending.value).state : latestData.current;
     }}
     onEditingChange={handleDailyEditingChange}
+    comments={data.photoComments}
+    onAddComment={(photo, comment) => set(current => addComment(current, photo, comment))}
+    onRemoveComment={(photo, id) => set(current => removeComment(current, photo, id))}
     onChange={(changes, validate) => set(current => {
       if (validate && !validate(current.dailyPhotos || {})) return current;
       const dailyPhotos = { ...current.dailyPhotos };
@@ -1281,7 +1288,7 @@ function Planner() {
         if (entry) dailyPhotos[k] = entry;
         else delete dailyPhotos[k];
       }
-      return { ...current, dailyPhotos };
+      return pruneComments({ ...current, dailyPhotos });
     })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
@@ -1467,7 +1474,7 @@ class ErrorBoundary extends React.Component {
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     return this.state.failed
-      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey]} onRetry={() => this.setState({ failed: false })} />
+      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey, commentsKey]} onRetry={() => this.setState({ failed: false })} />
       : this.props.children;
   }
 }
