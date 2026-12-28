@@ -24,13 +24,14 @@ const timeOf = photos => {
 };
 
 const NAMES_KEY = "soyo.spot-names.v1";
+const readNames = () => AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw)).catch(() => null)
+  .then(saved => saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
 // 일정에 없는 지점의 이름은 볼 때 찾아 이 기기에만 기억한다. 공동 기록에 나중에 써넣으면 그사이 상대가 지운 사진이 되살아난다.
 function useSpotNames(sections) {
   const [names, setNames] = useState(null);
   useEffect(() => {
     let alive = true;
-    AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw)).catch(() => null)
-      .then(saved => { if (alive) setNames(saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {}); });
+    readNames().then(saved => { if (alive) setNames(saved); });
     return () => { alive = false; };
   }, []);
   const ready = !!names;
@@ -39,7 +40,10 @@ function useSpotNames(sections) {
     if (!ready || !wanted) return undefined;
     let alive = true;
     (async () => {
-      const known = await AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw) || {}).catch(() => ({}));
+      // 다른 탭이 먼저 찾아 둔 이름도 화면에 반영한다.
+      const known = await readNames();
+      if (!alive) return;
+      setNames({ ...known });
       for (const spot of new Set(wanted.split("|"))) {
         if (known[spot]) continue;
         const name = String(await reverseGeocode(spot.split(",").map(Number)).catch(() => "") || "").slice(0, 60);
