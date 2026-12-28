@@ -145,3 +145,39 @@ test("rotating left inverts rotating right, and 16:9 falls back to free on a qua
   const held = dragCrop(quarter.crop, "se", 0, 0, 10000, 1000, "free");
   for (const k of ["x", "y", "w", "h"]) assert.ok(Math.abs(held[k] - quarter.crop[k]) < 1e-9, k);
 });
+
+test("hasPhotoEdit checks rotation and crop threshold boundaries and defaultPhotoEdit restores cleanly", () => {
+  // null/undefined/빈 객체와 360도 배수 회전은 편집 없음으로 본다.
+  assert.equal(hasPhotoEdit(null), false);
+  assert.equal(hasPhotoEdit(undefined), false);
+  assert.equal(hasPhotoEdit({}), false);
+  assert.equal(hasPhotoEdit({ rotation: 360, aspect: "free", crop: { x: 0, y: 0, w: 1, h: 1 } }), false);
+  assert.equal(hasPhotoEdit({ rotation: -360, aspect: "1:1", crop: { x: 0, y: 0, w: 1, h: 1 } }), false);
+
+  for (const deg of [90, -90, 180, 270]) {
+    assert.equal(hasPhotoEdit({ ...defaultPhotoEdit(), rotation: deg }), true, `rotation ${deg}`);
+  }
+
+  // 크롭 허용 오차(0.002) 이내는 편집 없음, 초과는 편집 있음으로 판정한다.
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0.0019, y: 0, w: 0.9981, h: 1 } }), false);
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0, y: 0.0019, w: 1, h: 0.9981 } }), false);
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0.0021, y: 0, w: 0.9979, h: 1 } }), true);
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0, y: 0.0021, w: 1, h: 0.9979 } }), true);
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0, y: 0, w: 0.997, h: 1 } }), true);
+  assert.equal(hasPhotoEdit({ rotation: 0, aspect: "free", crop: { x: 0, y: 0, w: 1, h: 0.997 } }), true);
+
+  // 회전·자르기 후 defaultPhotoEdit()으로 복원하면 초기 상태와 동일하고 새 인스턴스를 반환한다.
+  const edited = rotateEdit({
+    rotation: 0,
+    aspect: "1:1",
+    crop: fitCropToAspect(4000, 3000, "1:1"),
+  }, 90);
+  assert.equal(hasPhotoEdit(edited), true);
+
+  const resetA = defaultPhotoEdit();
+  const resetB = defaultPhotoEdit();
+  assert.equal(hasPhotoEdit(resetA), false);
+  assert.deepEqual(resetA, { rotation: 0, aspect: "free", crop: { x: 0, y: 0, w: 1, h: 1 } });
+  resetA.crop.x = 0.2;
+  assert.equal(resetB.crop.x, 0);
+});

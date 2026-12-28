@@ -441,3 +441,104 @@ test("a damaged Exif IFD still falls back to the file change time", () => {
   assert.equal(readTakenAt(build(little, 40, { type: 2, count: 4, at: 95 })), changed);
  }
 });
+
+test("planDailyBatch allows picking the second candidate to overwrite an existing slot", () => {
+ const { planDailyBatch } = require("./photos");
+ const existing = { "2026-12-26/함께": { id: "old1", note: "" } };
+ const target = { key: "2026-12-26/함께", id: "old1" };
+
+ // 1) 둘 다 교체 미선택 시 둘 다 duplicate=false이므로 어느 쪽이든 교체 선택이 가능하다.
+ const neither = planDailyBatch([
+  { uid: "1", date: "2026-12-26", owner: "함께", overwrite: false },
+  { uid: "2", date: "2026-12-26", owner: "함께", overwrite: false },
+ ], existing, "2026-12-28");
+ assert.deepEqual(neither.map(x => [x.uid, x.hasExisting, x.duplicate, x.willUpload]), [
+  ["1", true, false, false],
+  ["2", true, false, false],
+ ]);
+
+ // 2) 1번째를 건너뛰고 2번째로 덮어쓰기를 선택하면 2번째가 정상 업로드 대상이 된다.
+ const pickSecond = planDailyBatch([
+  { uid: "1", date: "2026-12-26", owner: "함께", overwrite: false },
+  { uid: "2", date: "2026-12-26", owner: "함께", overwrite: true, overwriteTarget: target },
+ ], existing, "2026-12-28");
+ assert.deepEqual(pickSecond.map(x => [x.uid, x.overwrite, x.duplicate, x.willUpload]), [
+  ["1", false, false, false],
+  ["2", true, false, true],
+ ]);
+
+ // 3) 둘 다 교체 선택 시 1번째만 업로드 대상, 2번째는 중복 처리된다.
+ const pickBoth = planDailyBatch([
+  { uid: "1", date: "2026-12-26", owner: "함께", overwrite: true, overwriteTarget: target },
+  { uid: "2", date: "2026-12-26", owner: "함께", overwrite: true, overwriteTarget: target },
+ ], existing, "2026-12-28");
+ assert.deepEqual(pickBoth.map(x => [x.uid, x.duplicate, x.willUpload]), [
+  ["1", false, true],
+  ["2", true, false],
+ ]);
+});
+
+test("planDailyBatch distinguishes future dates from invalid formats and preserves note, place, and edit", () => {
+ const { planDailyBatch } = require("./photos");
+ const edit = { rotation: 90, aspect: "1:1", crop: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 } };
+ const planned = planDailyBatch([
+  { uid: "ok", date: "2026-12-28", owner: "함께", note: "첫 줄\n둘째 줄", place: "서울 성수동", edit },
+  { uid: "future", date: "2026-12-29", owner: "함께", note: "내일", place: "제주", edit: null },
+  { uid: "badFmt", date: "2026-13-40", owner: "함께", note: "", place: "", edit: null },
+  { uid: "text", date: "invalid", owner: "함께", note: "", place: "", edit: null },
+ ], {}, "2026-12-28");
+ assert.deepEqual(planned.map(x => [x.uid, x.validDate, x.isFuture, x.willUpload]), [
+  ["ok", true, false, true],
+  ["future", false, true, false],
+  ["badFmt", false, false, false],
+  ["text", false, false, false],
+ ]);
+ assert.equal(planned[0].note, "첫 줄\n둘째 줄");
+ assert.equal(planned[0].place, "서울 성수동");
+ assert.deepEqual(planned[0].edit, edit);
+
+ // maxDate가 비어 있으면 미래 날짜로 판정하지 않는다.
+ const noMax = planDailyBatch([{ uid: "open", date: "2099-01-01", owner: "함께" }], {}, "");
+ assert.deepEqual([noMax[0].validDate, noMax[0].isFuture, noMax[0].willUpload], [true, false, true]);
+});
+
+test("repairState truncates daily photo notes to 100 chars while preserving multiline breaks", () => {
+ const state = syncStatePlaces(createInitialState());
+ const longNote = "가".repeat(120);
+ const multiNote = "첫 줄 기록\n둘째 줄 기록\n셋째 줄 기록";
+ const longPlace = "  " + "장".repeat(70) + "  ";
+ state.dailyPhotos = {
+  "2026-12-27/함께": { id: "long1", note: longNote, place: longPlace },
+  "2026-12-28/세현": { id: "multi1", note: multiNote, place: "서울 성수동" },
+ };
+ const fixed = repairState(state);
+ assert.equal(fixed.dailyPhotos["2026-12-27/함께"].note.length, 100);
+ assert.equal(fixed.dailyPhotos["2026-12-27/함께"].note, "가".repeat(100));
+ assert.equal(fixed.dailyPhotos["2026-12-27/함께"].place, "장".repeat(60));
+ assert.equal(fixed.dailyPhotos["2026-12-28/세현"].note, multiNote);
+});
+
+test("shrink releases canvas dimensions when 2d context is unavailable", async () => {
+ const vm = require("node:vm"), fs = require("node:fs");
+ const source = fs.readFileSync(require.resolve("./photoStore.web.js"), "utf8");
+ const slice = source.slice(source.indexOf("async function shrink("), source.indexOf("// 촬영 시각과 같은 형식의"));
+ const canvases = [];
+ const ctx = {
+  fitSize,
+  encodeJpeg() { return new ArrayBuffer(10); },
+  document: {
+   createElement() {
+    const c = { width: 0, height: 0, getContext() { return null; } };
+    canvases.push(c);
+    return c;
+   },
+  },
+  Math,
+  Error,
+ };
+ vm.createContext(ctx);
+ vm.runInContext(slice, ctx);
+ await assert.rejects(() => ctx.shrink({}, 1000, 800, 800, 100000), /canvas unavailable/);
+ assert.equal(canvases.length, 1);
+ assert.deepEqual([canvases[0].width, canvases[0].height], [0, 0]);
+});

@@ -190,6 +190,9 @@ function mergeDailyPhotos(base, local, remote, stats) {
       if (lOld?.id === id && out[rm.to]?.id === id) {
         out[rm.to] = mergeObject(bMap[rm.from], lOld, rm.entry, stats);
         if (out[rm.from]?.id === id) delete out[rm.from];
+      } else if (out[rm.to]?.id !== id && out[rm.from]?.id === id) {
+        // 원격 이동이 대상 슬롯 충돌로 탈락해 원위치에 남은 경우에도 원격의 독립 note/place 편집분을 보존한다.
+        out[rm.from] = mergeObject(bMap[rm.from], out[rm.from], rm.entry, stats);
       }
       // 다른 사진(local)이 같은 대상 슬롯을 차지해 원격 이동 사진이 탈락했다면 원래 슬롯에 보존해 고아화·유실을 막는다.
       // 원래 슬롯에 이 기기가 새 사진을 담았으면 그 사진을 덮어쓰지 않는다.

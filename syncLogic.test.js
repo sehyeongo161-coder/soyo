@@ -208,3 +208,32 @@ test("both generations of untouched sample itineraries can pull without overwrit
   assert.equal(isPristine(state),false);
  }
 });
+
+test("queued local writes skip stale snapshots when latestData has already advanced", async () => {
+ const source = require("node:fs").readFileSync(require.resolve("./Planner.js"), "utf8");
+ const start = source.indexOf("    queue.current = queue.current.then(async () => {\n      if (data !== latestData.current) return;");
+ const end = source.indexOf('    }).catch(() => N("기기에 저장하지 못했어요.');
+ assert.ok(start > 0 && end > start);
+ const body = source.slice(start, end) + "    });";
+ const base = require("./model").syncStatePlaces(createInitialState());
+ const stale = structuredClone(base);
+ const merged = structuredClone(base);
+ merged.destinations[0].name = "병합된 최신 상태";
+ let release;
+ const queue = { current: new Promise(r => { release = r; }) };
+ const writes = [];
+ const runEffect = new Function(
+  "data", "key", "footprintsBackupKey", "queue", "commonStored", "latestData", "externalRef", "setData", "AsyncStorage",
+  "syncStatePlaces", "validateState", "repairState", "syncPayload", "mergeStates",
+  body
+ );
+ runEffect(
+  stale, "key", "fpKey", queue, { current: merged }, { current: merged }, { current: null }, () => assert.fail("must not setData"),
+  { getItem: async () => JSON.stringify(merged), setItem: async (k, v) => writes.push([k, JSON.parse(v)]) },
+  require("./model").syncStatePlaces, require("./backup").validateState, require("./backup").repairState,
+  syncPayload, require("./mergeState").mergeStates
+ );
+ release();
+ await queue.current;
+ assert.equal(writes.length, 0);
+});

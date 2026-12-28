@@ -26,20 +26,31 @@ const center = { alignItems: "center", justifyContent: "center" };
 const noTouchScroll = WEB ? { touchAction: "none", userSelect: "none" } : null;
 const text = (fontSize, color = "white") => ({ fontSize, color, fontWeight: "700" });
 
+const EMPTY_PHOTO = { file: null, url: "", width: 0, height: 0, failed: false };
+const FAILED_PHOTO = { file: null, url: "", width: 0, height: 0, failed: true };
+
 // 원본 파일을 한 번만 열고, 닫히면 임시 주소를 바로 해제한다.
 function useSourcePhoto(file) {
-  const [photo, setPhoto] = useState({ url: "", width: 0, height: 0, failed: false });
+  const [photo, setPhoto] = useState(EMPTY_PHOTO);
   useEffect(() => {
     if (!WEB || !file) return undefined;
     let alive = true;
-    const url = URL.createObjectURL(file);
+    let url = "";
+    try {
+      url = URL.createObjectURL(file);
+    } catch {
+      Promise.resolve().then(() => {
+        if (alive) setPhoto({ file, url: "", width: 0, height: 0, failed: true });
+      });
+      return () => { alive = false; };
+    }
     const probe = new window.Image();
     probe.onload = () => {
       if (!alive) return;
       const { naturalWidth: width, naturalHeight: height } = probe;
-      setPhoto(width && height ? { url, width, height, failed: false } : { url: "", width: 0, height: 0, failed: true });
+      setPhoto(width && height ? { file, url, width, height, failed: false } : { file, url: "", width: 0, height: 0, failed: true });
     };
-    probe.onerror = () => { if (alive) setPhoto({ url: "", width: 0, height: 0, failed: true }); };
+    probe.onerror = () => { if (alive) setPhoto({ file, url: "", width: 0, height: 0, failed: true }); };
     probe.src = url;
     return () => {
       alive = false;
@@ -48,7 +59,8 @@ function useSourcePhoto(file) {
       URL.revokeObjectURL(url);
     };
   }, [file]);
-  return photo;
+  if (!WEB || !file) return FAILED_PHOTO;
+  return photo.file === file ? photo : EMPTY_PHOTO;
 }
 
 // 저장할 때와 같은 방향으로 보이도록, 회전 전 크기로 놓고 가운데를 기준으로 돌린다.
@@ -130,7 +142,7 @@ function Tool({ title, icon, mirrored, disabled, onPress }) {
 }
 
 // 여는 동안에만 마운트한다. onDone에는 바뀐 것이 없으면 null을 넘기고, 실패하면 편집 화면에 그대로 남는다.
-export default function PhotoEditorModal({ file, edit: initialEdit, action = "완료", position = 1, total = 1, onCancel, onDone }) {
+export default function PhotoEditorModal({ file, edit: initialEdit, action = "완료", position = 1, total = 1, onCancel, onDone, onSkip }) {
   const photo = useSourcePhoto(file);
   const [edit, setEdit] = useState(() => initialEdit || defaultPhotoEdit());
   const [stage, setStage] = useState({ width: 0, height: 0 });
@@ -143,7 +155,8 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
     return () => { mountedRef.current = false; };
   }, []);
 
-  const compact = useWindowDimensions().height - CHROME_HEIGHT < COMPACT_STAGE;
+  const chromeHeight = CHROME_HEIGHT + (position < total ? 44 : 0);
+  const compact = useWindowDimensions().height - chromeHeight < COMPACT_STAGE;
   const stagePadding = compact ? 10 : STAGE_PADDING;
   const ready = !!photo.url;
   const turned = rotatedSize(photo.width, photo.height, edit.rotation);
@@ -153,6 +166,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
   )) : 0;
   const frame = { width: Math.round(turned.width * scale), height: Math.round(turned.height * scale) };
   const locked = !ready || saving;
+  const doneLabel = position < total ? "다음" : action;
 
   const change = next => {
     dragRef.current = null;
@@ -217,15 +231,15 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
           <Text style={text(15, MUTED)}>{total > 1 ? "전체 취소" : "취소"}</Text>
         </TossPressable>
         <Text accessibilityRole="header" style={{ ...text(16), flex: 1, textAlign: "center" }}>사진 편집{total > 1 ? ` ${position}/${total}` : ""}</Text>
-        <TossPressable accessibilityLabel={saving ? "사진 편집 적용 중" : `사진 ${action}`} disabled={locked} onPress={() => finish()}
+        <TossPressable accessibilityLabel={saving ? "사진 편집 적용 중" : `사진 ${doneLabel}`} disabled={locked} onPress={() => finish()}
           style={{ ...center, minWidth: 64, height: 44, borderRadius: 10, opacity: locked ? 0.5 : 1 }}>
-          <Text style={text(15, ACCENT)}>{saving ? "적용 중…" : `✓ ${action}`}</Text>
+          <Text style={text(15, ACCENT)}>{saving ? "적용 중…" : doneLabel}</Text>
         </TossPressable>
       </View>
 
       {position < total && <TossPressable disabled={locked} onPress={() => finish(true)}
         style={{ ...center, minHeight: 44, opacity: locked ? 0.5 : 1 }}>
-        <Text style={text(14, ACCENT)}>이 사진 적용하고 나머지 {total - position}장은 원본으로 첨부</Text>
+        <Text style={text(14, ACCENT)}>나머지 {total - position}장 건너뛰기</Text>
       </TossPressable>}
       <View style={{ ...center, flex: 1, minHeight: 0, ...noTouchScroll }}
         onLayout={e => {
@@ -240,9 +254,17 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
             <CropOverlay crop={boundCrop(edit.crop)} width={frame.width} height={frame.height} drag={drag} />
           </View>
         ) : photo.failed ? (
-          <Text accessibilityRole="alert" style={{ ...text(14, MUTED), textAlign: "center", lineHeight: 21, padding: 24 }}>
-            이 사진은 편집할 수 없어요.{"\n"}다른 사진으로 다시 시도해 주세요.
-          </Text>
+          <View style={{ ...center, gap: 12, padding: 24 }}>
+            <Text accessibilityRole="alert" style={{ ...text(14, MUTED), textAlign: "center", lineHeight: 21 }}>
+              이 사진은 편집할 수 없어요.{"\n"}다른 사진으로 다시 시도해 주세요.
+            </Text>
+            {total > 1 && onSkip && (
+              <TossPressable accessibilityLabel="이 사진 건너뛰기" disabled={saving} onPress={() => { if (!savingRef.current) onSkip(); }} hoverBg="#33363B"
+                style={{ ...center, minHeight: 44, paddingHorizontal: 18, borderRadius: 10, backgroundColor: "#26292D" }}>
+                <Text style={text(14, ACCENT)}>이 사진 건너뛰기</Text>
+              </TossPressable>
+            )}
+          </View>
         ) : <ActivityIndicator color="white" />}
       </View>
 
@@ -260,9 +282,9 @@ export default function PhotoEditorModal({ file, edit: initialEdit, action = "�
             })}
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Tool title="왼쪽 90°" icon="refresh" mirrored disabled={locked} onPress={() => change(cur => rotateEdit(cur, -90))} />
-            <Tool title="오른쪽 90°" icon="refresh" disabled={locked} onPress={() => change(cur => rotateEdit(cur, 90))} />
-            <Tool title="원래대로" disabled={locked} onPress={() => change(defaultPhotoEdit())} />
+            <Tool title="왼쪽" icon="refresh" mirrored disabled={locked} onPress={() => change(cur => rotateEdit(cur, -90))} />
+            <Tool title="오른쪽" icon="refresh" disabled={locked} onPress={() => change(cur => rotateEdit(cur, 90))} />
+            <Tool title="원래대로" disabled={locked || !hasPhotoEdit(edit)} onPress={() => change(defaultPhotoEdit())} />
           </View>
         </View>
       </View>

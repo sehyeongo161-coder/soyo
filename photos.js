@@ -225,24 +225,29 @@ function photoDateOf({ takenAt, savedAt, fallbackDate = "", maxDate = "" } = {})
 // 일괄 업로드 항목의 날짜·슬롯 충돌(기존 사진 존재 여부, 배치 내 중복 여부)을 계산한다.
 function planDailyBatch(items, existingEntries = {}, maxDate = "") {
   const seen = new Map();
+  const hasMaxDate = dated(maxDate);
   return items.map((item) => {
-    const validDate = dated(item.date) && (!dated(maxDate) || item.date <= maxDate);
+    const validFormat = dated(item.date);
+    const isFuture = validFormat && hasMaxDate && item.date > maxDate;
+    const validDate = validFormat && !isFuture;
     const key = validDate ? dailyKey(item.date, item.owner) : "";
     const existing = key ? existingEntries[key] : null;
     // 교체 동의는 그때 본 날짜·칸·사진에만 유효하다. 그 뒤 하나라도 바뀌었으면 다시 물어본다.
     const target = item.overwriteTarget;
     const overwrite = !!item.overwrite && (!target || (target.key === key && target.id === (existing?.id || "")));
     const duplicate = !!(key && seen.has(key));
-    if (key && !duplicate) seen.set(key, item.uid);
+    const willUpload = validDate && !duplicate && (!existing || overwrite);
+    if (key && willUpload) seen.set(key, item.uid);
     return {
       ...item,
       key,
       validDate,
+      isFuture,
       overwrite,
       hasExisting: !!existing,
       existingId: existing?.id || "",
       duplicate,
-      willUpload: validDate && !duplicate && (!existing || overwrite),
+      willUpload,
     };
   });
 }

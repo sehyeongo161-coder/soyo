@@ -184,3 +184,59 @@ test("moving the same daily photo on both devices keeps note and place edits fro
     assert.deepEqual(state.dailyPhotos, { "2026-05-01/함께": { id: "p1", note: "새 메모", place: "성수동" } });
   }
 });
+
+test("moving a daily photo from together to a person merges concurrent note and place edits", () => {
+  // 1) 로컬에서 함께 -> 세현으로 이동, 원격에서 함께의 note/place 수정
+  const [b1, l1, r1] = three();
+  b1.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "old", place: "서울" } };
+  l1.dailyPhotos = { "2026-05-01/세현": { id: "t1", note: "old", place: "서울" } };
+  r1.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "원격 메모", place: "연남동" } };
+  const localMoved = mergeStates(b1, l1, r1);
+  assert.equal(localMoved.clashes, 0);
+  assert.deepEqual(localMoved.state.dailyPhotos, {
+    "2026-05-01/세현": { id: "t1", note: "원격 메모", place: "연남동" },
+  });
+
+  // 2) 원격에서 함께 -> 장금으로 이동, 로컬에서 함께의 note/place 수정
+  const [b2, l2, r2] = three();
+  b2.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "old", place: "서울" } };
+  l2.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "로컬 메모", place: "망원동" } };
+  r2.dailyPhotos = { "2026-05-01/장금": { id: "t1", note: "old", place: "서울" } };
+  const remoteMoved = mergeStates(b2, l2, r2);
+  assert.equal(remoteMoved.clashes, 0);
+  assert.deepEqual(remoteMoved.state.dailyPhotos, {
+    "2026-05-01/장금": { id: "t1", note: "로컬 메모", place: "망원동" },
+  });
+});
+
+test("divergent moves from together to different owners keep local slot and merge independent edits without duplicating id", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "old", place: "서울" } };
+  l.dailyPhotos = { "2026-05-01/세현": { id: "t1", note: "세현 메모", place: "서울" } };
+  r.dailyPhotos = { "2026-05-01/장금": { id: "t1", note: "old", place: "부산 광안리" } };
+  const { state, clashes } = mergeStates(b, l, r);
+  assert.ok(clashes >= 1);
+  assert.deepEqual(state.dailyPhotos, {
+    "2026-05-01/세현": { id: "t1", note: "세현 메모", place: "부산 광안리" },
+  });
+});
+
+test("when a remote move from together collides at the target slot, remote edits merge into the remaining original slot", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = { "2026-05-01/함께": { id: "t1", note: "old", place: "서울" } };
+  // 로컬: 함께의 메모를 고치고, 세현 슬롯에는 새 사진(p2)을 올림.
+  l.dailyPhotos = {
+    "2026-05-01/함께": { id: "t1", note: "로컬 메모", place: "서울" },
+    "2026-05-01/세현": { id: "p2", note: "세현 새 사진" },
+  };
+  // 원격: t1을 함께 -> 세현으로 옮기면서 장소를 수정함.
+  r.dailyPhotos = {
+    "2026-05-01/세현": { id: "t1", note: "old", place: "성수동 카페" },
+  };
+  const { state, clashes } = mergeStates(b, l, r);
+  assert.ok(clashes >= 1);
+  assert.deepEqual(state.dailyPhotos, {
+    "2026-05-01/함께": { id: "t1", note: "로컬 메모", place: "성수동 카페" },
+    "2026-05-01/세현": { id: "p2", note: "세현 새 사진" },
+  });
+});

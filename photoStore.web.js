@@ -201,18 +201,26 @@ async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
   for (let tries = 0; tries < 8; tries++) {
     const { width, height } = fitSize(sourceWidth, sourceHeight, longest);
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const pen = canvas.getContext("2d");
-    pen.fillStyle = "#FFFFFF";
-    pen.fillRect(0, 0, width, height);
-    pen.imageSmoothingQuality = "high";
-    pen.drawImage(source, 0, 0, width, height);
-    for (const quality of [0.82, 0.7, 0.55]) {
-      const bytes = encodeJpeg(canvas, quality);
-      if (bytes.byteLength <= limit) return { canvas, width, height, bytes };
+    let keep = false;
+    try {
+      canvas.width = width;
+      canvas.height = height;
+      const pen = canvas.getContext("2d");
+      if (!pen) throw new Error("canvas unavailable");
+      pen.fillStyle = "#FFFFFF";
+      pen.fillRect(0, 0, width, height);
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(source, 0, 0, width, height);
+      for (const quality of [0.82, 0.7, 0.55]) {
+        const bytes = encodeJpeg(canvas, quality);
+        if (bytes.byteLength <= limit) {
+          keep = true;
+          return { canvas, width, height, bytes };
+        }
+      }
+    } finally {
+      if (!keep) canvas.width = canvas.height = 0;
     }
-    canvas.width = canvas.height = 0;
     longest = Math.round(longest * 0.75);
   }
   throw Error("too large");

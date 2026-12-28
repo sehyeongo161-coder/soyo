@@ -257,10 +257,12 @@ function Planner() {
     if (!data) return;
     if (externalRef.current === data) return;
     queue.current = queue.current.then(async () => {
+      if (data !== latestData.current) return;
       let toWrite = data;
       // 같은 브라우저의 다른 탭이 그사이 저장한 변경이 있으면 마지막 공통 기준(commonStored)으로 합쳐 덮어쓰기를 막는다.
       try {
         const storedRaw = await AsyncStorage.getItem(key);
+        if (data !== latestData.current) return;
         if (storedRaw && commonStored.current) {
           const storedState = syncStatePlaces(validateState(repairState(JSON.parse(storedRaw))));
           if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
@@ -272,6 +274,7 @@ function Planner() {
           }
         }
       } catch {}
+      if (data !== latestData.current && toWrite === data) return;
       await AsyncStorage.setItem(key, JSON.stringify(toWrite));
       commonStored.current = toWrite;
       if ((toWrite.visitedCities && toWrite.visitedCities.length > 0) || (toWrite.visitedCityMeta && Object.keys(toWrite.visitedCityMeta).length > 0)) {
@@ -1226,7 +1229,8 @@ function Planner() {
  {page === 3 ? <DailyPhotos entries={data.dailyPhotos || {}} canDownload={photosOnline} uploads={uploads}
     getData={() => latestData.current}
     onEditingChange={handleDailyEditingChange}
-    onChange={changes => set(current => {
+    onChange={(changes, validate) => set(current => {
+      if (validate && !validate(current.dailyPhotos || {})) return current;
       const dailyPhotos = { ...current.dailyPhotos };
       for (const [k, entry] of Object.entries(changes)) {
         if (entry) dailyPhotos[k] = entry;
