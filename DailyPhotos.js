@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
@@ -35,6 +35,7 @@ const {
   dailyPhotoIds,
   commentsOf,
   replyId,
+  rootOf,
   groupComments,
   dailyTakenAt,
 } = require("./photos");
@@ -204,38 +205,73 @@ const commentTime = at => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, getLatest, onAdd, onRemove } }) {
-  // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 댓글이 남도록 화면 전체의 보관함에도 적어 둔다.
-  const [text, setText] = useState(() => drafts.get(photo)?.text || "");
-  const [target, setTarget] = useState(() => drafts.get(photo)?.target || null);
-  const inputRef = useRef(null);
-  const [confirmId, setConfirmId] = useState("");
+// 댓글과 답글이 함께 쓰는 입력칸. target이 있으면 그 댓글의 답글이다.
+function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd } }) {
+  const kind = target ? "답글" : "댓글", draftKey = target ? photo + "/reply" : photo;
+  // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 글이 남도록 화면 전체의 보관함에도 적어 둔다.
+  const [text, setText] = useState(() => drafts.get(draftKey)?.text || "");
   const [error, setError] = useState("");
-  const ready = !!text.trim() && !!author;
+  const inputRef = useRef(null);
+  const targetId = target?.id;
+  // 아이폰은 누른 순간에 바로 옮겨야 키보드가 열린다.
+  useLayoutEffect(() => { if (targetId) inputRef.current?.focus(); }, [targetId]);
 
   const type = value => {
-    drafts.set(photo, { text: value, target });
+    drafts.set(draftKey, { text: value, target });
     setText(value);
     setError("");
   };
-  const replyTo = comment => {
-    drafts.set(photo, { text, target: comment });
-    setTarget(comment);
-    if (comment) inputRef.current?.focus();
-  };
   const submit = () => {
-    if (!ready) return;
+    if (!text.trim()) return;
+    if (!author) return setError("누가 쓰는지 세현·장금 중에 먼저 골라 주세요.");
     const latest = getLatest();
-    if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError("그사이 사진이 바뀌어 댓글을 남기지 못했어요.");
+    if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError(`그사이 사진이 바뀌어 ${kind}을 남기지 못했어요.`);
     if (commentsOf(latest, photo).length >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
     onAdd(photo, { id: target ? replyId(target.id, makeId()) : makeId(), by: author, text: text.trim(), at: Date.now() });
-    drafts.delete(photo);
+    drafts.delete(draftKey);
     setText("");
-    setTarget(null);
     setError("");
+    onClose?.();
+  };
+
+  return <View style={{ gap: 8, ...(target ? { backgroundColor: c.greenSoft, borderRadius: 10, padding: 8 } : {}) }}>
+    <View style={{ ...row, gap: 6 }}>
+      {PHOTO_OWNERS.map(name => {
+        const active = author === name;
+        return <TossPressable key={name} accessibilityLabel={`${who} ${kind} 작성자 ${name}`} accessibilityState={{ selected: active }}
+          onPress={() => { chooseAuthor(name); setError(""); }} style={{ ...tapArea, borderRadius: 8, backgroundColor: active ? c.gold : c.surfaceTint }}>
+          <Text style={label(12, active ? c.ink : c.inkSub)}>{name}</Text>
+        </TossPressable>;
+      })}
+      <Text numberOfLines={1} style={{ ...label(12, target ? c.greenDark : c.inkSub), flex: 1 }}>{target ? target.by + "에게 답글" : author ? "" : "누가 쓰나요?"}</Text>
+      {!!target && <TossPressable accessibilityLabel={who + " 답글 취소"} onPress={onClose} style={tapArea}>
+        <Text style={label(12, c.inkSub)}>취소</Text>
+      </TossPressable>}
+    </View>
+    <View style={row}>
+      <TextInput ref={inputRef} accessibilityLabel={`${who} ${kind}`} placeholder={kind + "을 남겨 보세요"} placeholderTextColor={c.gray}
+        value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
+      <TossButton small title="남기기" disabled={!text.trim()} onPress={submit} />
+    </View>
+    {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+  </View>;
+}
+
+function Comments({ photo, who, list, tools }) {
+  const { drafts, onRemove } = tools, replyKey = photo + "/reply";
+  const [target, setTarget] = useState(() => drafts.get(replyKey)?.target || null);
+  const [confirmId, setConfirmId] = useState("");
+  const replyTo = comment => {
+    // 다른 댓글로 옮겨도 쓰던 답글은 이어서 쓴다. 취소하면 버린다.
+    if (comment) drafts.set(replyKey, { text: drafts.get(replyKey)?.text || "", target: comment }); else drafts.delete(replyKey);
+    setTarget(comment);
   };
 
   const threads = groupComments(list);
+  const openRoot = target && rootOf(target.id);
+  // 답글을 쓰는 사이 상대가 그 댓글을 지워도 쓰던 글을 남긴다.
+  if (openRoot && !threads.some(t => t.id === openRoot)) threads.push({ id: openRoot, root: null, replies: [] });
   const order = threads.flatMap(t => [...(t.root ? [t.root] : []), ...t.replies]);
 
   const line = comment => {
@@ -267,29 +303,11 @@ function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, get
     {threads.map(({ id, root, replies }) => <View key={id} style={{ gap: 6 }}>
       {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>지운 댓글이에요.</Text>}
       {!!replies.length && <View style={{ gap: 6, marginLeft: 10, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line }}>{replies.map(line)}</View>}
+      {openRoot === id && <View style={{ marginLeft: 10 }}>
+        <CommentInput key={id} {...{ photo, who, target, tools }} onClose={() => replyTo(null)} />
+      </View>}
     </View>)}
-    {!!target && <View style={{ ...row, backgroundColor: c.greenSoft, borderRadius: 8, paddingLeft: 10 }}>
-      <Text numberOfLines={1} style={{ ...label(12, c.greenDark), flex: 1 }}>{target.by}에게 답글: {target.text}</Text>
-      <TossPressable accessibilityLabel={who + " 답글 취소"} onPress={() => replyTo(null)} style={tapArea}>
-        <Text style={label(12, c.inkSub)}>취소</Text>
-      </TossPressable>
-    </View>}
-    <View style={{ ...row, gap: 6 }}>
-      {PHOTO_OWNERS.map(name => {
-        const active = author === name;
-        return <TossPressable key={name} accessibilityLabel={`${who} 댓글 작성자 ${name}`} accessibilityState={{ selected: active }}
-          onPress={() => chooseAuthor(name)} style={{ ...tapArea, borderRadius: 8, backgroundColor: active ? c.gold : c.surfaceTint }}>
-          <Text style={label(12, active ? c.ink : c.inkSub)}>{name}</Text>
-        </TossPressable>;
-      })}
-    </View>
-    <View style={row}>
-      <TextInput ref={inputRef} accessibilityLabel={who + " 댓글"} placeholder={target ? "답글을 남겨 보세요" : "댓글을 남겨 보세요"} placeholderTextColor={c.gray}
-        value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
-        style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
-      <TossButton small title="남기기" disabled={!ready} onPress={submit} />
-    </View>
-    {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+    <CommentInput {...{ photo, who, tools }} />
   </View>;
 }
 
