@@ -590,7 +590,7 @@ test("a failed photo edit releases its canvas", () => {
 
 function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [] }) {
   const vm = require("node:vm"), source = require("node:fs").readFileSync(require.resolve("./photoStore.web.js"), "utf8");
-  const log = { uploaded: {}, erased: 0, finished: 0, reads: 0 };
+  const log = { uploaded: {}, cloudErased: [], erased: 0, finished: 0, reads: 0 };
   const context = {
     readFile: async (id, kind) => files[kind] || null,
     withDb: async mode => { if (mode === "readwrite") log.erased++; return [job]; },
@@ -598,6 +598,7 @@ function uploadHarness({ files = {}, cloud = {}, job, ids = [], sharedIds = [] }
     cloudDb: () => ({}), COLLECTIONS: { full: "full", thumb: "thumb" }, withTimeout: (s, work) => work(),
     doc: (db, name) => name, serverTimestamp: () => 0, Bytes: { fromUint8Array: x => x },
     getDocFromServer: async name => ({ exists: () => !!cloud[name], data: () => ({ data: { toUint8Array: () => cloud[name] } }) }),
+    runTransaction: async (db, work) => { const removed = []; const done = await work({ delete: name => removed.push(name) }); log.cloudErased.push(...removed); return done; },
     writeBatch: () => ({ set: (name, value) => { log.uploaded[name] = [...value.data]; }, delete() {}, commit: async () => {} }),
     makeThumb: async () => new Uint8Array([7]).buffer,
   };
@@ -633,12 +634,18 @@ test("a photo revived by an offline note edit is uploaded again from whatever fi
     [{ files: { thumb: bytes(2) }, cloud: { full: new Uint8Array([9]) } }, { full: [9], thumb: [2] }],
   ];
   for (const [input, expected] of cases) {
-    const { log, run } = uploadHarness({ ...input, job, ids: ["p1"] });
+    const { log, run } = uploadHarness({ ...input, job, ids: ["p1"], sharedIds: ["p1"] });
     await run();
     assert.deepEqual(JSON.parse(JSON.stringify(log.uploaded)), expected);
     assert.equal(log.finished, 1);
   }
-  const none = uploadHarness({ job, ids: ["p1"] });
+  // 되살아난 기록이 서버에 올라가기 전에는 파일을 올리지 않고 기다린다.
+  const early = uploadHarness({ files: { full: bytes(1), thumb: bytes(2) }, job, ids: ["p1"] });
+  await early.run();
+  assert.deepEqual([early.log.uploaded, early.log.finished], [{}, 0]);
+  // 복구를 기다리다 다시 지워도 복구 표시는 남는다.
+  assert.deepEqual(removalJob("p1", job, 9), { ...job, at: 9 });
+  const none = uploadHarness({ job, ids: ["p1"], sharedIds: ["p1"] });
   assert.match((await none.run()).error, /사진/);
   assert.equal(none.log.finished, 0);
 });
@@ -647,8 +654,8 @@ test("an expired delete keeps the file while the shared record still uses the ph
   const job = { id: "p1", op: "delete", at: 0 };
   const used = uploadHarness({ job, sharedIds: ["p1"] });
   await used.run();
-  assert.deepEqual([used.log.erased, used.log.finished], [0, 0]);
+  assert.deepEqual([used.log.cloudErased, used.log.erased, used.log.finished], [[], 0, 0]);
   const unused = uploadHarness({ job });
   await unused.run();
-  assert.deepEqual([unused.log.erased, unused.log.finished], [1, 1]);
+  assert.deepEqual([unused.log.cloudErased, unused.log.erased, unused.log.finished], [["full", "thumb"], 1, 1]);
 });

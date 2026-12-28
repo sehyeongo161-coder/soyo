@@ -78,9 +78,12 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
     const preserveOriginal=async state=>{
      if(!await AsyncStorage.getItem(SHARED_ORIGINAL_KEY))await AsyncStorage.setItem(SHARED_ORIGINAL_KEY,JSON.stringify(state));
     };
-    // 상대가 지운 사진이 되살아나면 파일도 다시 올린다. 깨진 저장본을 교체할 때도 있으므로 실패해도 기록 저장은 막지 않는다.
+    // 상대가 지운 사진이 되살아나면 파일도 다시 올린다. 예약하지 못하면 기준점을 바꾸지 않고 다음 동기화에서 다시 한다.
     const reviveFiles=async(base,remote,next)=>{
-     try{await restorePhotos(revivedPhotoIds(readPayload(base.payload,next.selectedId),readPayload(remote.payload,next.selectedId),next));}catch{}
+     let ids=[];
+     // 깨진 저장본을 이 기기 기준으로 교체할 때는 비교할 수 없다.
+     try{ids=revivedPhotoIds(readPayload(base.payload,next.selectedId),readPayload(remote.payload,next.selectedId),next);}catch{}
+     await restorePhotos(ids);
     };
     const write=async(expected,payload)=>{
      return runTransaction(db.current,async tx=>{
@@ -263,8 +266,9 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
  const login=useCallback(async password=>{
   await signIn(password);signedInRef.current=true;if(mounted.current)setAccess("open");sync();
  },[sync]);
- const readSharedIds=useCallback(async()=>{
-  const snap=await getDocFromServer(doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT));
+ const readSharedIds=useCallback(async tx=>{
+  const ref=doc(db.current,SHARED_COLLECTION,SHARED_DOCUMENT);
+  const snap=tx?await tx.get(ref):await getDocFromServer(ref);
   return snap.exists()?photoIds(readPayload(recordValue(snap.data()).payload,latest.current?.selectedId)):new Set();
  },[]);
  return {supported,ready,status,sync,access,login,logout:signOutDevice,readSharedIds};

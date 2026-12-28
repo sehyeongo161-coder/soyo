@@ -11,7 +11,7 @@ import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, runUploads } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
@@ -52,7 +52,13 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, addedMessage, dayViews } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews } = require("./photos");
+// 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
+function mergeTab(base, current, external) {
+  const { state } = mergeStates(base, current, external);
+  restorePhotos(revivedPhotoIds(base, external, state)).catch(() => {});
+  return state;
+}
 const key = "soyo.local.v2";
 const legacyKey = "soyo.local.v1";
 const previousKey = "soyo.local.before-import.v1";
@@ -221,6 +227,8 @@ function Planner() {
     photoCloud.current = { shared: cloud.supported, canUpload: photosOnline, settled: cloud.status.kind === "linked" };
   }, [cloud.supported, photosOnline, cloud.status.kind]);
   const hasData = !!data;
+  // 동기화가 끝날 때마다 밀린 사진 작업을 바로 이어서 한다.
+  const linkedStatus = cloud.status.kind === "linked" ? cloud.status : null;
   const photoKey = data ? [...photoIds(data)].join() : "";
   useEffect(() => {
     if (!PHOTOS_SUPPORTED || !hasData) return;
@@ -234,7 +242,7 @@ function Planner() {
     const timer = setInterval(run, 60000);
     window.addEventListener("online", run);
     return () => { clearInterval(timer); window.removeEventListener("online", run); };
-  }, [hasData, photoKey, photosOnline, cloud.readSharedIds]);
+  }, [hasData, photoKey, photosOnline, linkedStatus, cloud.readSharedIds]);
   useEffect(() => {
     injectWebStyles();
     (async () => {
@@ -273,7 +281,7 @@ function Planner() {
           const storedState = syncStatePlaces(validateState(repairState(JSON.parse(storedRaw))));
           absorbed = storedState;
           if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
-            const merged = mergeStates(commonStored.current, data, storedState).state;
+            const merged = mergeTab(commonStored.current, data, storedState);
             toWrite = merged;
             latestData.current = merged;
             externalRef.current = merged;
@@ -322,7 +330,7 @@ function Planner() {
             pendingExternal.current = { base, value: parsed };
             return;
           }
-          const merged = mergeStates(base, latestData.current, parsed).state;
+          const merged = mergeTab(base, latestData.current, parsed);
           latestData.current = merged;
           externalRef.current = merged;
           setData(merged);
@@ -342,7 +350,7 @@ function Planner() {
     if (form || visitEditing || dailyEditing || !pendingExternal.current) return;
     const { base, value } = pendingExternal.current;
     pendingExternal.current = null;
-    set(current => mergeStates(base, current, value).state);
+    set(current => mergeTab(base, current, value));
   }, [form, visitEditing, dailyEditing]);
   useEffect(() => {
     scroll.current?.scrollTo({

@@ -323,7 +323,7 @@ function addedMessage(trip, added, failures) {
 }
 // 지운 사진에 남겨 둘 할 일. 아직 올리지 못한 사진은 올릴 일을 그대로 두어, 합쳐지며 되살아나면 이어서 올린다.
 // 되살아나지 않으면 nextStep이 7일 뒤에 똑같이 없앤다.
-const removalJob = (id, previous, at) => ({id, op: previous?.op === "put" ? "put" : "delete", at});
+const removalJob = (id, previous, at) => previous?.op === "put" ? {...previous, at} : {id, op: "delete", at};
 // 다른 기기가 지웠지만 이 기기의 수정으로 되살아난 사진. 파일은 이미 지워졌을 수 있어 다시 올려야 한다.
 const revivedPhotoIds = (base, remote, next) => {
   const before = photoIds(base), there = photoIds(remote);

@@ -1,5 +1,5 @@
 import { getApps } from "firebase/app";
-import { getFirestore, doc, getDocFromServer, onSnapshot, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
+import { getFirestore, doc, getDocFromServer, onSnapshot, runTransaction, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
 const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep } = require("./photos");
 const { normalizeRotation, rotatedSize, hasPhotoEdit, computeCropPixels } = require("./photoEdit");
 const { makeId } = require("./seed");
@@ -475,13 +475,20 @@ async function upload(id, restore) {
   }
   await withTimeout(90, () => batch.commit());
 }
-async function erase(id, inCloud) {
-  if (inCloud) {
-    const db = cloudDb(), batch = writeBatch(db);
-    for (const name of Object.values(COLLECTIONS)) batch.delete(doc(db, name, id));
-    await withTimeout(90, () => batch.commit());
+// 지웠으면 true. 공동 기록에서 아직 쓰는지 확인하는 일과 지우는 일을 한 번에 처리해, 그사이 되살아난 사진을 지우지 않는다.
+async function erase(id, readSharedIds, isUsed) {
+  if (readSharedIds) {
+    const db = cloudDb();
+    const removed = await withTimeout(90, () => runTransaction(db, async (tx) => {
+      if ((await readSharedIds(tx)).has(id)) return false;
+      for (const name of Object.values(COLLECTIONS)) tx.delete(doc(db, name, id));
+      return true;
+    }));
+    if (!removed) return false;
   }
+  if (isUsed()) return false;
   await withDb("readwrite", (files) => { files.delete(id + ":full"); files.delete(id + ":thumb"); });
+  return true;
 }
 function uploadMessage(error, op = "upload") {
   if (error?.code === "missing-photo") return error.message;
@@ -511,13 +518,13 @@ export function runUploads(getContext, onChange) {
         if (step === "wait") continue;
         lastOp = step === "erase" ? "erase" : "upload";
         try {
-          if (step === "upload") await upload(job.id, job.restore);
-          if (step === "erase" && shared) {
-            // 아직 받지 못한 다른 기기의 기록에서 쓰는 사진이면 파일을 남긴다.
-            sharedIds ||= await getContext().readSharedIds();
-            if (sharedIds.has(job.id) || getContext().ids.has(job.id)) continue;
+          if (step === "upload" && job.restore) {
+            // 되살아난 기록이 공동 저장본에 올라간 뒤에 파일을 올려야, 지우려던 기기가 다시 지우지 않는다.
+            sharedIds ||= await withTimeout(45, () => getContext().readSharedIds());
+            if (!sharedIds.has(job.id)) continue;
           }
-          if (step === "erase") await erase(job.id, shared);
+          if (step === "upload") await upload(job.id, job.restore);
+          if (step === "erase" && !await erase(job.id, shared && getContext().readSharedIds, () => getContext().ids.has(job.id))) continue;
         } catch (failure) {
           failedJobs++;
           // 권한·한도·연결 문제는 모두 똑같이 실패하므로 멈추고, 한 장만의 문제면 다음 사진을 이어서 올린다.

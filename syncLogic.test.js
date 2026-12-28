@@ -97,9 +97,23 @@ test("sign-in errors explain what to do and never leak details",()=>{
  assert.equal(signInMessage({code:"x",message:"secret"}).includes("secret"),false);
 });
 
+// Planner.js의 실제 mergeTab을 꺼내, 되살아난 사진의 복구 예약만 기록한다.
+function tabMerger(restored=[]) {
+ const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
+ return new Function('mergeStates','revivedPhotoIds','restorePhotos',source.slice(source.indexOf('function mergeTab('),source.indexOf('const key = "soyo.local.v2"'))+';return mergeTab')(
+  require('./mergeState').mergeStates,require('./photos').revivedPhotoIds,async ids=>{restored.push(...ids);});
+}
+test("a tab merge that revives a deleted photo schedules its file for upload",()=>{
+ const base=require('./model').syncStatePlaces(require('./seed').createInitialState());
+ base.dailyPhotos={'2026-05-01/세현':{id:'p1',note:'old'}};
+ const edited=structuredClone(base),deleted=structuredClone(base),restored=[];
+ edited.dailyPhotos['2026-05-01/세현'].note='new';deleted.dailyPhotos={};
+ assert.equal(tabMerger(restored)(base,edited,deleted).dailyPhotos['2026-05-01/세현'].note,'new');
+ assert.deepEqual(restored,['p1']);
+});
 test("storage events merge behind pending writes without changing the active trip",async()=>{
  const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
- const {mergeStates}=require('./mergeState'),{validateState,repairState}=require('./backup');
+ const {validateState,repairState}=require('./backup'),mergeTab=tabMerger();
  const {syncStatePlaces}=require('./model');
  const base=syncStatePlaces(require('./seed').createInitialState());
  const local=structuredClone(base),remote=structuredClone(base);
@@ -107,11 +121,11 @@ test("storage events merge behind pending writes without changing the active tri
  remote.selectedId=remote.destinations[1].id;
  let release,saved;
  const queue={current:new Promise(resolve=>{release=resolve})},latestData={current:local};
- const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
+ const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeTab','externalRef','syncPayload',
  source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
  const dailyEditingRef={current:false},pendingExternal={current:null};
  const handler=build('key',queue,{current:base},latestData,{current:null},{current:false},dailyEditingRef,pendingExternal,()=>{},
- {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeStates,{current:null},syncPayload);
+ {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeTab,{current:null},syncPayload);
  handler({key:'key',newValue:JSON.stringify(remote)});
  assert.equal(saved,undefined);release();await queue.current;
  assert.equal(saved.selectedId,local.selectedId);
@@ -224,14 +238,14 @@ test("queued local writes skip stale snapshots when latestData has already advan
  const writes = [];
  const runEffect = new Function(
   "data", "key", "footprintsBackupKey", "queue", "commonStored", "latestData", "externalRef", "setData", "AsyncStorage",
-  "syncStatePlaces", "validateState", "repairState", "syncPayload", "mergeStates",
+  "syncStatePlaces", "validateState", "repairState", "syncPayload", "mergeTab",
   body
  );
  runEffect(
   stale, "key", "fpKey", queue, { current: merged }, { current: merged }, { current: null }, () => assert.fail("must not setData"),
   { getItem: async () => JSON.stringify(merged), setItem: async (k, v) => writes.push([k, JSON.parse(v)]) },
   require("./model").syncStatePlaces, require("./backup").validateState, require("./backup").repairState,
-  syncPayload, require("./mergeState").mergeStates
+  syncPayload, tabMerger()
  );
  release();
  await queue.current;
