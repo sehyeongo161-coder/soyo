@@ -601,7 +601,9 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
           overflow: "hidden",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#D5EFF1",
+          backgroundColor: "#F6ECD4",
+          borderWidth: 1,
+          borderColor: theme.line,
           position: "relative",
           ...(Platform.OS === "web"
             ? {
@@ -636,10 +638,10 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
               position: "absolute",
               left: clampVal(pointerPos.x + 12, 10, Math.max(10, pointerPos.w - 148)),
               top: pointerPos.y < 44 ? pointerPos.y + 14 : pointerPos.y - 36,
-              backgroundColor: "rgba(255, 255, 255, 0.96)",
+              backgroundColor: theme.surface,
               borderRadius: 99,
-              borderWidth: 1,
-              borderColor: theme.line,
+              borderWidth: 1.5,
+              borderColor: theme.ink,
               paddingHorizontal: 10,
               paddingVertical: 5,
               flexDirection: "row",
@@ -654,6 +656,8 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
                 height: 7,
                 borderRadius: 99,
                 backgroundColor: hoverTooltip.statusColor,
+                borderWidth: hoverTooltip.statusColor === theme.surface ? 1 : 0,
+                borderColor: "#8C7760",
               }}
             />
             <Text
@@ -828,7 +832,7 @@ export default function KoreaCityMap({
         : `${hoveredCity.province} · ${hoveredCity.city}`;
     return {
       text,
-      statusColor: isVisited ? "#39877C" : isPlanned ? "#FF9481" : "#EEE2C4",
+      statusColor: isVisited ? theme.green : isPlanned ? theme.coral : theme.surface,
     };
   }, [hoveredCity, tripCityStats]);
 
@@ -851,13 +855,14 @@ export default function KoreaCityMap({
     return (
       <View
         style={{
-          backgroundColor: "#D5EFF1",
+          backgroundColor: theme.surfaceTint,
           borderRadius: 16,
           padding: isFull ? 14 : 10,
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
           flex: isFull && isWideModal ? 1 : undefined,
+          ...cardShadow,
         }}
       >
         <InteractiveMapViewport
@@ -868,7 +873,12 @@ export default function KoreaCityMap({
           hoverTooltip={hoverTooltip}
         >
           {(currentZoom) => (
-            <Svg width="100%" height="100%" viewBox={activeViewBox}>
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox={activeViewBox}
+              style={Platform.OS === "web" ? { filter: "drop-shadow(2px 3px 0px #D6C5A6)" } : undefined}
+            >
               {[...mapData.cities]
                 .sort((a, b) => (a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0))
                 .map((c) => {
@@ -879,25 +889,25 @@ export default function KoreaCityMap({
                   const isSelected = selectedId ? selectedId === c.id : province === c.province;
                   const isHovered = hoveredId === c.id;
 
-                  let fill = "#EEE2C4";
+                  let fill = theme.surface;
                   if (!inFocusProv) {
-                    fill = "#FAF1DA";
+                    fill = "#F1E6CC";
                   } else if (isVisited) {
-                    fill = isSelected || isHovered ? "#195951" : "#39877C";
+                    fill = isSelected || isHovered ? theme.greenDark : theme.green;
                   } else if (isPlanned) {
-                    fill = isSelected || isHovered ? "#AC483B" : "#FF9481";
+                    fill = isSelected || isHovered ? "#C85A4B" : theme.coral;
                   } else if (isSelected || isHovered) {
-                    fill = "#FFDC79";
+                    fill = theme.gold;
                   }
 
                   const stroke = isSelected
-                    ? "#403125"
+                    ? theme.ink
                     : inFocusProv
-                      ? "#FFFFFF"
-                      : "#E6D4B0";
+                      ? "#8C7760"
+                      : theme.line;
                   const strokeWidth = isSelected
-                    ? Math.max(0.9, vbWidth / 280)
-                    : Math.max(0.5, vbWidth / 560);
+                    ? Math.max(0.95, vbWidth / 270)
+                    : Math.max(0.55, vbWidth / 520);
 
                   return (
                     <Path
@@ -932,7 +942,7 @@ export default function KoreaCityMap({
                       key={c.id + "-lbl"}
                       x={c.cx}
                       y={c.cy}
-                      fill={isVisited ? "#FFFFFF" : "#2D362F"}
+                      fill={isVisited ? theme.surface : theme.ink}
                       fontSize={fontSize}
                       fontWeight="700"
                       textAnchor="middle"
@@ -959,12 +969,21 @@ export default function KoreaCityMap({
           }}
         >
           {[
-            { label: "다녀온 곳", color: "#39877C" },
-            { label: "예정", color: "#FF9481" },
-            { label: "미방문", color: "#EEE2C4" },
+            { label: "다녀온 곳", color: theme.green },
+            { label: "예정", color: theme.coral },
+            { label: "미방문", color: theme.surface, border: "#8C7760" },
           ].map((item) => (
             <View key={item.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: item.color }} />
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 99,
+                  backgroundColor: item.color,
+                  borderWidth: item.border ? 1 : 0,
+                  borderColor: item.border,
+                }}
+              />
               <Text style={{ fontSize: 11.5, color: theme.inkSub, fontWeight: "600" }}>
                 {item.label}
               </Text>
