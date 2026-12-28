@@ -354,7 +354,10 @@ test("a new comment is not lost when the cloud holds an older format or an old t
  const {compareLocal,compareBase}=comparePayloads(local,syncPayload(local),r,{revision:1,payload:syncPayload(base,9)});
  assert.equal(decideSharedSync(compareLocal,r,compareBase),'conflict');
  const edited={...plain,dailyPhotos:{[slot]:{id:'e1',editOf:'p1',note:''}},photoComments:comments};
- const old=unpackLocal(JSON.stringify({...plain,dailyPhotos:{[slot]:{id:'e1',note:'수정'}}}),edited).state;
+ const raw=JSON.stringify({...plain,dailyPhotos:{[slot]:{id:'e1',note:'수정'}}}),old=unpackLocal(raw,edited).state;
+ // 앱을 닫아 둔 사이였다면 따로 적어 둔 것만으로 되찾는다.
+ const reopened=unpackLocal(raw,{...JSON.parse(packExtras(edited)),photoComments:comments}).state;
+ assert.deepEqual([reopened.photoComments,reopened.dailyPhotos[slot].editOf],[comments,'p1']);
  const {state}=require('./mergeState').mergeStates(edited,edited,old);
  assert.deepEqual([state.photoComments,state.dailyPhotos[slot]],[comments,{id:'e1',note:'수정',editOf:'p1'}]);
 });

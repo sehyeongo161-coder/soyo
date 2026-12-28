@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
 import { theme, outline, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { display } from "./TravelArt";
 import { usePhotoUrl } from "./usePhotoUrl";
-const { photoRoute, distanceText } = require("./routeStops");
+import { reverseGeocode } from "./photoStore";
+const { photoRoute, distanceText, spotKey } = require("./routeStops");
 const { photoOwner } = require("./photos");
 const { tint } = require("./route");
 
@@ -20,6 +22,38 @@ const timeOf = photos => {
   const times = photos.map(clockOf).filter(Boolean);
   return !times.length ? "" : times[0] === times[times.length - 1] ? times[0] : `${times[0]}–${times[times.length - 1]}`;
 };
+
+const NAMES_KEY = "soyo.spot-names.v1";
+// 일정에 없는 지점의 이름은 볼 때 찾아 이 기기에만 기억한다. 공동 기록에 나중에 써넣으면 그사이 상대가 지운 사진이 되살아난다.
+function useSpotNames(sections) {
+  const [names, setNames] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw)).catch(() => null)
+      .then(saved => { if (alive) setNames(saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {}); });
+    return () => { alive = false; };
+  }, []);
+  const ready = !!names;
+  const wanted = sections.flatMap(x => x.stops).filter(x => !x.name && x.p).map(x => spotKey(x.p)).join("|");
+  useEffect(() => {
+    if (!ready || !wanted) return undefined;
+    let alive = true;
+    (async () => {
+      const known = await AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw) || {}).catch(() => ({}));
+      for (const spot of new Set(wanted.split("|"))) {
+        if (known[spot]) continue;
+        const name = String(await reverseGeocode(spot.split(",").map(Number)).catch(() => "") || "").slice(0, 60);
+        if (!alive) return;
+        if (!name) continue;
+        known[spot] = name;
+        setNames({ ...known });
+        await AsyncStorage.setItem(NAMES_KEY, JSON.stringify(known)).catch(() => {});
+      }
+    })();
+    return () => { alive = false; };
+  }, [ready, wanted]);
+  return names;
+}
 
 function Thumb({ id, canDownload }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
@@ -118,7 +152,11 @@ function Popup({ list, index, canDownload, onMove, onClose, onExpand }) {
 }
 
 export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand }) {
-  const sections = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
+  const route = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
+  const names = useSpotNames(route);
+  const sections = useMemo(() => route.map(section => ({
+    ...section, stops: section.stops.map(stop => stop.name || !stop.p ? stop : { ...stop, name: names?.[spotKey(stop.p)] || "" }),
+  })), [route, names]);
   const [openId, setOpenId] = useState("");
   const list = useMemo(() => sections.flatMap(section => [
     ...section.stops.flatMap((stop, i) => stop.photos.map(photo => ({ photo, stop, number: i + 1, section }))),

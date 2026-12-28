@@ -334,7 +334,8 @@ export async function addPhoto(file, { readGps = false, edit = null } = {}) {
     height: full.height,
     addedAt: at,
     ...(takenAt ? { takenAt } : { savedAt: localTime(file.lastModified) }),
-    ...(gps ? { gps } : {}),
+    // 공동 기록의 용량을 아끼려고 약 10m까지만 남긴다.
+    ...(gps ? { gps: gps.map(x => Math.round(x * 1e4) / 1e4) } : {}),
   };
 }
 async function fetchJsonWithTimeout(url, ms = 4000) {

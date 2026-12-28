@@ -127,9 +127,9 @@ const COMMENT_MARK="photo-comments";
 function packLocal(state) {
   return JSON.stringify(state.dailyPhotos?{...state,dailyPhotos:{...state.dailyPhotos,[EXTRA_MARK]:{},[COMMENT_MARK]:{}}}:state);
 }
-// 새 앱이 마지막으로 저장한 두 번째 사진만 따로 적어 둔다. 앱을 닫은 사이 사라진 것이 삭제인지 구버전의 누락인지 구분한다.
+// 새 앱이 마지막으로 저장한 두 번째 사진과 편집한 사진(원래 번호 editOf)만 따로 적어 둔다. 앱을 닫은 사이 사라진 것이 삭제인지 구버전의 누락인지 구분한다.
 function packExtras(state) {
-  return JSON.stringify({dailyPhotos:Object.fromEntries(Object.entries(state.dailyPhotos||{}).filter(([key])=>parseDailyKey(key)?.extra))});
+  return JSON.stringify({dailyPhotos:Object.fromEntries(Object.entries(state.dailyPhotos||{}).filter(([key,entry])=>parseDailyKey(key)?.extra||entry.editOf))});
 }
 // 기기 저장본을 읽는다. 구버전 탭이 저장했으면 거기서 사라진 두 번째 사진과 댓글을 마지막으로 알던 저장본(base)에서 되돌린다.
 function unpackLocal(raw,base) {
@@ -144,11 +144,18 @@ function unpackLocal(raw,base) {
     }
     if(repaired)state={...state,dailyPhotos};
   }
+  // 더 옛날 앱은 editOf도 지운다. 댓글이 원래 번호에 달려 있으므로 먼저 되돌린다.
+  if(!parsed.dailyPhotos?.[COMMENT_MARK]&&base?.dailyPhotos) {
+    const origin=new Map(Object.values(base.dailyPhotos).filter(x=>x.editOf).map(x=>[x.id,x.editOf]));
+    const lost=Object.entries(state.dailyPhotos||{}).filter(([,x])=>!x.editOf&&origin.has(x.id));
+    if(lost.length) {
+      state={...state,dailyPhotos:{...state.dailyPhotos,...Object.fromEntries(lost.map(([key,x])=>[key,{...x,editOf:origin.get(x.id)}]))}};
+      repaired=true;
+    }
+  }
   // base.photoComments가 null이면 마지막 댓글을 알 수 없어 저장본을 그대로 둔다.
   if(!parsed.dailyPhotos?.[COMMENT_MARK]&&base&&base.photoComments!==null) {
-    // 더 옛날 앱은 editOf도 지우므로, base에서 원래 번호를 찾아 편집한 사진의 댓글을 남긴다.
-    const ids=new Set(Object.values(state.dailyPhotos||{}).map(x=>x.id));
-    const photos=new Set([...dailyPhotoIds(state.dailyPhotos),...Object.values(base.dailyPhotos||{}).filter(x=>ids.has(x.id)).map(x=>x.editOf||x.id)]);
+    const photos=dailyPhotoIds(state.dailyPhotos);
     const next=withComments(state,Object.fromEntries(Object.entries(cleanComments(base.photoComments)).filter(([photo])=>photos.has(photo))));
     if(JSON.stringify(next.photoComments||{})!==JSON.stringify(state.photoComments||{})) { state=next;repaired=true; }
   }

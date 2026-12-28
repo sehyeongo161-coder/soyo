@@ -25,7 +25,7 @@ function placeOf(trip, day, photo) {
     if (near) return fromItem(near, false);
     // 일정과 다른 날에 들렀으면 이름만 빌려 온다.
     const other = nearest(trip.days.flatMap((_, i) => stopItems(trip, i + 1)));
-    return { key: "", name: other?.place.trim() || String(photo.place || "").trim(), p: photo.gps, guess: false };
+    return { key: "", name: other?.place.trim() || "", p: photo.gps, guess: false };
   }
   const taken = String(photo.takenAt || "").slice(11, 16);
   const before = taken ? items.filter(x => clock(x.time) && clock(x.time) <= taken).sort((a, b) => clock(a.time).localeCompare(clock(b.time))).pop() : null;
@@ -55,4 +55,6 @@ function photoRoute(trip, owner, view) {
     return { key, day, label, stops, unplaced };
   });
 }
-module.exports = { photoRoute, stopItems, distanceKm, distanceText };
+// 이름을 모르는 지점을 한 번만 묻고 기억할 때 쓰는 번호(약 100m).
+const spotKey = p => p.map(x => x.toFixed(3)).join();
+module.exports = { spotKey, photoRoute, stopItems, distanceKm, distanceText };

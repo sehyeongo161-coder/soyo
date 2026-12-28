@@ -11,7 +11,7 @@ import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads, reverseGeocode } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
@@ -854,14 +854,6 @@ function Planner() {
     const target = findTrip();
     if (tripGone || !target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
     N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
-    // 경로에 보여 줄 지점 이름. 가까운 곳은 한 번만 물어본다.
-    const names = new Map();
-    for (const photo of added.filter(x => x.gps)) {
-      const spot = photo.gps.map(x => x.toFixed(3)).join();
-      if (!names.has(spot)) names.set(spot, String(await reverseGeocode(photo.gps).catch(() => "") || "").slice(0, 60));
-      const place = names.get(spot);
-      if (place) patch(x => ({ photos: tripPhotos(x).map(p => p.id === photo.id ? { ...p, place } : p) }));
-    }
   };
   const removePhoto = id => {
     patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
