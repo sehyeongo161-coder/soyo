@@ -257,3 +257,20 @@ test("queued local writes skip stale snapshots when latestData has already advan
  await queue.current;
  assert.equal(writes.length, 0);
 });
+
+test("two photos in one slot survive repair and lock out apps that would drop the second one",()=>{
+ const {isLegacyPayload,comparePayloads,decideSharedSync}=require("./syncLogic");
+ const base=require('./model').syncStatePlaces(require('./seed').createInitialState()),slot='2026-05-01/세현';
+ const one={...base,dailyPhotos:{[slot]:{id:'x1',note:''}}},two={...base,dailyPhotos:{...one.dailyPhotos,[slot+'/y1']:{id:'y1',note:'B'}}};
+ assert.equal(JSON.parse(syncPayload(one)).version,10);
+ const payload=syncPayload(two);
+ assert.equal(JSON.parse(payload).version,11);
+ assert.deepEqual(readPayload(payload,base.selectedId).dailyPhotos,two.dailyPhotos);
+ assert.equal(isLegacyPayload(payload),false);
+ // 버전이 달라져도 내용이 같으면 변경으로 보지 않고, 한 장을 지운 것은 이 기기의 변경으로 본다.
+ for(const [state,remote,baseState,expected] of [[two,two,two,'same'],[one,two,two,'push'],[two,two,one,'same'],[two,one,one,'push'],[one,two,one,'pull']]){
+  const local=syncPayload(state),r={revision:2,payload:syncPayload(remote)};
+  const {compareLocal,compareBase}=comparePayloads(state,local,r,{revision:remote===baseState?2:1,payload:syncPayload(baseState)});
+  assert.equal(decideSharedSync(compareLocal,r,compareBase),expected);
+ }
+});

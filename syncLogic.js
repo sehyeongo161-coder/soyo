@@ -3,6 +3,7 @@ const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
+const {hasExtraDaily}=require("./photos");
 let pristineSignatures;
 function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
@@ -22,7 +23,8 @@ function decideSharedSync(local,remote,base,pristine=false) {
   // 초기 상태로 돌아간 기기가 샘플 여행으로 공동 저장본을 덮어쓰거나 지우지 않게 한다.
   return pristine&&["choose","push","conflict"].includes(choice)?"pull":choice;
 }
-function syncPayload(state, version = 10) {
+// 한 칸에 사진이 두 장인 기록은 v11로 저장한다. 두 번째 사진을 모르는 v10 앱이 읽어 지우고 덮어쓰지 못하게 한다.
+function syncPayload(state, version = hasExtraDaily(state?.dailyPhotos) ? 11 : 10) {
   validateState(state);
   const rawMeta = state.visitedCityMeta && typeof state.visitedCityMeta === "object" ? state.visitedCityMeta : {};
   const citySet = new Set(
@@ -100,10 +102,10 @@ function isLegacyPayload(payload) {
 }
 // 클라우드가 구버전이면 그 버전으로 맞춰 비교해 가짜 충돌을 막는다. 기준 저장본도 비교하는 버전으로 바꾼다.
 function comparePayloads(state,local,remote,baseline) {
-  const version=remote&&isLegacyPayload(remote.payload)?payloadVersion(remote.payload):10;
+  const version=remote&&isLegacyPayload(remote.payload)?payloadVersion(remote.payload):undefined;
   return {
-    compareLocal:version===10?local:syncPayload(state,version),
-    compareBase:baseline&&payloadVersion(baseline.payload)!==version
+    compareLocal:version?syncPayload(state,version):local,
+    compareBase:baseline&&(version?payloadVersion(baseline.payload)!==version:isLegacyPayload(baseline.payload))
       ?{revision:baseline.revision,payload:syncPayload(readPayload(baseline.payload,state.selectedId),version)}
       :baseline,
   };
@@ -111,7 +113,7 @@ function comparePayloads(state,local,remote,baseline) {
 function readPayload(payload,selectedId) {
   if(typeof payload!=="string"||payload.length>MAX_SYNC_BYTES)throw Error("클라우드 여행을 읽을 수 없어요.");
   const parsed=JSON.parse(payload);
-  const normalized=parsed&&[8,9,10].includes(parsed.version)?{...parsed,version:7}:parsed;
+  const normalized=parsed&&[8,9,10,11].includes(parsed.version)?{...parsed,version:7}:parsed;
   return validateState(repairState({...normalized,selectedId}));
 }
 // 내용이 깨져 읽을 수 없는 저장본도 '이 기기 기준으로 저장'으로 교체할 수 있게 겉 정보만 읽는다.

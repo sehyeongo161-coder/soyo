@@ -1,3 +1,4 @@
+const { extraDailyKey } = require("./photos");
 // 두 기기(또는 두 탭)의 수정을 마지막 공통 저장본(base) 기준으로 합친다.
 // 한쪽만 고친 값은 그 값을, 양쪽이 같은 값을 다르게 고쳤으면 local을 쓰고 clashes에 센다.
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -177,17 +178,19 @@ function restoreEditOf(maps) {
   return maps.map(map => isObject(map) ? Object.fromEntries(Object.entries(map).map(([k, v]) =>
     [k, isObject(v) && !v.editOf && known.has(v.id) ? { ...v, editOf: known.get(v.id) } : v])) : map);
 }
-// 두 기기가 같은 칸에 각자 새 사진을 올렸으면, 밀려난 원격 사진을 같은 날짜의 빈 칸에 남긴다.
-// 주인을 잘못 붙이지 않도록 미분류(날짜만 있는 키)를 먼저 쓰고, 차 있으면 함께 칸을 쓴다.
-function keepDisplacedPhotos(out, bMap, rMap, stats) {
-  const known = new Set([...Object.values(bMap), ...Object.values(out)].map(photoId));
+// 두 기기가 같은 칸에 각자 사진을 올리거나 옮겼으면, 밀려난 원격 사진도 같은 칸의 두 번째 사진으로 남긴다.
+// 이 기기가 지웠거나 다른 사진으로 바꾼 것만 되살리지 않는다.
+function keepDisplacedPhotos(out, bMap, lMap, rMap, stats) {
+  const byPhoto = map => new Map(Object.values(map).filter(isObject).map(x => [photoId(x), x]));
+  const before = byPhoto(bMap), mine = byPhoto(lMap), kept = byPhoto(out);
   for (const [key, entry] of Object.entries(rMap)) {
-    if (!isObject(entry) || !entry.id || known.has(photoId(entry))) continue;
-    const date = key.split("/")[0];
-    const slot = [key, date, date + "/함께"].find(k => !out[k]);
+    if (!isObject(entry) || !entry.id) continue;
+    const id = photoId(entry);
+    if (kept.has(id) || (before.has(id) && !mine.has(id))) continue;
+    const slot = [key, extraDailyKey(key, id), extraDailyKey(key, entry.id)].find(k => !out[k]);
     if (!slot) continue;
-    out[slot] = entry;
-    known.add(photoId(entry));
+    out[slot] = mine.has(id) ? mergeObject(before.get(id) || {}, mine.get(id), entry, stats) : entry;
+    kept.set(id, entry);
     stats.clashes = Math.max(0, stats.clashes - 1);
     if (slot !== key) stats.moved++;
   }
@@ -251,9 +254,9 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
   };
   dropDeleted(lMoves, remote, rMap);
   dropDeleted(rMoves, local, lMap);
-  // 중복을 먼저 없애야 실제로 빈 칸을 알 수 있다.
+  // 중복을 먼저 없애야 원래 칸이 비었는지 알 수 있다.
   const deduped = dedupeDailyPhotos(out, lMap, stats);
-  keepDisplacedPhotos(deduped, bMap, rMap, stats);
+  keepDisplacedPhotos(deduped, bMap, lMap, rMap, stats);
   return deduped;
 }
 function mergeStates(base, local, remote) {

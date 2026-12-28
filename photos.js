@@ -12,10 +12,26 @@ const DAILY_OWNERS = [TOGETHER_OWNER, ...PHOTO_OWNERS];
 const ALL_PHOTOS = "전체";
 // 하루 사진은 사람별(또는 둘이 함께) 키로 두어야 기기 간 병합이 각자 따로 된다. 날짜만 있는 키는 주인을 모르는 예전 기록이다.
 const dailyKey = (date, owner) => owner ? date + "/" + owner : date;
+// 두 기기가 같은 칸에 동시에 올린 두 번째 사진은 "날짜/주인/사진번호" 키로 같은 칸에 함께 둔다.
+const extraDailyKey = (key, id) => key.split("/").concat("").slice(0, 2).join("/") + "/" + id;
 function parseDailyKey(key) {
-  const [date, owner, ...rest] = String(key).split("/");
-  if (rest.length || !dated(date) || (owner !== undefined && !DAILY_OWNERS.includes(owner))) return null;
-  return {date, owner: owner || ""};
+  const [date, owner, extra, ...rest] = String(key).split("/");
+  if (rest.length || !dated(date) || (extra !== undefined && !/^[a-z0-9]+$/i.test(extra))) return null;
+  if (owner !== undefined && !DAILY_OWNERS.includes(owner) && !(owner === "" && extra)) return null;
+  return {date, owner: owner || "", ...(extra ? {extra} : {})};
+}
+const hasExtraDaily = dailyPhotos => Object.keys(dailyPhotos || {}).some(key => parseDailyKey(key)?.extra);
+// 칸(날짜·주인)마다 사진을 모은다. 먼저 자리 잡은 사진이 앞에 온다.
+function groupDaily(dailyPhotos) {
+  const slots = new Map();
+  for (const key of Object.keys(dailyPhotos || {}).sort()) {
+    const parsed = parseDailyKey(key);
+    if (!parsed || !dailyPhotos[key]) continue;
+    const slot = dailyKey(parsed.date, parsed.owner);
+    if (!slots.has(slot)) slots.set(slot, []);
+    slots.get(slot).push({key, entry: dailyPhotos[key]});
+  }
+  return slots;
 }
 
 const isPhoto = x => x !== null && typeof x === "object" && typeof x.id === "string" && x.id.length > 0;
@@ -341,4 +357,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep};

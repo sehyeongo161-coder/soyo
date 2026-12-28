@@ -202,8 +202,8 @@ test("a replaced photo never takes the previous photo's note", () => {
   const replaced = { [SLOT]: { id: "p9", note: "" } };
   const noted = { [SLOT]: { id: "p1", note: "new" } };
   assert.deepEqual(photoMerge({ [SLOT]: original }, replaced, noted), [replaced, 1]);
-  // 상대가 새로 올린 사진은 메모를 섞지 않고 미분류에 따로 남긴다.
-  assert.deepEqual(photoMerge({ [SLOT]: original }, noted, replaced), [{ ...noted, [SLOT.split("/")[0]]: replaced[SLOT] }, 0]);
+  // 상대가 새로 올린 사진은 메모를 섞지 않고 같은 칸에 따로 남긴다.
+  assert.deepEqual(photoMerge({ [SLOT]: original }, noted, replaced), [{ ...noted, [SLOT + "/p9"]: replaced[SLOT] }, 0]);
 });
 
 test("editOf dropped by an older app is restored when it moves an edited photo", () => {
@@ -299,16 +299,16 @@ test("two devices filling the same daily slot keep both photos, and the other de
     const { state, clashes, movedPhotos } = mergeStates(b, l, r);
     return { photos: state.dailyPhotos, clashes, movedPhotos };
   };
-  const both = { [slot]: X, [day]: Y };
+  const second = slot + "/y1", both = { [slot]: X, [second]: Y };
   assert.deepEqual(run({}, { [slot]: X }, { [slot]: Y }), { photos: both, clashes: 0, movedPhotos: 1 });
   // 둘 다 같은 사진을 서로 다른 새 사진으로 바꿔도 새 사진은 모두 남는다.
   assert.deepEqual(run({ [slot]: { id: "old", note: "" } }, { [slot]: X }, { [slot]: Y }).photos, both);
   // 밀려난 기기가 그사이 편집해도 두 사진이 모두 남는다.
   const edited = { id: "y2", note: "B2", editOf: "y1" };
-  assert.deepEqual(run({ [slot]: Y }, { [slot]: edited }, both).photos, { [slot]: X, [day]: edited });
-  // 미분류가 차 있으면 함께 칸에 남긴다.
+  assert.deepEqual(run({ [slot]: Y }, { [slot]: edited }, both).photos, { [slot]: X, [second]: edited });
+  // 다른 칸이 모두 차 있어도 올린 칸에 두 장이 남는다.
   const U = { id: "u1", note: "" }, solo = day + "/세현";
-  assert.deepEqual(run({ [day]: U }, { [day]: U, [solo]: X }, { [day]: U, [solo]: Y }).photos, { [day]: U, [solo]: X, [slot]: Y });
+  assert.deepEqual(run({ [day]: U }, { [day]: U, [solo]: X }, { [day]: U, [solo]: Y }).photos, { [day]: U, [solo]: X, [solo + "/y1"]: Y });
   // 지운 사진이나 일부러 바꾼 사진은 되살리지 않는다.
   assert.deepEqual(run({ [slot]: Y }, {}, { [slot]: Y }).photos, {});
   assert.deepEqual(run({ [slot]: Y }, { [slot]: X }, { [slot]: { ...Y, note: "수정" } }).photos, { [slot]: X });
@@ -324,13 +324,13 @@ test("moving one photo to the same slot on both devices does not report a false 
   assert.deepEqual(state.dailyPhotos, { "2026-05-01/함께": { id: "p2", editOf: "p1", note: "new" } });
 });
 
-test("a displaced photo finds the slot freed by removing a duplicate move", () => {
+test("a photo added where the partner moved another one stays in that slot", () => {
   const day = "2026-05-01", Y = { id: "y1", note: "" }, P = { id: "p1", note: "" }, X = { id: "x1", note: "" };
   const [b, l, r] = three();
   b.dailyPhotos = { [day]: Y, [day + "/세현"]: P };
   l.dailyPhotos = { [day]: Y, [day + "/장금"]: P };
   r.dailyPhotos = { [day]: Y, [day + "/장금"]: X, [day + "/함께"]: P };
-  assert.deepEqual(mergeStates(b, l, r).state.dailyPhotos, { [day]: Y, [day + "/장금"]: P, [day + "/함께"]: X });
+  assert.deepEqual(mergeStates(b, l, r).state.dailyPhotos, { [day]: Y, [day + "/장금"]: P, [day + "/장금/x1"]: X });
 });
 
 test("deleting a photo wins over a move that changed nothing else, but not over a note edit or a replacement", () => {
@@ -340,10 +340,21 @@ test("deleting a photo wins over a move that changed nothing else, but not over 
     b.dailyPhotos = base; l.dailyPhotos = local; r.dailyPhotos = remote;
     return mergeStates(b, l, r).state.dailyPhotos;
   };
-  // 충돌로 미분류에 옮겨진 사진을 원래 기기에서 지우면 되살아나지 않는다.
+  // 충돌로 자리가 바뀐 사진을 원래 기기에서 지우면 되살아나지 않는다.
   assert.deepEqual(run({ [slot]: Y }, {}, { [slot]: X, [day]: Y }), { [slot]: X });
   assert.deepEqual(run({ [slot]: Y }, { [slot]: X, [day]: Y }, {}), { [slot]: X });
   const noted = { ...Y, note: "수정" };
   assert.deepEqual(run({ [slot]: Y }, {}, { [day]: noted }), { [day]: noted });
   assert.deepEqual(run({ [slot]: Y }, { [slot]: Z }, { [day]: Y }), { [slot]: Z, [day]: Y });
+});
+
+test("a moved photo survives when both its old and new slots receive new photos", () => {
+  const day = "2026-05-01", solo = day + "/세현", other = day + "/장금", P = { id: "p1", note: "old" }, X = { id: "x1", note: "" }, Z = { id: "z1", note: "" };
+  const [b, l, r] = three();
+  b.dailyPhotos = { [solo]: P };
+  l.dailyPhotos = { [solo]: { ...P, note: "새 메모" }, [other]: X };
+  r.dailyPhotos = { [solo]: Z, [other]: P };
+  const photos = Object.values(mergeStates(b, l, r).state.dailyPhotos);
+  assert.deepEqual(photos.map(p => p.id).sort(), ["p1", "x1", "z1"]);
+  assert.equal(photos.find(p => p.id === "p1").note, "새 메모");
 });

@@ -25,6 +25,7 @@ const {
   ALL_PHOTOS,
   dailyKey,
   parseDailyKey,
+  groupDaily,
   tripPlaceForDate,
   planDailyBatch,
 } = require("./photos");
@@ -188,8 +189,7 @@ async function placeWithin(promise, ms) {
   }
 }
 
-function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
-  const key = dailyKey(date, owner);
+function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
   const [pendingPhoto, setPendingPhoto] = useState(null);
@@ -768,10 +768,12 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const start = new Date(year, month - 1, 1).getDay();
   const length = new Date(year, month, 0).getDate();
   const dates = Array.from({ length }, (_, i) => prefix + "-" + pad(i + 1));
+  const slots = useMemo(() => groupDaily(entries), [entries]);
+  const inSlot = (day, owner) => slots.get(dailyKey(day, owner)) || [];
   // 한 날짜 안에서는 함께, 세현, 장금, 미분류 순서다.
   const photosOn = day => [...DAILY_OWNERS, ""]
-    .map(owner => ({ day, owner, key: dailyKey(day, owner), entry: entries[dailyKey(day, owner)] }))
-    .filter(p => p.entry && (view === ALL_PHOTOS || p.owner === view));
+    .filter(owner => view === ALL_PHOTOS || owner === view)
+    .flatMap(owner => inSlot(day, owner).map(p => ({ day, owner, ...p })));
   const photos = dates.flatMap(photosOn);
   const count = owner => photos.filter(p => p.owner === owner).length;
   const summary = !photos.length
@@ -793,11 +795,11 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   };
   const open = day => { select(day); setRecap(false); setConflictMsg(""); };
 
-  const hasTogether = !!entries[dailyKey(date, TOGETHER_OWNER)];
-  const soloRecorded = PHOTO_OWNERS.filter(name => !!entries[dailyKey(date, name)]);
+  const hasTogether = inSlot(date, TOGETHER_OWNER).length > 0;
+  const soloRecorded = PHOTO_OWNERS.filter(name => inSlot(date, name).length > 0);
   // 칸이 늘 같은 자리에 있어야 쓰던 글이 사라지지 않는다. 미분류는 사진이 있을 때만 보여 준다.
-  const owners = view !== ALL_PHOTOS ? [view] : [...(entries[date] ? [""] : []), ...DAILY_OWNERS];
-  const taken = DAILY_OWNERS.filter(name => entries[dailyKey(date, name)]);
+  const owners = view !== ALL_PHOTOS ? [view] : [...(inSlot(date, "").length ? [""] : []), ...DAILY_OWNERS];
+  const taken = DAILY_OWNERS.filter(name => inSlot(date, name).length > 0);
 
   const handleAssigned = (targetOwner) => {
     if (targetOwner === TOGETHER_OWNER) {
@@ -1077,12 +1079,15 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
       </View>
       {recap && <Album {...{ photos, view, canDownload, open }}/>}
       {!!conflictMsg && <Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text>}
-      {!recap && owners.map(owner => {
-        const entry = entries[dailyKey(date, owner)];
+      {!recap && owners.flatMap(owner => {
+        // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.
+        const slotKey = dailyKey(date, owner), found = inSlot(date, owner);
+        return (found.length ? found : [{ key: slotKey }]).map(p => ({ owner, slotKey: p.key, entry: p.entry }));
+      }).map(({ owner, slotKey, entry }) => {
         const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
         return <DayCard
-          key={`${date}:${owner}`}
-          {...{ date, owner, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange }}
+          key={slotKey}
+          {...{ date, owner, slotKey, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange }}
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}

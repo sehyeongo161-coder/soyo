@@ -669,3 +669,12 @@ test("an expired delete keeps the file while the shared record still uses the ph
   await revived.run();
   assert.deepEqual([revived.log.erased, revived.log.finished], [0, 0]);
 });
+
+test("groupDaily lists both photos of a shared slot and ignores malformed keys", () => {
+  const { groupDaily, extraDailyKey } = require("./photos");
+  const day = "2026-05-01", slot = day + "/세현", e = id => ({ id, note: "" });
+  const slots = groupDaily({ [slot + "/y1"]: e("y1"), [slot]: e("x1"), [day]: e("u1"), [slot + "/../bad"]: e("z"), [day + "/누구/a"]: e("w") });
+  assert.deepEqual([...slots].map(([k, list]) => [k, list.map(p => p.entry.id)]), [[day, ["u1"]], [slot, ["x1", "y1"]]]);
+  assert.equal(extraDailyKey(slot + "/y1", "z1"), slot + "/z1");
+  assert.deepEqual(parseDailyKey(extraDailyKey(day, "z1")), { date: day, owner: "", extra: "z1" });
+});
