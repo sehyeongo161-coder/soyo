@@ -61,9 +61,9 @@ function Airport() {
     <Circle cx={20} cy={32} r={3} fill={red}/>
   </G>;
 }
-export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOYO TRAVEL DIARY"}) {
+export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOYO TRAVEL DIARY",brand}) {
   const w=Math.min(width,540), k=w/390;
-  return <View style={{width:w,height:184*k,alignSelf:"center"}} accessible accessibilityLabel={title}>
+  return <View style={{width:w,height:184*k,alignSelf:"center"}} accessible accessibilityLabel={brand ? `${brand} - ${title}` : title}>
     <Svg width="100%" height="100%" viewBox="0 0 390 184">
       <Path d="M0 32Q2 19 15 20C21 2 47 6 48 21Q62 18 66 32ZM254 21Q254 13 265 13Q274 -2 286 12Q299 10 300 21ZM327 51Q336 32 355 39Q373 20 390 42V51Z" fill="#FFFDF5"/>
       <Airport/>
@@ -91,7 +91,8 @@ export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOY
       </G>
     </Svg>
     <View style={{position:"absolute",top:53*k,width:"100%",...center}}>
-      <Text style={{...print,fontSize:10*k,letterSpacing:2*k}}>S O Y O</Text>
+      {brand ? <Text style={{color:ink,fontSize:16*k,lineHeight:19*k,fontWeight:"700"}}>{brand}</Text>
+        : <Text style={{...print,fontSize:10*k,letterSpacing:2*k}}>S O Y O</Text>}
       <Text numberOfLines={1} style={{...display,fontSize:32*k,lineHeight:43*k,marginTop:7*k,letterSpacing:-1.3*k}}>{title}</Text>
     </View>
     <View style={{position:"absolute",top:126*k,height:22*k,width:"100%",...center}}>

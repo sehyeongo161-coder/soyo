@@ -3,6 +3,7 @@ import { Suitcase } from "./TravelArt";
 import { Pressable, View, Text, TextInput, ScrollView, useWindowDimensions } from "react-native";
 import { AppIcon, TossButton, theme, cardShadow, useWebKeyboardInsets } from "./ui";
 const { signInMessage } = require("./syncLogic");
+const loginBrand = "소요(逍遙)";
 
 export default function PasswordScreen({ login }) {
   // 웹의 useWindowDimensions는 키보드를 제외한 visualViewport 높이를 반환한다.
@@ -39,12 +40,13 @@ export default function PasswordScreen({ login }) {
         alignItems: "center", justifyContent: "center", gap: 20,
       }}
     >
-      {!compact && <Suitcase width={Math.min(460, width - 36, (height - 310) * 2)} />}
+      {!compact && <Suitcase brand={loginBrand} width={Math.min(460, width - 36, (height - 310) * 2)} />}
       <View style={{
         width: "100%", maxWidth: 380, gap: compact ? 10 : 14,
         paddingHorizontal: width < 360 ? 14 : 22, paddingVertical: minimal ? 8 : compact ? 14 : 22,
         borderRadius: 14, backgroundColor: theme.surface, ...cardShadow,
       }}>
+        {compact && !minimal && <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink, textAlign: "center" }}>{loginBrand}</Text>}
         {!minimal && <Text style={{ fontSize: 14, lineHeight: 21, color: theme.inkSub, textAlign: "center" }}>
           둘이 쓰는 비밀번호를 입력해 주세요.
         </Text>}
