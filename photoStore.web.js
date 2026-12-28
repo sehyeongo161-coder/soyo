@@ -1,6 +1,6 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDocFromServer, onSnapshot, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
-const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, fitSize, removalJob, nextStep } = require("./photos");
+const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep } = require("./photos");
 const { makeId } = require("./seed");
 
 export const PHOTOS_SUPPORTED = true;
@@ -71,37 +71,52 @@ export function pickPhotos(onState, multiple = true) {
     input.tabIndex = -1;
     input.setAttribute("aria-hidden", "true");
     input.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
-    let poll = null, returnedAt = 0, cancelled = false, told = "idle";
+    let poll = null, returnedAt = 0, settled = false, told = "idle";
     const tell = (state) => { if (state !== told) { told = state; onState(state); } };
     const stop = (files = []) => {
+      if (settled) return;
+      settled = true;
       clearInterval(poll);
       clearPicking();
+      input.removeEventListener("change", onChange);
+      input.removeEventListener("cancel", onCancel);
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
+      try { input.value = ""; } catch {}
       input.remove();
-      stopPicking = null;
+      if (stopPicking === stop) stopPicking = null;
       tell("idle");
-      resolve(files);
+      // 0바이트 빈 파일이나 선택 해제 뒤 남은 항목을 걸러낸다.
+      const valid = Array.isArray(files) ? files.filter(f => f && typeof f.size === "number" && f.size > 0) : [];
+      resolve(valid);
     };
-    const take = () => { if (input.isConnected && input.files.length) stop([...input.files]); };
+    const onChange = () => {
+      if (!input.isConnected || settled) return;
+      // 모바일에서 사진을 골랐다가 선택 해제 후 체크(완료)를 누르면 files가 비어 change가 온다. 즉시 취소 처리한다.
+      if (!input.files || input.files.length === 0) return stop([]);
+      stop([...input.files]);
+    };
+    const onCancel = () => {
+      if (settled) return;
+      // 선택 취소 시 잔류 폴링이 이전/지연 파일을 끌어들이지 않도록 즉시 종료한다.
+      stop([]);
+    };
     const check = () => {
-      take();
-      if (!input.isConnected) return;
+      if (!input.isConnected || settled) return;
+      if (input.files && input.files.length > 0) return stop([...input.files]);
       const seconds = (Date.now() - returnedAt) / 1000;
-      if (seconds > 300) stop();
-      else if (cancelled) tell("idle");
+      if (seconds > 300) stop([]);
       else if (seconds > 60) tell("late");
       else if (seconds > 1.5) tell("waiting");
     };
     const back = () => {
-      if (document.visibilityState === "hidden" || poll) return;
+      if (document.visibilityState === "hidden" || poll || settled) return;
       clearPicking();
       returnedAt = Date.now();
       poll = setInterval(check, 500);
     };
-    input.addEventListener("change", take);
-    input.addEventListener("input", take);
-    input.addEventListener("cancel", () => { if (!multiple) return stop(); cancelled = true; clearPicking(); tell("idle"); });
+    input.addEventListener("change", onChange);
+    input.addEventListener("cancel", onCancel);
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
     stopPicking = stop;
@@ -199,6 +214,23 @@ async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
 function localTime(ms) {
   const d = new Date(ms || Date.now());
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+// IndexedDB 저장 전에 파일의 촬영일(EXIF)과 GPS만 가볍게 읽는다. 미리보기에서 취소하면 아무 데이터도 남지 않는다.
+export async function inspectPhotoFile(file, today = "") {
+  let takenAt = "", gps = null;
+  try {
+    const headBuf = await step("read", 30, () => file.slice(0, 524288).arrayBuffer());
+    takenAt = readTakenAt(headBuf);
+    gps = readExifGps(headBuf);
+    if ((!takenAt || !gps) && /hei[cf]/i.test((file.type || "") + (file.name || ""))) {
+      const fullBuf = await step("read", 30, () => file.arrayBuffer());
+      if (!takenAt) takenAt = readTakenAt(fullBuf);
+      if (!gps) gps = readExifGps(fullBuf);
+    }
+  } catch {}
+  const savedAt = file?.lastModified ? localTime(file.lastModified) : "";
+  const { date, source } = photoDateOf({ takenAt, savedAt, fallbackDate: today, maxDate: today });
+  return { takenAt, gps, date, source };
 }
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
 export async function addPhoto(file, { readGps = false } = {}) {

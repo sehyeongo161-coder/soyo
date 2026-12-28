@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
@@ -9,6 +9,7 @@ import {
   cancelPicking,
   addPhoto,
   removePhotos,
+  inspectPhotoFile,
   resolvePhotoPlace,
   detectCurrentLocation,
   reverseGeocode,
@@ -23,6 +24,7 @@ const {
   dailyKey,
   parseDailyKey,
   tripPlaceForDate,
+  planDailyBatch,
 } = require("./photos");
 
 const pad = n => String(n).padStart(2, "0");
@@ -129,16 +131,30 @@ function ownerTitle(owner) {
   return "주인 미정";
 }
 
+function makePreviewUrl(file) {
+  if (Platform.OS === "web" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    try { return URL.createObjectURL(file); } catch {}
+  }
+  return "";
+}
+function revokePreviewUrl(url) {
+  if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    try { URL.revokeObjectURL(url); } catch {}
+  }
+}
+
 function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, getData, onChange, onAssigned, onConflict, today, todayDate }) {
   const key = dailyKey(date, owner);
   const [note, setNote] = useState(entry?.note || "");
   const [place, setPlace] = useState(entry?.place || "");
+  const [pendingPhoto, setPendingPhoto] = useState(null); // { file, previewUrl, gps }
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
   const pickingRef = useRef(false);
+  const pendingUrlRef = useRef("");
   const syncedRef = useRef({ id: entry?.id || "", note: entry?.note || "", place: entry?.place || "" });
   const [, m, d] = date.split("-").map(Number);
 
@@ -147,6 +163,10 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     return () => {
       mountedRef.current = false;
       if (pickingRef.current) cancelPicking();
+      if (pendingUrlRef.current) {
+        revokePreviewUrl(pendingUrlRef.current);
+        pendingUrlRef.current = "";
+      }
     };
   }, []);
 
@@ -174,7 +194,16 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     (a?.note || "") === (b?.note || "") &&
     (a?.place || "") === (b?.place || "");
 
-  const save = async () => {
+  const clearPending = () => {
+    if (pendingUrlRef.current) {
+      revokePreviewUrl(pendingUrlRef.current);
+      pendingUrlRef.current = "";
+    }
+    setPendingPhoto(null);
+  };
+
+  // 모바일 사진 선택기에서 선택 취소 후 체크를 눌러 파일이 넘어오는 기기 오류에도 바로 저장되지 않도록 미리보기 확인 단계를 거친다.
+  const pickForPreview = async () => {
     setBusy("pick");
     pickingRef.current = true;
     setError("");
@@ -186,48 +215,74 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
         setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
         return;
       }
-      setBusy("save");
-      const { id, gps } = await addPhoto(file, { readGps: true });
+      clearPending();
+      const previewUrl = makePreviewUrl(file);
+      pendingUrlRef.current = previewUrl;
+      const meta = await inspectPhotoFile(file, date);
+      if (!mountedRef.current) {
+        revokePreviewUrl(previewUrl);
+        return;
+      }
+      setPendingPhoto({ file, previewUrl, gps: meta.gps });
+
+      const hadEntry = !!entry;
+      const initialPlace = place.trim();
+      const shouldAutoLocate = (!hadEntry && !initialPlace) || (hadEntry && !initialPlace && !(entry?.place || "") && !!meta.gps);
+      if (shouldAutoLocate) {
+        setLocating(true);
+        try {
+          const detected = await resolvePhotoPlace({
+            gps: meta.gps,
+            date,
+            today: todayDate,
+            trips: hadEntry ? [] : (getData()?.destinations || []),
+          }).catch(() => "");
+          if (mountedRef.current && detected) {
+            setPlace(cur => (cur.trim() ? cur : detected.slice(0, 60)));
+          }
+        } finally {
+          if (mountedRef.current) setLocating(false);
+        }
+      }
+    } catch {
+      if (mountedRef.current) {
+        setError("사진을 불러오지 못했어요. 다시 시도해 주세요.");
+      }
+    } finally {
+      pickingRef.current = false;
+      if (mountedRef.current) setBusy("");
+    }
+  };
+
+  const confirmUpload = async () => {
+    if (!pendingPhoto) return;
+    setBusy("save");
+    setError("");
+    try {
+      if (!entry && photoIds(getData()).size >= MAX_PHOTOS) {
+        setError("사진 보관 한도에 도달했어요. 사진을 정리해 주세요.");
+        return;
+      }
+      const { id } = await addPhoto(pendingPhoto.file);
       const latest = getData().dailyPhotos?.[key];
       if (!mountedRef.current || !sameEntry(entry, latest)) {
         await removePhotos([id]);
         if (mountedRef.current) {
+          clearPending();
           onConflict?.("그사이 다른 기기에서 기록이 바뀌어 새로 고른 사진을 담지 않았어요. 다시 확인해 주세요.");
         }
         return;
       }
-      const hadEntry = !!entry;
-      const initialPlace = place.trim();
-      const savedEntry = buildEntry({ id }, note, initialPlace);
+      const savedEntry = buildEntry({ id }, note, place);
       onConflict?.("");
-      // 장소 조회를 기다리다 앱이 닫혀도 사진이 유실되지 않도록 먼저 저장한다.
       onChange({ [key]: savedEntry });
       if (entry) removePhotos([entry.id]).catch(() => {});
-
-      // 새 사진이면서 장소를 직접 입력하지 않았거나, 기존 사진에 장소가 없었고 새 사진에 EXIF GPS가 있을 때만 자동 장소 조회
-      const shouldAutoLocate = (!hadEntry && !initialPlace) || (hadEntry && !initialPlace && !(entry?.place || "") && !!gps);
-      if (shouldAutoLocate && mountedRef.current) {
-        setBusy("loc");
-        const detected = await resolvePhotoPlace({
-          gps,
-          date,
-          today: todayDate,
-          trips: hadEntry ? [] : (getData()?.destinations || []),
-        }).catch(() => "");
-        if (detected) {
-          const after = getData().dailyPhotos?.[key];
-          // 방금 저장한 같은 사진이고 사용자가 아직 장소를 채우지 않았을 때만 자동 장소 반영
-          if (after?.id === id && !(after.place || "")) {
-            onChange({ [key]: { ...after, place: detected.slice(0, 60) } });
-          }
-        }
-      }
+      clearPending();
     } catch {
       if (mountedRef.current) {
         setError("사진을 담지 못했어요. 저장 공간을 확인하거나 다른 사진으로 다시 시도해 주세요.");
       }
     } finally {
-      pickingRef.current = false;
       if (mountedRef.current) setBusy("");
     }
   };
@@ -236,7 +291,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     setLocating(true);
     setError("");
     try {
-      const cur = await detectCurrentLocation(5000);
+      const cur = await detectCurrentLocation(6000);
       if (!mountedRef.current) return;
       if (!cur) {
         setError("현재 위치를 가져오지 못했어요. 위치 권한을 확인하거나 직접 입력해 주세요.");
@@ -263,7 +318,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
   };
 
   const locked = !!busy || locating;
-  const dirty = !!entry && (note !== (entry.note || "") || place.trim() !== (entry.place || ""));
+  const dirty = !!entry && !pendingPhoto && (note !== (entry.note || "") || place.trim() !== (entry.place || ""));
 
   return <View style={{ ...printFrame, padding: 14, paddingTop: 20, gap: 12, marginTop: 5 }}>
     <Tape owner={owner}/>
@@ -272,13 +327,28 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
       <Text style={label(14, owner === TOGETHER_OWNER ? c.greenDark : c.inkSub)}>{ownerTitle(owner)}</Text>
       {today && <Text style={label(13, c.greenDark)}>오늘</Text>}
       <View style={{ flex: 1 }} />
-      {entry && !locked && <TossPressable onPress={() => setConfirm(!confirm)} hitSlop={10}>
+      {entry && !pendingPhoto && !locked && <TossPressable onPress={() => setConfirm(!confirm)} hitSlop={10}>
         <Text style={label(13, c.inkSub)}>{confirm ? "취소" : "삭제"}</Text>
       </TossPressable>}
     </View>
-    {entry && <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
-      <Picture id={entry.id} large canDownload={canDownload} />
-    </View>}
+    {pendingPhoto ? (
+      <View style={{ gap: 6 }}>
+        <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 4, overflow: "hidden", backgroundColor: c.surfaceTint, borderWidth: 1.5, borderColor: c.greenDark }}>
+          {pendingPhoto.previewUrl ? (
+            <Image source={{ uri: pendingPhoto.previewUrl }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+          ) : (
+            <Text style={label(13, c.inkSub)}>선택한 사진</Text>
+          )}
+          <View style={{ position: "absolute", top: 8, left: 8, backgroundColor: c.gold, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+            <Text style={label(11.5, c.ink)}>올리기 전 미리보기</Text>
+          </View>
+        </View>
+      </View>
+    ) : entry ? (
+      <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+        <Picture id={entry.id} large canDownload={canDownload} />
+      </View>
+    ) : null}
     {confirm ? <TossButton danger title="이날의 사진과 메모 삭제" onPress={() => {
       onChange({ [key]: null });
       removePhotos([entry.id]).catch(() => {});
@@ -290,7 +360,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
           placeholder="장소 (자동 저장 · 직접 입력)"
           placeholderTextColor={c.gray}
           value={place}
-          editable={!locked}
+          editable={!busy}
           onChangeText={setPlace}
           maxLength={60}
           style={{ flex: 1, color: c.ink, fontSize: 14, fontWeight: "600", minHeight: 28, paddingVertical: 2 }}
@@ -307,22 +377,30 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
           </TossPressable>
         )}
       </View>
-      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
-        value={note} editable={!locked} onChangeText={setNote} maxLength={100} multiline
+      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry || pendingPhoto ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
+        value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: 15, lineHeight: 22 }} />
       {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> :
-        <View style={row}>
-          <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={locked} onPress={save}
-            title={busy === "loc" ? "장소 찾는 중…" : busy ? "담는 중…" : entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
-          {dirty && <TossButton style={{ flex: 1 }} solid disabled={locked}
-            title="저장" onPress={() => onChange({ [key]: buildEntry(entry, note, place) })} />}
-        </View>}
-      {!owner && <View style={row}>
+        pendingPhoto ? (
+          <View style={row}>
+            <TossButton style={{ flex: 1 }} title="취소" disabled={!!busy} onPress={clearPending} />
+            <TossButton style={{ flex: 1 }} solid icon="check" disabled={!!busy} onPress={confirmUpload}
+              title={busy === "save" ? "올리는 중…" : "이 사진 올리기"} />
+          </View>
+        ) : (
+          <View style={row}>
+            <TossButton style={{ flex: 1 }} icon="camera" solid={!entry} disabled={locked} onPress={pickForPreview}
+              title={busy ? "불러오는 중…" : entry ? "사진 바꾸기" : owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
+            {dirty && <TossButton style={{ flex: 1 }} solid disabled={locked}
+              title="저장" onPress={() => onChange({ [key]: buildEntry(entry, note, place) })} />}
+          </View>
+        )}
+      {!owner && !pendingPhoto && <View style={row}>
         {DAILY_OWNERS.map(name => <TossButton key={name} small style={{ flex: 1 }} title={name + " 사진으로"}
           disabled={locked || taken.includes(name)}
           onPress={() => assign(name)} />)}
       </View>}
-      {canConvertTogether && entry && !locked && (
+      {canConvertTogether && entry && !pendingPhoto && !locked && (
         <TossPressable
           accessibilityLabel="둘이 함께한 사진으로 전환"
           onPress={() => assign(TOGETHER_OWNER)}
@@ -344,11 +422,193 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   const [recap, setRecap] = useState(false);
   const [view, setView] = useState(ALL_PHOTOS);
   const [conflictMsg, setConflictMsg] = useState("");
+  const [batchNotice, setBatchNotice] = useState("");
   const [dayModeByDate, setDayModeByDate] = useState({});
+
+  // 날짜 자동 분류 일괄 업로드 상태
+  const [batchItems, setBatchItems] = useState([]);
+  const [batchOwner, setBatchOwner] = useState(TOGETHER_OWNER);
+  const [batchBusy, setBatchBusy] = useState(""); // "" | "pick" | "inspect" | "save"
+  const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
+  const batchUrlsRef = useRef([]);
+  const batchMountedRef = useRef(true);
+  const batchPickingRef = useRef(false);
+
   useEffect(() => {
+    batchMountedRef.current = true;
     const timer = setInterval(() => setToday(localDay()), 30000);
-    return () => clearInterval(timer);
+    return () => {
+      batchMountedRef.current = false;
+      clearInterval(timer);
+      if (batchPickingRef.current) cancelPicking();
+      batchUrlsRef.current.forEach(revokePreviewUrl);
+      batchUrlsRef.current = [];
+    };
   }, []);
+
+  const clearBatch = () => {
+    batchUrlsRef.current.forEach(revokePreviewUrl);
+    batchUrlsRef.current = [];
+    setBatchItems([]);
+    setBatchProgress({ done: 0, total: 0 });
+  };
+
+  const plannedBatch = useMemo(() => planDailyBatch(batchItems, entries, today), [batchItems, entries, today]);
+  const uploadableCount = plannedBatch.filter(x => x.willUpload).length;
+
+  const startAutoUpload = async () => {
+    setBatchBusy("pick");
+    setBatchNotice("");
+    batchPickingRef.current = true;
+    try {
+      const files = await pickPhotos(() => {}, true);
+      batchPickingRef.current = false;
+      if (!files.length || !batchMountedRef.current) return;
+      setBatchBusy("inspect");
+      const defaultOwner = view === ALL_PHOTOS ? batchOwner : view;
+      setBatchOwner(defaultOwner);
+      clearBatch();
+      const trips = getData?.()?.destinations || [];
+      const inspected = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const meta = await inspectPhotoFile(file, today);
+        if (!batchMountedRef.current) return;
+        const previewUrl = makePreviewUrl(file);
+        if (previewUrl) batchUrlsRef.current.push(previewUrl);
+        inspected.push({
+          uid: `b-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          file,
+          previewUrl,
+          date: meta.date || today,
+          dateSource: meta.source,
+          gps: meta.gps,
+          owner: defaultOwner,
+          customOwner: false,
+          place: "",
+          placeEdited: false,
+          locating: true,
+          note: "",
+          overwrite: false,
+        });
+      }
+      // 촬영일 내림차순(최신 사진 위)으로 정리
+      inspected.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      setBatchItems(inspected);
+      setBatchBusy("");
+
+      // 각 사진의 장소를 백그라운드에서 자동 채우되, 같은 좌표/날짜는 중복 조회하지 않는다.
+      const placeCache = new Map();
+      for (const item of inspected) {
+        const cacheKey = item.gps ? `${item.gps[0].toFixed(3)},${item.gps[1].toFixed(3)}` : `date:${item.date}`;
+        let detected = "";
+        if (placeCache.has(cacheKey)) {
+          detected = placeCache.get(cacheKey);
+        } else {
+          detected = await resolvePhotoPlace({
+            gps: item.gps,
+            date: item.date,
+            today,
+            trips,
+          }).catch(() => "");
+          placeCache.set(cacheKey, detected);
+        }
+        if (!batchMountedRef.current) return;
+        setBatchItems(prev => prev.map(x =>
+          x.uid === item.uid
+            ? { ...x, locating: false, ...(detected && !x.placeEdited && !x.place.trim() ? { place: detected.slice(0, 60) } : {}) }
+            : x,
+        ));
+      }
+    } catch {
+      if (batchMountedRef.current) setBatchNotice("사진을 불러오지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      batchPickingRef.current = false;
+      if (batchMountedRef.current) setBatchBusy("");
+    }
+  };
+
+  const applyBatchDefaultOwner = (nextOwner) => {
+    setBatchOwner(nextOwner);
+    setBatchItems(prev => prev.map(x => (x.customOwner ? x : { ...x, owner: nextOwner })));
+  };
+
+  const updateBatchItem = (uid, patch) => {
+    setBatchItems(prev => prev.map(x => (x.uid === uid ? { ...x, ...patch } : x)));
+  };
+
+  const removeBatchItem = (uid) => {
+    setBatchItems(prev => {
+      const target = prev.find(x => x.uid === uid);
+      if (target?.previewUrl) {
+        revokePreviewUrl(target.previewUrl);
+        batchUrlsRef.current = batchUrlsRef.current.filter(u => u !== target.previewUrl);
+      }
+      return prev.filter(x => x.uid !== uid);
+    });
+  };
+
+  const commitBatchUpload = async () => {
+    const targets = plannedBatch.filter(x => x.willUpload);
+    if (!targets.length) return;
+    const currentCount = photoIds(getData()).size;
+    const netAdds = targets.filter(x => !x.hasExisting).length;
+    if (currentCount + netAdds > MAX_PHOTOS) {
+      setBatchNotice("사진 보관 한도에 도달했어요. 일부 사진을 제외하거나 정리해 주세요.");
+      return;
+    }
+    setBatchBusy("save");
+    setBatchProgress({ done: 0, total: targets.length });
+    setBatchNotice("");
+    const changes = {};
+    const replacedIds = [];
+    const uploadedDates = [];
+    let failed = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i];
+        setBatchProgress({ done: i, total: targets.length });
+        try {
+          const { id } = await addPhoto(item.file);
+          const latestMap = getData().dailyPhotos || {};
+          const prevEntry = latestMap[item.key];
+          if (prevEntry && !item.overwrite) {
+            await removePhotos([id]);
+            continue;
+          }
+          if (prevEntry?.id) replacedIds.push(prevEntry.id);
+          const cleanPlace = item.place.trim().slice(0, 60);
+          changes[item.key] = {
+            id,
+            note: item.note.trim().slice(0, 100),
+            ...(cleanPlace ? { place: cleanPlace } : {}),
+          };
+          uploadedDates.push(item.date);
+        } catch {
+          failed++;
+        }
+      }
+      if (Object.keys(changes).length) {
+        onChange(changes);
+        if (replacedIds.length) removePhotos(replacedIds).catch(() => {});
+        const latestDate = [...uploadedDates].sort().pop();
+        if (latestDate) select(latestDate);
+        const uniqueDates = [...new Set(uploadedDates)].sort().reverse();
+        const previewDates = uniqueDates.slice(0, 3).map(d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`).join(", ");
+        const more = uniqueDates.length > 3 ? ` 외 ${uniqueDates.length - 3}일` : "";
+        setBatchNotice(
+          `${uploadedDates.length}장을 날짜별로 담았어요! (${previewDates}${more})` +
+          (failed ? ` · ${failed}장은 담지 못했어요.` : ""),
+        );
+      } else if (failed) {
+        setBatchNotice("사진을 담지 못했어요. 저장 공간을 확인하거나 다시 시도해 주세요.");
+      }
+      clearBatch();
+    } finally {
+      if (batchMountedRef.current) setBatchBusy("");
+    }
+  };
+
   const [year, month] = date.split("-").map(Number);
   const prefix = date.slice(0, 7);
   const start = new Date(year, month - 1, 1).getDay();
@@ -416,6 +676,182 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, on
   return <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 70 }}>
     <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 18 }}>
       <Strip title={recap ? "이달의 사진" : "우리의 사진일기"} code={recap ? "PHOTO ALBUM" : "PHOTO DIARY"} icon="camera" color={c.coral}/>
+
+      {/* 사진 한 번에 올리기 (촬영일·장소 자동 분류 + 미리보기 확인) */}
+      <View style={{ ...card, gap: 10 }}>
+        {batchItems.length === 0 ? (
+          <>
+            {batchBusy === "pick" ? (
+              <TossButton title="사진 선택 취소" onPress={cancelPicking} />
+            ) : (
+              <TossButton
+                solid
+                icon="camera"
+                disabled={!!batchBusy}
+                title={batchBusy === "inspect" ? "사진 날짜 읽는 중…" : "사진 올리기 (날짜 자동 분류)"}
+                onPress={startAutoUpload}
+              />
+            )}
+            <Text style={{ fontSize: 12.5, fontWeight: "600", color: c.inkSub, lineHeight: 18 }}>
+              여러 장을 한 번에 골라도 촬영 날짜와 장소에 맞춰 달력에 자동으로 넣어드려요.
+            </Text>
+          </>
+        ) : (
+          <View style={{ gap: 12 }}>
+            <View style={{ ...row, justifyContent: "space-between" }}>
+              <Text style={label(15, c.ink)}>선택한 사진 {batchItems.length}장 확인</Text>
+              <TossPressable accessibilityLabel="일괄 올리기 취소" disabled={batchBusy === "save"} onPress={clearBatch} hitSlop={8}>
+                <Text style={label(13, c.inkSub)}>전체 취소</Text>
+              </TossPressable>
+            </View>
+            <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap" }}>
+              <Text style={label(12.5, c.inkSub)}>기본 올릴 곳</Text>
+              <View style={{ flexDirection: "row", backgroundColor: c.inputBg, borderRadius: 10, padding: 3, gap: 3 }}>
+                {DAILY_OWNERS.map(o => {
+                  const active = batchOwner === o;
+                  return <TossPressable
+                    key={o}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    disabled={batchBusy === "save"}
+                    onPress={() => applyBatchDefaultOwner(o)}
+                    style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: active ? c.gold : "transparent" }}
+                  >
+                    <Text style={label(12, active ? c.ink : c.inkSub)}>{o}</Text>
+                  </TossPressable>;
+                })}
+              </View>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              {plannedBatch.map(item => (
+                <View key={item.uid} style={{ backgroundColor: c.surfaceTint, borderRadius: 12, padding: 10, gap: 8 }}>
+                  <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+                    <View style={{ width: 60, height: 60, borderRadius: 8, overflow: "hidden", backgroundColor: c.line, ...center }}>
+                      {item.previewUrl ? (
+                        <Image source={{ uri: item.previewUrl }} resizeMode="cover" style={{ width: 60, height: 60 }} />
+                      ) : (
+                        <Icon name="camera" size={20} color={c.gray} />
+                      )}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                      <View style={{ ...row, gap: 6, flexWrap: "wrap" }}>
+                        <TextInput
+                          accessibilityLabel="사진 날짜"
+                          value={item.date}
+                          editable={batchBusy !== "save"}
+                          onChangeText={val => updateBatchItem(item.uid, { date: val.trim() })}
+                          placeholder="YYYY-MM-DD"
+                          placeholderTextColor={c.gray}
+                          maxLength={10}
+                          style={{
+                            backgroundColor: c.surface,
+                            borderRadius: 7,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            fontSize: 13,
+                            fontWeight: "700",
+                            color: item.validDate ? c.ink : c.danger,
+                            minWidth: 104,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        />
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: c.greenDark }}>
+                          {item.dateSource === "exif" ? "촬영일 인식" : item.dateSource === "file" ? "파일 날짜" : "오늘"}
+                        </Text>
+                      </View>
+                      <View style={{ ...row, gap: 4 }}>
+                        <Icon name="map-pin" size={12} color={item.place.trim() ? c.greenDark : c.gray} />
+                        <TextInput
+                          accessibilityLabel="사진 장소"
+                          value={item.place}
+                          editable={batchBusy !== "save"}
+                          onChangeText={val => updateBatchItem(item.uid, { place: val, placeEdited: true })}
+                          placeholder={item.locating ? "장소 찾는 중…" : "장소 직접 입력 (선택)"}
+                          placeholderTextColor={c.gray}
+                          maxLength={60}
+                          style={{ flex: 1, fontSize: 12.5, fontWeight: "600", color: c.ink, paddingVertical: 2 }}
+                        />
+                      </View>
+                    </View>
+                    <TossPressable
+                      accessibilityLabel="이 사진 제외"
+                      disabled={batchBusy === "save"}
+                      onPress={() => removeBatchItem(item.uid)}
+                      hitSlop={6}
+                      hoverBg={c.dangerSoft}
+                      style={{ width: 32, height: 32, borderRadius: 8, ...center }}
+                    >
+                      <Icon name="x" size={15} color={c.inkSub} />
+                    </TossPressable>
+                  </View>
+
+                  <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {DAILY_OWNERS.map(o => {
+                        const active = item.owner === o;
+                        return <TossPressable
+                          key={o}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          disabled={batchBusy === "save"}
+                          onPress={() => updateBatchItem(item.uid, { owner: o, customOwner: true })}
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 7,
+                            backgroundColor: active ? c.gold : c.surface,
+                          }}
+                        >
+                          <Text style={label(11.5, active ? c.ink : c.inkSub)}>{o}</Text>
+                        </TossPressable>;
+                      })}
+                    </View>
+                    {!item.validDate ? (
+                      <Text style={label(11.5, c.danger)}>날짜 형식 확인</Text>
+                    ) : item.duplicate ? (
+                      <Text style={label(11.5, c.danger)}>같은 날·슬롯 중복 (제외)</Text>
+                    ) : item.hasExisting ? (
+                      <TossPressable
+                        disabled={batchBusy === "save"}
+                        onPress={() => updateBatchItem(item.uid, { overwrite: !item.overwrite })}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 7,
+                          backgroundColor: item.overwrite ? c.warnSoft : c.surface,
+                        }}
+                      >
+                        <Text style={label(11.5, item.overwrite ? c.warn : c.inkSub)}>
+                          {item.overwrite ? "기존 사진 덮어쓰기" : "이미 사진 있음 · 건너뜀 (탭해 교체)"}
+                        </Text>
+                      </TossPressable>
+                    ) : (
+                      <Text style={label(11.5, c.greenDark)}>자동 배치 준비됨</Text>
+                    )}
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <View style={row}>
+              <TossButton style={{ flex: 1 }} title="취소" disabled={batchBusy === "save"} onPress={clearBatch} />
+              <TossButton
+                style={{ flex: 1 }}
+                solid
+                icon="check"
+                disabled={batchBusy === "save" || uploadableCount === 0}
+                title={batchBusy === "save"
+                  ? `${batchProgress.total}장 중 ${batchProgress.done + 1}장 담는 중`
+                  : `${uploadableCount}장 날짜별로 올리기`}
+                onPress={commitBatchUpload}
+              />
+            </View>
+          </View>
+        )}
+        {!!batchNotice && <Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice}</Text>}
+      </View>
+
       <View style={card}>
         <View style={row}>
           <TossPressable accessibilityLabel="이전 달" onPress={() => move(-1)} style={{ ...center, width: 38, height: 44 }}>

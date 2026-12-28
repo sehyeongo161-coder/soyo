@@ -15,3 +15,4 @@ export const runUploads = async () => NO_UPLOADS;
 export const reverseGeocode = async () => "";
 export const detectCurrentLocation = async () => null;
 export const resolvePhotoPlace = async () => "";
+export const inspectPhotoFile = async () => ({ takenAt: "", gps: null, date: "", source: "fallback" });

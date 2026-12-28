@@ -202,6 +202,33 @@ function tripPlaceForDate(trips, date) {
 }
 
 const dateOf = time => { const date = String(time || "").slice(0, 10); return dated(date) ? date : ""; };
+// 사진 촬영일(EXIF) → 파일 수정일 → 기준 날짜 순으로 하루 한 장 날짜(YYYY-MM-DD)를 정한다.
+function photoDateOf({ takenAt, savedAt, fallbackDate = "", maxDate = "" } = {}) {
+  const fromExif = dateOf(takenAt);
+  const fromFile = dateOf(savedAt);
+  let date = fromExif || fromFile || (dated(fallbackDate) ? fallbackDate : "");
+  if (date && dated(maxDate) && date > maxDate) date = maxDate;
+  return { date, source: fromExif ? "exif" : fromFile ? "file" : "fallback" };
+}
+// 일괄 업로드 항목의 날짜·슬롯 충돌(기존 사진 존재 여부, 배치 내 중복 여부)을 계산한다.
+function planDailyBatch(items, existingEntries = {}, maxDate = "") {
+  const seen = new Map();
+  return items.map((item) => {
+    const validDate = dated(item.date) && (!dated(maxDate) || item.date <= maxDate);
+    const key = validDate ? dailyKey(item.date, item.owner) : "";
+    const existing = key ? existingEntries[key] : null;
+    const duplicate = !!(key && seen.has(key));
+    if (key && !duplicate) seen.set(key, item.uid);
+    return {
+      ...item,
+      key,
+      validDate,
+      hasExisting: !!existing,
+      duplicate,
+      willUpload: validDate && !duplicate && (!existing || !!item.overwrite),
+    };
+  });
+}
 // 여행 시작일을 정하지 않았으면 가장 먼저 찍은 날을 1일차로 본다.
 function albumStart(trip) {
   const start = trip.basic?.travelDate || "";
@@ -287,4 +314,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, parseDailyKey, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, nextStep};
