@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Svg, { G, Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { AppIcon, TossPressable, theme as c, cardShadow } from "./ui";
 
@@ -10,7 +10,7 @@ const stroke = { stroke: ink, strokeWidth: 2, strokeLinejoin: "round", strokeLin
 const row = { flexDirection: "row", alignItems: "center" };
 const center = { alignItems: "center", justifyContent: "center" };
 export const display = { fontFamily: "BlackHan", color: ink, letterSpacing: -0.7 };
-const print = { fontFamily: Platform.OS === "ios" ? "Courier" : "monospace", fontWeight: "900", letterSpacing: 1, color: ink };
+const print = { fontFamily: "NunitoExtraBold", letterSpacing: .4, color: ink };
 
 function Jet() {
   return <G {...stroke}>
@@ -37,7 +37,7 @@ function Globe({gold=false}) {
 }
 export function Passport({width=86}) {
   return <View style={{ ...center,width,height:width*1.36,borderRadius:8,backgroundColor:cream,borderColor:ink,borderWidth:2,gap:width*.067 }}>
-    <Text style={{...print,fontSize:width*.14,letterSpacing:.6}}>PASSPORT</Text>
+    <Text style={{...print,fontSize:width*.14,letterSpacing:width*.004}}>PASSPORT</Text>
     <Svg width={width*.67} height={width*.67} viewBox="-33 -33 66 66"><Globe gold/></Svg>
     <Text style={{color:ink,fontWeight:"900",fontSize:width*.115}}>여   권</Text>
   </View>;
@@ -92,11 +92,11 @@ export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOY
     </Svg>
     <View style={{position:"absolute",top:53*k,width:"100%",...center}}>
       {brand ? <Text style={{color:ink,fontSize:16*k,lineHeight:19*k,fontWeight:"700"}}>{brand}</Text>
-        : <Text style={{...print,fontSize:10*k,letterSpacing:2*k}}>S O Y O</Text>}
+        : <Text style={{...print,fontSize:12*k,letterSpacing:1.2*k}}>SOYO</Text>}
       <Text numberOfLines={1} style={{...display,fontSize:32*k,lineHeight:43*k,marginTop:7*k,letterSpacing:-1.3*k}}>{title}</Text>
     </View>
     <View style={{position:"absolute",top:126*k,height:22*k,width:"100%",...center}}>
-      <Text style={{...print,fontSize:10*k,letterSpacing:.8*k}}>{subtitle}</Text>
+      <Text style={{...print,fontSize:10.5*k,letterSpacing:.35*k}}>{subtitle}</Text>
     </View>
   </View>;
 }

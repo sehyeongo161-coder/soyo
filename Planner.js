@@ -1341,7 +1341,10 @@ class ErrorBoundary extends React.Component {
   }
 }
 export default function App() {
-  const [fontsReady,fontError]=useFonts({BlackHan: require("./assets/BlackHanSans-Regular.ttf")});
+  const [fontsReady,fontError]=useFonts({
+    BlackHan: require("./assets/BlackHanSans-Regular.ttf"),
+    NunitoExtraBold: require("./assets/Nunito-ExtraBold.ttf"),
+  });
   if(Platform.OS!=="web"&&!fontsReady&&!fontError)return <ActivityIndicator color={theme.ink}/>;
   return <SafeAreaProvider>
       <SafeAreaView style={{
