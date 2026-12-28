@@ -205,6 +205,8 @@ const commentTime = at => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const NEED_AUTHOR = "누가 쓰는지 세현·장금 중에 먼저 골라 주세요.";
+
 // 댓글과 답글이 함께 쓰는 입력칸. target이 있으면 그 댓글의 답글이다.
 function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd } }) {
   const kind = target ? "답글" : "댓글", draftKey = target ? photo + "/reply" : photo;
@@ -212,9 +214,10 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
   const [text, setText] = useState(() => drafts.get(draftKey)?.text || "");
   const [error, setError] = useState("");
   const inputRef = useRef(null);
-  const targetId = target?.id;
+  // 이름은 다른 입력칸에서도 고를 수 있다.
+  const alert = author && error === NEED_AUTHOR ? "" : error;
   // 아이폰은 누른 순간에 바로 옮겨야 키보드가 열린다.
-  useLayoutEffect(() => { if (targetId) inputRef.current?.focus(); }, [targetId]);
+  useLayoutEffect(() => { if (target) inputRef.current?.focus(); }, [target]);
 
   const type = value => {
     drafts.set(draftKey, { text: value, target });
@@ -223,7 +226,7 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
   };
   const submit = () => {
     if (!text.trim()) return;
-    if (!author) return setError("누가 쓰는지 세현·장금 중에 먼저 골라 주세요.");
+    if (!author) return setError(NEED_AUTHOR);
     const latest = getLatest();
     if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError(`그사이 사진이 바뀌어 ${kind}을 남기지 못했어요.`);
     if (commentsOf(latest, photo).length >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
@@ -254,7 +257,7 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
         style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, color: c.ink, fontSize: inputSize(14) }} />
       <TossButton small title="남기기" disabled={!text.trim()} onPress={submit} />
     </View>
-    {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
+    {!!alert && <Text accessibilityRole="alert" style={label(13, c.danger)}>{alert}</Text>}
   </View>;
 }
 
@@ -265,7 +268,8 @@ function Comments({ photo, who, list, tools }) {
   const replyTo = comment => {
     // 다른 댓글로 옮겨도 쓰던 답글은 이어서 쓴다. 취소하면 버린다.
     if (comment) drafts.set(replyKey, { text: drafts.get(replyKey)?.text || "", target: comment }); else drafts.delete(replyKey);
-    setTarget(comment);
+    // 같은 댓글의 답글을 다시 눌러도 입력칸으로 돌아가도록 새 값으로 넣는다.
+    setTarget(comment && { ...comment });
   };
 
   const threads = groupComments(list);
