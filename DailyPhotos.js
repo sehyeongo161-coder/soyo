@@ -298,7 +298,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
     try {
       const file = await loadPhoto(entry.id, "full", canDownload);
       if (!mountedRef.current) return;
-      if (!sameEntry(entry, getData().dailyPhotos?.[key])) {
+      if (!sameEntry(entry, getLatest().dailyPhotos?.[key])) {
         onConflict?.("사진을 불러오는 동안 기록이 바뀌었어요. 다시 확인해 주세요.");
         return;
       }
@@ -349,7 +349,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
 
   const saveEntry = () => {
     if (!entry || locked || pendingPhoto) return;
-    if (!sameEntry(getData().dailyPhotos?.[key], entry)) {
+    if (!sameEntry(getLatest().dailyPhotos?.[key], entry)) {
       setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
       return;
     }
@@ -362,7 +362,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
 
   const deleteEntry = () => {
     if (!entry || locked || pendingPhoto) return;
-    if (!sameEntry(getData().dailyPhotos?.[key], entry)) {
+    if (!sameEntry(getLatest().dailyPhotos?.[key], entry)) {
       setConfirm(false);
       setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
       return;
@@ -373,7 +373,7 @@ function DayCard({ date, owner, entry, taken, canConvertTogether, canDownload, g
 
   const assign = name => {
     if (assigningRef.current || locked || pendingPhoto || !entry) return;
-    const target = dailyKey(date, name), latest = getData().dailyPhotos || {};
+    const target = dailyKey(date, name), latest = getLatest().dailyPhotos || {};
     // 화면이 바뀌기 전에 도착한 사진·메모·장소를 덮어쓰지 않는다.
     if (latest[target] || !sameEntry(entry, latest[key])) return setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
     assigningRef.current = true;

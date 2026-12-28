@@ -262,13 +262,15 @@ function Planner() {
     if (externalRef.current === data) return;
     queue.current = queue.current.then(async () => {
       if (data !== latestData.current) return;
-      let toWrite = data;
+      let toWrite = data, absorbed = null;
+      const pendingBefore = pendingExternal.current;
       // 같은 브라우저의 다른 탭이 그사이 저장한 변경이 있으면 마지막 공통 기준(commonStored)으로 합쳐 덮어쓰기를 막는다.
       try {
         const storedRaw = await AsyncStorage.getItem(key);
         if (data !== latestData.current) return;
         if (storedRaw && commonStored.current) {
           const storedState = syncStatePlaces(validateState(repairState(JSON.parse(storedRaw))));
+          absorbed = storedState;
           if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
             const merged = mergeStates(commonStored.current, data, storedState).state;
             toWrite = merged;
@@ -281,6 +283,10 @@ function Planner() {
       if (data !== latestData.current && toWrite === data) return;
       await AsyncStorage.setItem(key, JSON.stringify(toWrite));
       commonStored.current = toWrite;
+      // 보류한 다른 탭의 변경은 방금 읽은 저장본에 들어 있다. 편집이 끝날 때 옛 기준으로 다시 합치면 그사이 지운 기록이 되살아난다.
+      if (absorbed && pendingExternal.current) {
+        pendingExternal.current = pendingExternal.current === pendingBefore ? null : { ...pendingExternal.current, base: absorbed };
+      }
       if ((toWrite.visitedCities && toWrite.visitedCities.length > 0) || (toWrite.visitedCityMeta && Object.keys(toWrite.visitedCityMeta).length > 0)) {
         // 기존 영구 발자취 백업과 합쳐서 저장(축소/덮어쓰기 방지)
         let prevFp = {};

@@ -241,8 +241,20 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
       }
     }
   }
-  keepDisplacedPhotos(out, bMap, rMap, stats);
-  return dedupeDailyPhotos(out, lMap, stats);
+  // 한쪽이 지운 사진을 다른 쪽은 자리만 옮겼으면 지운 쪽을 따른다. 충돌로 따로 남긴 사진도 원래 기기에서 지울 수 있어야 한다.
+  const dropDeleted = (moves, other, otherMap) => {
+    if (!isObject(other)) return;
+    for (const [id, { from, to, entry }] of moves) {
+      if (otherMap[from] || Object.values(otherMap).some(x => photoId(x) === id)) continue;
+      if (same(bMap[from], entry) && photoId(out[to]) === id) delete out[to];
+    }
+  };
+  dropDeleted(lMoves, remote, rMap);
+  dropDeleted(rMoves, local, lMap);
+  // 중복을 먼저 없애야 실제로 빈 칸을 알 수 있다.
+  const deduped = dedupeDailyPhotos(out, lMap, stats);
+  keepDisplacedPhotos(deduped, bMap, rMap, stats);
+  return deduped;
 }
 function mergeStates(base, local, remote) {
   const stats = { clashes: 0, moved: 0 };

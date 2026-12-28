@@ -323,3 +323,27 @@ test("moving one photo to the same slot on both devices does not report a false 
   assert.equal(clashes, 0);
   assert.deepEqual(state.dailyPhotos, { "2026-05-01/함께": { id: "p2", editOf: "p1", note: "new" } });
 });
+
+test("a displaced photo finds the slot freed by removing a duplicate move", () => {
+  const day = "2026-05-01", Y = { id: "y1", note: "" }, P = { id: "p1", note: "" }, X = { id: "x1", note: "" };
+  const [b, l, r] = three();
+  b.dailyPhotos = { [day]: Y, [day + "/세현"]: P };
+  l.dailyPhotos = { [day]: Y, [day + "/장금"]: P };
+  r.dailyPhotos = { [day]: Y, [day + "/장금"]: X, [day + "/함께"]: P };
+  assert.deepEqual(mergeStates(b, l, r).state.dailyPhotos, { [day]: Y, [day + "/장금"]: P, [day + "/함께"]: X });
+});
+
+test("deleting a photo wins over a move that changed nothing else, but not over a note edit or a replacement", () => {
+  const day = "2026-05-01", slot = day + "/세현", X = { id: "x1", note: "A" }, Y = { id: "y1", note: "B" }, Z = { id: "z1", note: "" };
+  const run = (base, local, remote) => {
+    const [b, l, r] = three();
+    b.dailyPhotos = base; l.dailyPhotos = local; r.dailyPhotos = remote;
+    return mergeStates(b, l, r).state.dailyPhotos;
+  };
+  // 충돌로 미분류에 옮겨진 사진을 원래 기기에서 지우면 되살아나지 않는다.
+  assert.deepEqual(run({ [slot]: Y }, {}, { [slot]: X, [day]: Y }), { [slot]: X });
+  assert.deepEqual(run({ [slot]: Y }, { [slot]: X, [day]: Y }, {}), { [slot]: X });
+  const noted = { ...Y, note: "수정" };
+  assert.deepEqual(run({ [slot]: Y }, {}, { [day]: noted }), { [day]: noted });
+  assert.deepEqual(run({ [slot]: Y }, { [slot]: Z }, { [day]: Y }), { [slot]: Z, [day]: Y });
+});
