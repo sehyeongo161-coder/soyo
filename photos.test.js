@@ -678,3 +678,15 @@ test("groupDaily lists both photos of a shared slot and ignores malformed keys",
   assert.equal(extraDailyKey(slot + "/y1", "z1"), slot + "/z1");
   assert.deepEqual(parseDailyKey(extraDailyKey(day, "z1")), { date: day, owner: "", extra: "z1" });
 });
+
+test("planDailyBatch treats a slot holding only its second photo as occupied", () => {
+  const { planDailyBatch } = require("./photos");
+  const slot = "2026-05-01/세현", entries = { [slot + "/y1"]: { id: "y1", note: "" } };
+  const item = { uid: "a", date: "2026-05-01", owner: "세현" };
+  const [asked] = planDailyBatch([item], entries, "2026-12-28");
+  assert.deepEqual([asked.key, asked.slot, asked.existingId, asked.willUpload], [slot + "/y1", slot, "y1", false]);
+  const agreed = { ...item, overwrite: true, overwriteTarget: { key: asked.key, id: asked.existingId } };
+  const [first, second] = planDailyBatch([agreed, { ...agreed, uid: "b" }], entries, "2026-12-28");
+  assert.equal(first.willUpload, true);
+  assert.equal(second.duplicate, true);
+});

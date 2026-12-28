@@ -358,3 +358,18 @@ test("a moved photo survives when both its old and new slots receive new photos"
   assert.deepEqual(photos.map(p => p.id).sort(), ["p1", "x1", "z1"]);
   assert.equal(photos.find(p => p.id === "p1").note, "새 메모");
 });
+
+test("a deleted photo stays deleted when the slot it was moved to is taken", () => {
+  const day = "2026-05-01", B = { id: "b1", note: "" }, A = { id: "a1", note: "" };
+  const run = (base, local, remote) => {
+    const [b, l, r] = three();
+    b.dailyPhotos = base; l.dailyPhotos = local; r.dailyPhotos = remote;
+    return mergeStates(b, l, r).state.dailyPhotos;
+  };
+  const base = { [day + "/함께"]: B }, deleted = { [day + "/세현"]: A }, moved = { [day + "/세현"]: B };
+  assert.deepEqual(run(base, deleted, moved), { [day + "/세현"]: A });
+  assert.deepEqual(run(base, moved, deleted), { [day + "/세현"]: A });
+  // 옮기면서 메모도 고쳤으면 고친 기록을 남긴다.
+  const noted = run(base, deleted, { [day + "/세현"]: { ...B, note: "수정" } });
+  assert.deepEqual(Object.values(noted).map(p => p.id).sort(), ["a1", "b1"]);
+});

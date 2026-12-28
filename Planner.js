@@ -23,7 +23,7 @@ import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
-const {syncPayload}=require("./syncLogic");
+const {syncPayload,readPayload,packLocal,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
 const {
@@ -259,7 +259,12 @@ function Planner() {
       try {
         const v2 = await AsyncStorage.getItem(key);
         const read = raw => syncStatePlaces(validateState(repairState(JSON.parse(raw))));
-        if (v2) { const initial = read(v2); commonStored.current = initial; set(initial); return; }
+        if (v2) {
+          // 앱을 닫아 둔 사이 구버전 탭이 저장했을 수 있어, 마지막 동기화 기준과 견줘 읽는다.
+          let base = null;
+          try { base = readPayload(JSON.parse(await AsyncStorage.getItem(META_KEY)).payload); } catch {}
+          const initial = unpackLocal(v2, base).state; commonStored.current = initial; set(initial); return;
+        }
         const v1 = await AsyncStorage.getItem(legacyKey);
         if (v1) {
           const state = read(v1);
@@ -286,7 +291,7 @@ function Planner() {
         const storedRaw = await AsyncStorage.getItem(key);
         if (data !== latestData.current) return;
         if (storedRaw && commonStored.current) {
-          const storedState = syncStatePlaces(validateState(repairState(JSON.parse(storedRaw))));
+          const storedState = unpackLocal(storedRaw, commonStored.current).state;
           absorbed = storedState;
           if (syncPayload(storedState) !== syncPayload(commonStored.current) && syncPayload(storedState) !== syncPayload(data)) {
             const merged = mergeTab(commonStored.current, data, storedState);
@@ -298,7 +303,7 @@ function Planner() {
         }
       } catch {}
       if (data !== latestData.current && toWrite === data) return;
-      await AsyncStorage.setItem(key, JSON.stringify(toWrite));
+      await AsyncStorage.setItem(key, packLocal(toWrite));
       commonStored.current = toWrite;
       // 보류한 다른 탭의 변경은 방금 읽은 저장본에 들어 있다. 편집이 끝날 때 옛 기준으로 다시 합치면 그사이 지운 기록이 되살아난다.
       if (absorbed && pendingExternal.current) {
@@ -326,7 +331,8 @@ function Planner() {
     const onStorage = (e) => {
       if (e.key !== key || !e.newValue) return;
       try {
-        const parsed = syncStatePlaces(validateState(repairState(JSON.parse(e.newValue))));
+        const read = () => unpackLocal(e.newValue, commonStored.current || latestData.current);
+        const parsed = read().state;
         if (formRef.current || visitEditingRef.current || dailyEditingRef.current) {
           // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
           pendingExternal.current = { base: pendingExternal.current?.base || commonStored.current || latestData.current, value: parsed };
@@ -335,15 +341,17 @@ function Planner() {
         queue.current = queue.current.then(async () => {
           const base = commonStored.current || latestData.current;
           if (formRef.current || visitEditingRef.current || dailyEditingRef.current) {
-            pendingExternal.current = { base, value: parsed };
+            pendingExternal.current = { base, value: read().state };
             return;
           }
+          // 기다리는 동안 기준이 바뀌었을 수 있어 지금 기준으로 다시 읽는다.
+          const { state: parsed, repaired } = read();
           const merged = mergeTab(base, latestData.current, parsed);
           latestData.current = merged;
           externalRef.current = merged;
           setData(merged);
-          if (syncPayload(merged) !== syncPayload(parsed)) {
-            await AsyncStorage.setItem(key, JSON.stringify(merged));
+          if (repaired || syncPayload(merged) !== syncPayload(parsed)) {
+            await AsyncStorage.setItem(key, packLocal(merged));
             commonStored.current = merged;
           } else {
             commonStored.current = parsed;
@@ -382,9 +390,9 @@ function Planner() {
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
-      await AsyncStorage.setItem(key,JSON.stringify(next));
+      await AsyncStorage.setItem(key,packLocal(next));
       if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected){
-        await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
+        await AsyncStorage.setItem(key,packLocal(latestData.current));throw Error("local-changed");
       }
       // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
       const viewing=latestData.current.selectedId,keep=next.destinations.some(x=>x.id===viewing);

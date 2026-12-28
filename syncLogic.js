@@ -3,7 +3,7 @@ const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
-const {hasExtraDaily}=require("./photos");
+const {hasExtraDaily,parseDailyKey}=require("./photos");
 let pristineSignatures;
 function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
@@ -116,6 +116,25 @@ function readPayload(payload,selectedId) {
   const normalized=parsed&&[8,9,10,11].includes(parsed.version)?{...parsed,version:7}:parsed;
   return validateState(repairState({...normalized,selectedId}));
 }
+// 한 칸 두 장을 모르는 구버전 탭은 두 번째 사진과 이 표시를 함께 지우고 저장한다. 표시가 없으면 사용자가 지운 것이 아니다.
+const EXTRA_MARK="extra-slots";
+function packLocal(state) {
+  return JSON.stringify(state.dailyPhotos?{...state,dailyPhotos:{...state.dailyPhotos,[EXTRA_MARK]:{}}}:state);
+}
+// 기기 저장본을 읽는다. 구버전 탭이 저장했으면 거기서 사라진 두 번째 사진을 마지막으로 알던 저장본(base)에서 되돌린다.
+function unpackLocal(raw,base) {
+  const parsed=JSON.parse(raw);
+  const state=syncStatePlaces(validateState(repairState(parsed)));
+  if(parsed.dailyPhotos?.[EXTRA_MARK]||!hasExtraDaily(base?.dailyPhotos))return {state,repaired:false};
+  const dailyPhotos={...state.dailyPhotos},photo=x=>x.editOf||x.id;
+  const known=new Set(Object.values(dailyPhotos).flatMap(x=>[x.id,photo(x)]));
+  let repaired=false;
+  for(const [key,entry] of Object.entries(base.dailyPhotos)) {
+    if(!parseDailyKey(key)?.extra||dailyPhotos[key]||known.has(entry.id)||known.has(photo(entry)))continue;
+    dailyPhotos[key]=entry;repaired=true;
+  }
+  return repaired?{state:{...state,dailyPhotos},repaired}:{state,repaired};
+}
 // 내용이 깨져 읽을 수 없는 저장본도 '이 기기 기준으로 저장'으로 교체할 수 있게 겉 정보만 읽는다.
 function recordEnvelope(value) {
   if(!value||!Number.isSafeInteger(value.revision)||value.revision<1)throw Error("클라우드 저장본 형식을 확인해 주세요.");
@@ -142,4 +161,4 @@ function decideSync(local,remote,base) {
   if(remote.revision===base.revision&&remote.payload===base.payload)return "push";
   return "conflict";
 }
-module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,payloadVersion,isLegacyPayload,comparePayloads,readPayload,recordValue,decideSync,MAX_SYNC_BYTES};
+module.exports={signInMessage,recordEnvelope,SHARED_COLLECTION,SHARED_DOCUMENT,SHARED_ORIGINAL_KEY,isPristine,decideSharedSync,syncPayload,payloadVersion,isLegacyPayload,comparePayloads,readPayload,packLocal,unpackLocal,recordValue,decideSync,MAX_SYNC_BYTES};

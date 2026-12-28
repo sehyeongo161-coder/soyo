@@ -189,9 +189,9 @@ async function placeWithin(promise, ms) {
   }
 }
 
-function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today }) {
-  const [note, setNote] = useState(entry?.note || "");
-  const [place, setPlace] = useState(entry?.place || "");
+function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today, drafts }) {
+  const [note, setNote] = useState(() => drafts.get(photoId(entry))?.note ?? (entry?.note || ""));
+  const [place, setPlace] = useState(() => drafts.get(photoId(entry))?.place ?? (entry?.place || ""));
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState("");
@@ -221,6 +221,17 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     return () => onEditingChange?.(key, false);
   }, [active, key, onEditingChange]);
 
+  // 동기화로 사진이 같은 칸의 다른 카드로 옮겨져도 쓰던 글이 따라가게 사진별로 적어 둔다. 아래 동기화보다 먼저 실행해야 한다.
+  useEffect(() => {
+    const prev = syncedRef.current, photo = photoId(entry);
+    if (!photo || prev.photo !== photo) return;
+    const draft = {
+      ...(note !== prev.note && note.trim() !== (entry.note || "") ? { note } : {}),
+      ...(place !== prev.place && place.trim() !== (entry.place || "") ? { place } : {}),
+    };
+    if (Object.keys(draft).length) drafts.set(photo, draft); else drafts.delete(photo);
+  });
+
   // 다른 사진으로 교체·이동·삭제되면 무조건 동기화하고, 빈 칸이었거나 같은 사진(편집본 포함)이면 입력 중인 초안을 보호한다.
   useEffect(() => {
     const prev = syncedRef.current;
@@ -236,11 +247,12 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
       const kept = (note !== prev.note && note.trim() !== nextNote) || (place !== prev.place && place.trim() !== nextPlace);
       if (prev.id !== nextId && kept) setError("그사이 이 칸의 사진이 바뀌었어요. 쓰던 글은 저장을 눌러야 남아요.");
     } else {
-      setNote(nextNote);
-      setPlace(nextPlace);
+      const draft = drafts.get(nextPhoto);
+      setNote(draft?.note ?? nextNote);
+      setPlace(draft?.place ?? nextPlace);
     }
     syncedRef.current = { id: nextId, photo: nextPhoto, note: nextNote, place: nextPlace };
-  }, [entry?.id, entry?.editOf, entry?.note, entry?.place, note, place]);
+  }, [entry?.id, entry?.editOf, entry?.note, entry?.place, note, place, drafts]);
 
   const buildEntry = (base, nextNote, nextPlace) => {
     const cleanNote = nextNote.trim().slice(0, 100);
@@ -367,10 +379,10 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     if (assigningRef.current || locked || pendingPhoto || !entry) return;
     const target = dailyKey(date, name), latest = getLatest().dailyPhotos || {};
     // 화면이 바뀌기 전에 도착한 사진·메모·장소를 덮어쓰지 않는다.
-    if (latest[target] || !sameEntry(entry, latest[key])) return setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
+    if (groupDaily(latest).has(target) || !sameEntry(entry, latest[key])) return setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
     assigningRef.current = true;
     const next = buildEntry(entry, note, place);
-    onChange({ [key]: null, [target]: next }, (cur) => sameEntry(cur?.[key], entry) && !cur?.[target]);
+    onChange({ [key]: null, [target]: next }, (cur) => sameEntry(cur?.[key], entry) && !groupDaily(cur).has(target));
     onAssigned?.(name);
   };
 
@@ -467,6 +479,9 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [today, setToday] = useState(() => localDay());
   const [date, select] = useState(today);
   const [recap, setRecap] = useState(false);
+  const [drafts] = useState(() => new Map());
+  // 저장하지 않은 글은 보고 있는 날짜 안에서만 지킨다.
+  useEffect(() => { drafts.clear(); }, [date, recap, drafts]);
   const [view, setView] = useState(ALL_PHOTOS);
   const [conflictMsg, setConflictMsg] = useState("");
   const [batchNotice, setBatchNotice] = useState({ ok: "", error: "" });
@@ -697,10 +712,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         }
       }
       // 여러 장을 담는 동안 다른 기기에서 먼저 올렸을 수 있어, 기록에 넣기 직전에 한꺼번에 확인한다.
-      const latestMap = getLatest().dailyPhotos || {};
+      const latestMap = getLatest().dailyPhotos || {}, latestSlots = groupDaily(latestMap);
       const changes = {}, replacedIds = [], rejectedIds = [], saved = [];
       for (const { item, id } of stored) {
-        const prevEntry = latestMap[item.key];
+        const prevEntry = latestMap[item.key] || latestSlots.get(item.slot)?.[0]?.entry;
         if (!canPlace(item, prevEntry)) {
           rejectedIds.push(id);
           issues.set(item.uid, "그사이 이 칸의 기록이 바뀌어 건너뛰었어요");
@@ -1087,7 +1102,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         const canConvertTogether = PHOTO_OWNERS.includes(owner) && !hasTogether && soloRecorded.length === 1;
         return <DayCard
           key={slotKey}
-          {...{ date, owner, slotKey, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange }}
+          {...{ date, owner, slotKey, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, drafts }}
           onAssigned={handleAssigned}
           onConflict={setConflictMsg}
           onEditingChange={handleCardEditing}

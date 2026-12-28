@@ -249,7 +249,9 @@ function mergeDailyPhotos(rawBase, rawLocal, rawRemote, stats) {
     if (!isObject(other)) return;
     for (const [id, { from, to, entry }] of moves) {
       if (otherMap[from] || Object.values(otherMap).some(x => photoId(x) === id)) continue;
-      if (same(bMap[from], entry) && photoId(out[to]) === id) delete out[to];
+      if (!same(bMap[from], entry)) continue;
+      // 옮길 칸이 차서 원래 칸으로 되돌려 둔 사진도 함께 지운다.
+      for (const k of [to, from]) if (photoId(out[k]) === id) delete out[k];
     }
   };
   dropDeleted(lMoves, remote, rMap);
