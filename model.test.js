@@ -304,3 +304,49 @@ test("stickers use the destination or municipality and keep the calendar color",
     assert.equal(artworkFor({ ...trip }), art);
   }
 });
+
+test("manual itinerary order survives adding and retiming an item until explicit sort", () => {
+  const { scheduleItem, sortItemsByTime } = require("./model");
+  const a = {id:"a",time:"10:00"}, b = {id:"b"}, c = {id:"c",time:"09:00"};
+  const manual = [a,b,c];
+  const added = appendItineraryItem([{items:manual}],0,{id:"d",time:"18:00"})[0].items;
+  assert.deepEqual(added.map(x=>x.id),["a","b","c","d"]);
+  const changed = scheduleItem(added,{...c,time:"08:00"},c);
+  assert.deepEqual(changed.map(x=>x.id),["a","b","c","d"]);
+  assert.deepEqual(sortItemsByTime(changed).map(x=>x.id),["c","a","d","b"]);
+  assert.equal(c.time,"09:00");
+});
+test("editing a saved place updates linked stops without overwriting visit notes", () => {
+  const {placeChanges,syncScheduledPlaces} = require("./model");
+  const trip = create("test","서울",2);
+  trip.candidates = {places:[{id:"p",name:"A",type:"카페",position:[37,127]}]};
+  const place = savedPlaces(trip)[0];
+  const visit = {...candidateFields(place),id:"visit",memo:"메모",time:"14:00",completed:true};
+  trip.days[0].items = [visit];
+  trip.days[1].items = [{...visit,id:"visit2",memo:"다른 메모"}];
+  const updates = placeChanges(trip,{place:"B",type:"식사",address:"거리",position:[36,128],memo:"별도"},place);
+  const next = syncScheduledPlaces({...trip,...updates});
+  assert.equal(savedPlaces(next).length,1);
+  for (const day of next.days) {
+    assert.equal(day.items[0].place,"B");
+    assert.deepEqual(day.items[0].position,[36,128]);
+    assert.equal(day.items[0].time,"14:00");
+    assert.equal(day.items[0].completed,true);
+  }
+  assert.deepEqual(next.days.map(d=>d.items[0].memo),["메모","다른 메모"]);
+  assert.equal(visit.place,"A");
+});
+
+test("existing duplicates allow memo edits while new duplicate locations are blocked", () => {
+  const {duplicatePlace,placeChanges} = require("./model");
+  const trip = create("test","서울",1);
+  trip.candidates = {places:["a","b"].map(id=>({id,name:"A",type:"산책",position:[37,127]}))};
+  const places = savedPlaces(trip);
+  const values = {...candidateFields(places[0]),memo:"새 메모"};
+  assert.equal(duplicatePlace(places,values,places[0]),false);
+  assert.equal(duplicatePlace(places,values),true);
+  assert.equal(duplicatePlace(places,values,{...places[0],name:"B"}),true);
+  const changes = placeChanges(trip,values,places[0]);
+  assert.equal(changes.days,undefined);
+  assert.equal(changes.candidates.places[0].memo,"새 메모");
+});

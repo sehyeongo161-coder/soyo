@@ -1608,8 +1608,8 @@ function CalendarRangePicker({
       <Text style={{ fontSize: 11, color: theme.gray, textAlign: "center" }}>
         {canChangeCount
           ? pickingEnd
-            ? "돌아오는 날짜를 누르면 기간이 자동 계산돼요 (최대 14일)"
-            : "출발일과 종료일을 차례로 눌러 기간을 정해요"
+            ? "돌아오는 날을 선택하면 기간이 바뀝니다 (최대 14일)"
+            : "출발일을 선택하세요"
           : `출발일을 고르면 기존 ${dayCount}일 일정으로 맞춰져요`}
       </Text>
     </View>
@@ -1617,7 +1617,7 @@ function CalendarRangePicker({
 }
 
 export function TripForm({ values, onChange, areas, edit = false }) {
-  const [calendarOpen, setCalendarOpen] = useState(true);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [pickingEnd, setPickingEnd] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
@@ -1639,13 +1639,13 @@ export function TripForm({ values, onChange, areas, edit = false }) {
       return;
     }
     if (!startDate || !pickingEnd) {
-      setField({ date: ymd, count: "1" });
+      setField({ date: ymd });
       setPickingEnd(true);
       return;
     }
     const diff = diffDaysYmd(startDate, ymd);
     if (diff < 0) {
-      setField({ date: ymd, count: "1" });
+      setField({ date: ymd });
       setPickingEnd(true);
       return;
     }
@@ -2190,7 +2190,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 accessibilityLabel="예산 (원)"
                 value={String(values.budget ?? "")}
                 onChangeText={(v) =>
-                  setField({ budget: v.replace(/[^\d]/g, "") || "0" })
+                  setField({ budget: v.replace(/[^\d]/g, "") })
                 }
                 keyboardType="number-pad"
                 placeholder="0"

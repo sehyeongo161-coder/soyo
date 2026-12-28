@@ -6,25 +6,24 @@ import { CategoryGlyph, getCategoryStyle } from "./CategoryIcon";
 export const transportModes = ["도보", "자동차", "대중교통", "택시", "자전거", "기차", "항공"];
 
 function Wheel({ count, initial, label, onChange }) {
-  const ref = useRef(null), timer = useRef(null);
+  const ref = useRef(null), current = useRef(initial);
   const [selected, setSelected] = useState(initial);
   useEffect(() => {
     ref.current?.scrollTo({ y: initial * 44, animated: false });
-    return () => clearTimeout(timer.current);
+    current.current = initial;
   }, [initial]);
-  const choose = (n) => { setSelected(n); onChange(n); };
+  const choose = (n) => { current.current = n; setSelected(n); onChange(n); };
   return <View style={{ flex: 1, height: 176 }}>
     <View pointerEvents="none" style={{ position: "absolute", top: 66, height: 44, left: 4, right: 4, backgroundColor: "#FFDE84", borderRadius: 12 }} />
     <ScrollView ref={ref} showsVerticalScrollIndicator={false} nestedScrollEnabled snapToInterval={44} decelerationRate="fast"
       contentOffset={{ x: 0, y: initial * 44 }} contentContainerStyle={{ paddingVertical: 66 }}
       onScroll={(e) => {
+        if (!ref.current) return;
         const n = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.y / 44)));
-        onChange(n);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => choose(n), 100);
-      }} scrollEventThrottle={32} style={Platform.OS === "web" ? { scrollSnapType: "y mandatory" } : undefined}>
+        if (n !== current.current) choose(n);
+      }} scrollEventThrottle={32} style={Platform.OS === "web" ? { scrollSnapType: "y mandatory", overscrollBehavior: "contain", touchAction: "pan-y" } : undefined}>
       {Array.from({ length: count }, (_, n) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${String(n).padStart(2, "0")}${label} 선택`}
-        accessibilityState={{ selected: n === selected }} onPress={() => { clearTimeout(timer.current); choose(n); ref.current?.scrollTo({ y: n * 44, animated: false }); }}
+        accessibilityState={{ selected: n === selected }} onPress={() => { choose(n); ref.current?.scrollTo({ y: n * 44, animated: false }); }}
         style={{ height: 44, alignItems: "center", justifyContent: "center", ...(Platform.OS === "web" ? { scrollSnapAlign: "center" } : {}) }}>
         <Text style={{ fontSize: 24, fontWeight: n === selected ? "700" : "400", color: n === selected ? "#392F26" : "#806A51", fontVariant: ["tabular-nums"] }}>{String(n).padStart(2, "0")}</Text>
       </Pressable>)}
@@ -54,9 +53,9 @@ export function ClockField({ value, onChange }) {
         <Wheel count={60} initial={initial[1]} label="분" onChange={(v) => selectPart(1, v)} />
         <Text style={{ fontSize: 15, color: "#665645", paddingRight: 12 }}>분</Text>
       </View>
-      <TossButton small title="시간 선택 완료" onPress={() => expand(false)} />
+      <TossButton small title="시간 확정" onPress={() => { selectPart(0, draft.current[0]); expand(false); }} />
     </View>}
-    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#665645" }}>시간 미정으로 변경</Text></Pressable>}
+    {!!value && <Pressable accessibilityRole="button" onPress={() => { onChange(""); expand(false); }} style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}><Text style={{ fontSize: 12, color: "#665645" }}>시간 지우기</Text></Pressable>}
   </View>;
 }
 
@@ -79,10 +78,10 @@ export function CategoryPicker({ options, value, onChange, field }) {
 export function TransferRow({ from, to, transfer, onPress }) {
   const label = transfer ? `${transfer.mode} · ${transfer.minutes}분` : "이동 설정";
   const palette = transfer ? getCategoryStyle(transfer.mode) : null;
-  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 32, paddingVertical: 2, gap: 16 }}>
+  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 68, gap: 8 }}>
     <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#B1906A", minHeight: 32 }} />
     <Pressable accessibilityRole="button" accessibilityLabel={`${from.place}에서 ${to.place} 이동 설정`} onPress={onPress}
-      style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: palette ? palette.border : "#D6C5A6", borderStyle: palette ? "solid" : "dashed", backgroundColor: palette ? palette.bg : "#FFFCF3" }}>
+      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8 }}>
       {transfer ? <CategoryGlyph type={transfer.mode} size={21} /> : <Icon name="add" size={17} color="#67523D" />}
       <Text style={{ fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#67523D" }}>{label}</Text>
     </Pressable>

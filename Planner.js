@@ -47,7 +47,7 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider,
-  savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, samePlace
+  savedPlaces, candidateFields, placeChanges, scheduleItem, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, duplicatePlace
 } = require("./model");
 const {
   tint, valid
@@ -227,7 +227,6 @@ function Planner() {
   const [focus, focusOn] = useState(null);
   const [placeInfo, setPlaceInfo] = useState(null);
   const scroll = useRef();
-  const memoDrafts = useRef({});
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
@@ -382,7 +381,7 @@ function Planner() {
       y: 0,
       animated: false
     });
-  }, [page, data?.selectedId]);
+  }, [page, data?.selectedId, day, mode]);
   function isEditing() { return !!formRef.current || visitEditingRef.current || dailyEditingRef.current; }
   async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
@@ -501,7 +500,11 @@ function Planner() {
       departure: "전주",
       status: "계획 중"
     }, v => {
-      if (!v.name.trim() || v.date && !dated(v.date) || !/^\d{1,12}$/.test(v.budget) || !/^([1-9]\d{0,2})$/.test(v.people) || !edit && !/^([1-9]|1[0-4])$/.test(v.count)) return "여행지, 날짜와 숫자 항목을 확인해 주세요.";
+      if (!v.name.trim()) return "여행 이름을 입력해 주세요.";
+      if (v.date && !dated(v.date)) return "출발일을 확인해 주세요.";
+      if (!/^\d{0,12}$/.test(v.budget)) return "예산은 12자리까지 입력할 수 있어요.";
+      if (!/^([1-9]\d{0,2})$/.test(v.people)) return "여행 인원을 확인해 주세요.";
+      if (!edit && !/^([1-9]|1[0-4])$/.test(v.count)) return "여행 기간은 1일부터 14일까지 선택할 수 있어요.";
       const municipality = resolveTripMunicipality(v);
       const x = edit ? t : create(v.name.trim(), v.province, +v.count, municipality);
       const next = {
@@ -648,7 +651,7 @@ function Planner() {
           }
         : { inputCurrency: localOpt })
       : {};
-    open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
+    open((plan && !chooseDay ? (safeDay + 1) + "일차 " : "") + type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace } : {}) } : {
       [field]: "",
       ...(plan ? {
         type: "관광", manualPlace: useManualPlace, ...(chooseDay ? { targetDay: (safeDay + 1) + "일차" } : {})
@@ -658,7 +661,7 @@ function Planner() {
       } : {}),
       ...initial
     }, v => {
-      if (!v[field]?.trim()) return "이름을 입력해 주세요.";
+      if (!v[field]?.trim()) return plan ? "장소를 검색하거나 직접 입력해 주세요." : "이름을 입력해 주세요.";
       if (plan && v.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time)) return "시간은 09:30처럼 입력해 주세요.";
       const rawAmountStr = String(v.amount ?? "").replace(/,/g, "").trim();
       const rawAmount = Number(rawAmountStr);
@@ -684,12 +687,12 @@ function Planner() {
         focusOn(null);
         D(target);
         M("일정");
+      } else if (plan) {
+        store(scheduleItem(list, next, x));
       } else {
-        const updated = x ? list.map(y => y === x ? next : y) : [...list, next];
-        const shouldAutoSort = plan && !!next.time && (!x || next.time !== x.time);
-        store(shouldAutoSort ? sortItemsByTime(updated) : updated);
+        store(x ? list.map(y => y === x ? next : y) : [...list, next]);
       }
-    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가하기" });
+    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가" });
   }
   function candidateForm(original, initial = {}, manual = false) {
     const values = original ? candidateFields(original) : {
@@ -700,10 +703,10 @@ function Planner() {
       ["place", "장소", "place"], ["type", "분류", kinds], ["memo", "메모", "multi"]
     ], values, v => {
       if (!v.place?.trim()) return "장소 이름을 입력해 주세요.";
-      if (!original && places.some(c=>samePlace(c,{name:v.place,address:v.address,position:v.position}))) return "이미 저장된 장소예요.";
-      patch({ candidates: saveCandidate(t, v, original) });
+      if (duplicatePlace(places, v, original)) return "이미 저장된 장소예요.";
+      patch(current => placeChanges(current, v, original));
     }, original && savedPlaceDays(t,original).length === 0 ? () => patch({ candidates: removeCandidate(t, original) }) : null,
-    { kind: "candidate", manualPlace: !!values.manualPlace, submitLabel: original ? "저장하기" : "장소 저장하기" });
+    { kind: "candidate", linked: !!original && savedPlaceDays(t, original).length > 0, manualPlace: !!values.manualPlace, submitLabel: original ? "저장하기" : "장소 저장하기" });
   }
   const changeDay = i => {
     focusOn(null);
@@ -740,7 +743,7 @@ function Planner() {
     {dates.map((label,i)=>{
       const active = mode === "경비" ? expenseScope === "day" && i === safeDay : i === safeDay;
       const dt = dayDates[i];
-      return <TossPressable key={label} accessibilityLabel={dt ? `${label} ${dt.m}월 ${dt.d}일 ${dt.dow}요일` : label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?theme.greenSoftHover:"#F7E6BF"}
+      return <TossPressable key={label} accessibilityState={{ selected: active }} accessibilityLabel={dt ? `${label} ${dt.m}월 ${dt.d}일 ${dt.dow}요일` : label} onPress={()=>{if(mode==="경비")setExpenseScope("day");changeDay(i);}} hoverBg={active?theme.greenSoftHover:"#F7E6BF"}
       style={{minHeight:42,paddingHorizontal:14,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",gap:1,borderWidth:1.5,borderColor:active?theme.ink:theme.line,backgroundColor:active?theme.gold:theme.surfaceTint}}>
       <Text style={txt(13,"700",active?theme.ink:theme.inkSub)}>{label}</Text>
       {dt && <Text style={{fontSize:11,fontWeight:"600",color:active?theme.greenDark:theme.gray,fontVariant:["tabular-nums"]}}>{`${dt.m}.${dt.d}(${dt.dow})`}</Text>}
@@ -968,27 +971,14 @@ function Planner() {
  </View> : <View style={{
     paddingTop: 0
   }}>
- {items.length === 0 ? <View style={{
-      ...cardShadow,backgroundColor:theme.surface,borderRadius:14,
-      alignItems: "center",
-      gap: 12,
-      paddingVertical: 40
-    }}><Icon name="map-pin" size={30} color={theme.gray} /><Text style={bold}>{safeDay + 1}일차 일정이 비어 있어요</Text><Text style={{
-        ...muted,
-        textAlign: "center"
-      }}>위치가 있는 장소는 지도에도 표시돼요.</Text></View> :  <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+ {items.length === 0 ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
+      <Icon name="map-pin" size={26} color={theme.inkSub} />
+      <Text style={bold}>{safeDay + 1}일차, 어디부터 갈까요?</Text>
+    </View> : <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
-      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} draft={memoDrafts.current[x.id]} onDraft={v => { if (v === undefined) delete memoDrafts.current[x.id]; else memoDrafts.current[x.id] = v; }} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
+      renderItem={(x, i, handle) => <ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
-    }); }} onEdit={() => entry("일정", x)} onSaveMemo={memo => patch({
-      days: days.map((d, j) => j === safeDay ? {
-        ...d,
-        items: items.map(y => y.id === x.id ? {
-          ...y,
-          memo
-        } : y)
-      } : d)
-    })} onComplete={() => patch({
+    }); }} onEdit={() => entry("일정", x)} onComplete={() => patch({
       days: days.map((d, j) => j === safeDay ? {
         ...d,
         items: items.map(y => y === x ? {
@@ -1167,8 +1157,8 @@ function Planner() {
         <Text style={txt(12,"700",editingChecklist ? theme.greenDark : theme.inkSub)}>{editingChecklist ? "완료" : "수정"}</Text>
       </TossPressable>}
     </View> : dayPicker}
-    {mode === "일정" && <View style={space}>
-      <Text style={txt(12,"500",theme.inkSub)}>{items.length}개 일정 · 지도에 {items.filter(x=>locationOf(t,x)).length}곳</Text>
+    {mode === "일정" && <View style={{ ...space, flexWrap: "wrap" }}>
+      <Text style={txt(12,"500",theme.inkSub)}>{items.length ? `일정 ${items.length}곳 · 지도 ${items.filter(x=>locationOf(t,x)).length}곳` : ""}</Text>
       <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
         {items.length > 1 && sortItemsByTime(items).some((it, idx) => it !== items[idx]) && (
           <TossPressable
@@ -1190,7 +1180,7 @@ function Planner() {
     {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : photoWait !== "idle" ? <TossButton icon="x" title="사진 다시 선택" onPress={cancelPicking} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
-  </View> : <TossButton solid title={mode === "일정" || mode === "장소" ? "장소 추가하기" : mode === "경비" ? (isPrepExpense ? "준비 경비 추가" : "지출 기록하기") : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
+  </View> : <TossButton solid title={mode === "일정" ? "일정 추가" : mode === "장소" ? "장소 저장" : mode === "경비" ? (isPrepExpense ? "준비 경비 추가" : "지출 기록하기") : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,
     borderRadius: 14
   }} />;
@@ -1385,15 +1375,16 @@ function Planner() {
         }} contentContainerStyle={{
           paddingBottom: 18
         }} showsVerticalScrollIndicator={false}>
+              {form.kind === "candidate" && !!form.initial.savedPlaceKey && form.linked && <Text style={muted}>장소를 바꾸면 연결된 일정의 장소도 바뀝니다.</Text>}
               {form.kind === "trip" ? <TripForm values={form.values} areas={areas} edit={form.edit} onChange={values => F({ ...form, values })} /> : form.fields.map(([k, title, type]) => {
-            const change = v => F({
-              ...form,
+            const change = v => F(cur => cur?.save === form.save ? {
+              ...cur,
               values: {
-                ...form.values,
+                ...cur.values,
                 ...(k === "place" && form.manualPlace ? { position: null, address: "", source: "", sourceLink: "", savedPlaceKey: "" } : {}),
                 [k]: v
               }
-            });
+            } : cur);
             return <View key={k} style={{
               marginTop: 16,
               gap: 8
@@ -1411,10 +1402,10 @@ function Planner() {
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F9EED7" }}>
                 <Icon name="search" size={20} color="#195951" /><View style={{ flex: 1, gap: 4 }}>
                   <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google 지도에서 장소 검색" : "네이버에서 장소 검색")}</Text>
-                  <Text style={txt(12,"500",theme.inkSub)}>{form.values.address || "검색 결과에서 선택하면 주소도 저장돼요"}</Text>
+                  {!!form.values.address && <Text style={txt(12,"500",theme.inkSub)}>{form.values.address}</Text>}
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
+              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
                 ...txt(15, "500", theme.ink),
                 borderRadius: 14,
                 backgroundColor: theme.inputBg,
@@ -1422,6 +1413,7 @@ function Planner() {
                 paddingVertical: 13,
                 minHeight: type === "multi" ? 105 : 48
               }} />}
+                    {type === "place" && form.manualPlace && valid(form.initial.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
                     {k === "amount" && (() => {
                       const cur = tripCurrency(t);
                       const raw = Number(String(form.values.amount ?? "").replace(/,/g, "").trim());
@@ -1436,7 +1428,6 @@ function Planner() {
                         </Text>
                       );
                     })()}
-                    {type === "place" && form.manualPlace && <Text style={{ ...muted, lineHeight: 19 }}>장소 이름이나 할 일을 직접 적어 주세요.</Text>}
                   </View>;
           })}
             </ScrollView>

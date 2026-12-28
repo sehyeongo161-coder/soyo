@@ -8,6 +8,7 @@ import {
   Platform,
   Linking,
   ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { Sheet } from "./motion";
@@ -40,10 +41,13 @@ export default function PlaceSearch({
   const [query, Q] = useState(initialQuery ?? "");
   const [loading, B] = useState(false);
   const webKeyboardInset = useWebKeyboardInset(visible);
+  const { width } = useWindowDimensions();
+  const mobile = width < 620;
   const [result, R] = useState(null);
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
   const [tab, T] = useState("검색");
+  const [savedQuery, setSavedQuery] = useState("");
   const [savedCategory, setSavedCategory] = useState("전체");
   const request = useRef(null);
   const generation = useRef(0);
@@ -124,7 +128,7 @@ export default function PlaceSearch({
   }
 
   const savedMatches = saved.filter((x) => {
-    const q = query.trim().toLocaleLowerCase();
+    const q = savedQuery.trim().toLocaleLowerCase();
     if (!q) return true;
     return [x.name, x.type, x.address, x.memo].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
   });
@@ -163,16 +167,19 @@ export default function PlaceSearch({
     <Sheet
       visible={visible}
       onClose={close}
-      keyboard={Platform.OS === "ios" ? "padding" : null}
-      containerStyle={{ padding: 16, paddingBottom: 16 + webKeyboardInset }}
+      onDismiss={close}
+      dismissLabel="장소 검색창 닫기"
+      bottom={mobile}
+      keyboard={Platform.OS === "ios" ? "padding" : "height"}
+      containerStyle={{ padding: mobile ? 0 : 16, paddingBottom: mobile ? webKeyboardInset : 16 }}
       panelStyle={{
         ...outline, backgroundColor: theme.surface,
         borderRadius: 18,
         width: "100%",
         maxWidth: 600,
         maxHeight: "92%",
-        padding: 22,
-        gap: 14,
+        padding: mobile ? 16 : 22,
+        gap: webKeyboardInset ? 6 : 12,
       }}
     >
           <View style={row}>
@@ -185,13 +192,9 @@ export default function PlaceSearch({
                   letterSpacing: -0.4,
                 }}
               >
-                {isEdit ? "장소 다시 검색하기" : isSave ? "가고 싶은 장소 추가" : `${day + 1}일차 장소 추가`}
+                {isEdit ? "장소 변경" : isSave ? "장소 저장" : `${day + 1}일차 장소 추가`}
               </Text>
-              <Text style={caption}>
-                {isEdit
-                  ? `${providerLabel}에서 장소를 바꿔도 시간과 메모는 그대로예요.`
-                  : isSave ? "저장한 장소는 나중에 일정에 넣을 수 있어요." : `${providerLabel}에서 장소를 찾으면 주소도 저장돼요.`}
-              </Text>
+              {isEdit && <Text style={caption}>기존 메모는 유지됩니다.</Text>}
             </View>
             <TossPressable
               accessibilityLabel="장소 검색 닫기"
@@ -209,8 +212,8 @@ export default function PlaceSearch({
             </TossPressable>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line }}>
-            {(isSave ? ["검색"] : ["검색", "저장한 장소"]).map((x) => (
+          {!isSave && (saved.length > 0 || tab === "저장한 장소") && <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line }}>
+            {["검색", "저장한 장소"].map((x) => (
               <Pressable
                 accessibilityRole="tab"
                 accessibilityState={{ selected: tab === x }}
@@ -236,19 +239,15 @@ export default function PlaceSearch({
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </View>}
 
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
             <TextInput
               accessibilityLabel="장소 검색어"
-              placeholder={
-                isGoogle
-                  ? "예: 도쿄 타워, 시부야 스카이, 방콕 왓아룬"
-                  : "예: 구례 카페, 사성암"
-              }
+              placeholder={tab === "검색" ? providerLabel + "에서 장소 찾기" : "이름, 주소, 메모로 찾기"}
               placeholderTextColor={theme.gray}
-              value={query}
-              onChangeText={edit}
+              value={tab === "검색" ? query : savedQuery}
+              onChangeText={tab === "검색" ? edit : setSavedQuery}
               onSubmitEditing={tab === "검색" ? search : undefined}
               returnKeyType="search"
               maxLength={100}
@@ -466,12 +465,10 @@ export default function PlaceSearch({
                             <Text style={{ fontSize: 15.5, fontWeight: "700", color: theme.ink }}>
                               {x.name || "이름 없는 장소"}
                             </Text>
-                            <Text numberOfLines={1} style={caption}>
-                              {x.address || "주소 정보 없음"}
-                            </Text>
+                            {!!x.address && <Text numberOfLines={1} style={caption}>{x.address}</Text>}
                             {!x.position && (
                               <Text style={{ ...caption, color: theme.warn }}>
-                                위치 정보가 없어 지도에 표시할 수 없어요.
+                                지도 위치 없음
                               </Text>
                             )}
                           </View>
@@ -537,10 +534,10 @@ export default function PlaceSearch({
                     <Text style={{ ...caption, color: theme.greenDark, fontWeight: "600" }}>
                       {x.category || x.type}
                     </Text>
-                    <Text style={caption}>{x.address || "주소 정보 없음"}</Text>
+                    {!!x.address && <Text style={caption}>{x.address}</Text>}
                     {!x.position && (
                       <Text style={{ ...caption, color: theme.warn }}>
-                        위치 정보가 없어 지도에 표시할 수 없어요.
+                        지도 위치 없음
                       </Text>
                     )}
                   </View>
@@ -575,32 +572,21 @@ export default function PlaceSearch({
               </View>
             ))}
 
-            {!loading && items.length === 0 && (
-              <View style={{ alignItems: "center", gap: 9, paddingVertical: 28 }}>
-                <Icon name="search" size={25} color={theme.gray} />
+            {items.length === 0 && (tab === "저장한 장소" || (!!result && !loading && !error)) && (
+              <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
                 <Text style={{ fontSize: 14, fontWeight: "700", color: theme.inkSub }}>
-                  {tab === "저장한 장소"
-                    ? "저장한 장소가 아직 없어요."
-                    : result
-                      ? "검색 결과가 없어요."
-                      : isGoogle
-                        ? "해외 장소나 도시 이름을 검색해 보세요."
-                        : "지역과 장소 이름을 검색해 보세요."}
+                  {tab === "저장한 장소" && !saved.length ? "아직 저장한 장소가 없어요" : "검색 결과가 없어요"}
                 </Text>
-                <Text style={{ ...caption, textAlign: "center" }}>
-                  {tab === "검색"
-                    ? isGoogle
-                      ? "예: 도쿄 타워, 오사카 도톤보리, 파리 에펠탑"
-                      : "예: 구례 카페, 하동 쌍계사"
-                    : "장소 탭에서 저장한 곳이 여기에 표시돼요."}
-                </Text>
+                {tab === "저장한 장소" && saved.length > 0 && (
+                  <TossButton small title="저장한 장소 모두 보기" onPress={() => { setSavedQuery(""); setSavedCategory("전체"); }} />
+                )}
               </View>
             )}
           </ScrollView>
 
           <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
             <TossButton
-              title={isEdit ? "직접 수정으로 돌아가기" : "검색 없이 직접 추가하기"}
+              title="직접 입력"
               icon="edit-2"
               onPress={manual}
             />

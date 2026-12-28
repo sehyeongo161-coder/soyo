@@ -32,7 +32,7 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
   const icon = <Icon name="reorder-three-outline" size={21} color={active ? "#195951" : "#978263"} />;
   if (Platform.OS === "web") return <div role="button" tabIndex={0} aria-label={label + " 순서 변경"}
     aria-roledescription="드래그 손잡이" title="길게 누른 뒤 드래그 · 키보드 위/아래 화살표로 이동"
-    style={{ width: 28, minHeight: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
+    style={{ width: 40, minHeight: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY, e.clientX); }}
     onPointerMove={(e) => update(e.clientY, e.clientX)} onPointerUp={() => end()}
     onPointerCancel={() => end(true)} onLostPointerCapture={() => end(true)}
@@ -50,7 +50,7 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
     accessibilityHint="길게 누른 뒤 위아래로 끌어 이동하세요"
     accessibilityActions={[{ name: "increment", label: "아래로 이동" }, { name: "decrement", label: "위로 이동" }]}
     onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "increment" || e.nativeEvent.actionName === "decrement") callbacks.current.shift(e.nativeEvent.actionName === "increment" ? 1 : -1); }}
-    style={{ width: 28, minHeight: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{icon}</View>;
+    style={{ width: 40, minHeight: 48, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>{icon}</View>;
 }
 
 export default function SortableItinerary({ items, renderItem, renderBetween, onReorder, onDragging, scroll, scrollInfo }) {
@@ -62,16 +62,23 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
     const g = drag.current;
     if (!g) return;
     const rows = latest.current.items;
-    const source = layouts.current.get(g.id);
-    if (!source) return;
+    // 웹에서는 순서만 바뀌면 onLayout의 y가 갱신되지 않는다.
+    const boxes = [];
+    let top = 0;
+    for (const row of rows) {
+      const height = layouts.current.get(row.id);
+      if (!height) return;
+      boxes.push({ height, center: top + height / 2 });
+      top += height;
+    }
+    const source = boxes[g.from];
+    if (!source || rows[g.from].id !== g.id) return;
     const dy = g.pointer - g.start + (scrollInfo.current.offset - g.scrollStart);
-    const center = source.y + source.height / 2 + dy;
+    const center = source.center + dy;
     let target = g.from, distance = Infinity;
-    rows.forEach((item, i) => {
-      const box = layouts.current.get(item.id);
-      if (box && Math.abs(box.y + box.height / 2 - center) < distance) {
-        distance = Math.abs(box.y + box.height / 2 - center); target = i;
-      }
+    boxes.forEach((box, i) => {
+      const delta = Math.abs(box.center - center);
+      if (delta < distance) { distance = delta; target = i; }
     });
     g.target = target;
     setPreview({ id: g.id, from: g.from, target, dy, height: source.height });
@@ -109,19 +116,22 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
     frame.current = requestAnimationFrame(tick);
   };
   return <View>
-    {items.length > 1 && <Text style={{ fontSize: 11, color: "#79674E", paddingBottom: 10 }}>손잡이를 꾹 눌러 순서를 바꿔요</Text>}
+    {items.length > 1 && <Text style={{ fontSize: 11, color: "#79674E", paddingBottom: 10 }}>왼쪽 손잡이를 길게 눌러 순서 변경</Text>}
     {items.map((item, index) => {
       const active = preview?.id === item.id;
       const shift = !preview || active ? 0 : preview.from < preview.target && index > preview.from && index <= preview.target ? -preview.height :
         preview.from > preview.target && index >= preview.target && index < preview.from ? preview.height : 0;
-      const handle = <DragHandle label={item.place} active={active}
+      const handle = items.length > 1 && <DragHandle label={item.place} active={active}
         start={(y) => start(item, index, y)} move={(y) => { if (drag.current) { drag.current.pointer = y; refresh(); } }}
         finish={() => stop(true)} cancel={() => stop(false)} shift={(delta) => { if (!drag.current) onReorder(item.id, index + delta); }} />;
-      return <View key={item.id} onLayout={(e) => layouts.current.set(item.id, e.nativeEvent.layout)}
-        style={{ zIndex: active ? 10 : 0, transform: [{ translateY: active ? preview.dy : shift }],
-          ...(active ? { backgroundColor: "#FFFCF3", borderRadius: 13, ...floatShadow } : {}) }}>
-        {renderItem(item, index, handle)}
-        {index < items.length - 1 && renderBetween(item, items[index + 1])}
+      return <View key={item.id} onLayout={(e) => layouts.current.set(item.id, e.nativeEvent.layout.height)}
+        style={{ zIndex: active ? 10 : 0, transform: [{ translateY: active ? preview.dy : shift }] }}>
+        <View style={active ? { backgroundColor: "#FFFCF3", borderRadius: 13, ...floatShadow } : undefined}>
+          {renderItem(item, index, handle)}
+        </View>
+        {items.length > 1 && <View style={{ height: 44, opacity: preview ? 0 : 1 }} pointerEvents={preview ? "none" : "auto"}>
+          {index < items.length - 1 && renderBetween(item, items[index + 1])}
+        </View>}
       </View>;
     })}
   </View>;

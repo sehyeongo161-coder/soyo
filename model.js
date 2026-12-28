@@ -324,6 +324,35 @@ function saveCandidate(trip, values, original) {
     [group]: original ? entries.map(x => x.id === id ? record : x) : [...entries, record],
   };
 }
+function locationChanged(original, values) {
+  return !original || original.name.trim() !== values.place.trim() ||
+    (original.address || "") !== (values.address || "") ||
+    original.position?.[0] !== values.position?.[0] || original.position?.[1] !== values.position?.[1];
+}
+function duplicatePlace(places, values, original) {
+  return locationChanged(original, values) && places.some(candidate =>
+    candidate.savedPlaceKey !== original?.savedPlaceKey &&
+    samePlace(candidate, { name: values.place, address: values.address, position: values.position }));
+}
+// 장소 자체를 고칠 때 연결된 방문의 시간·메모·완료 여부는 따로 유지한다.
+function placeChanges(trip, values, original) {
+  const candidates = saveCandidate(trip, values, original);
+  if (!original?.savedPlaceKey) return { candidates };
+  const updated = savedPlaces({ candidates }).find(p => p.savedPlaceKey === original.savedPlaceKey);
+  if (!updated) return { candidates };
+  const moved = locationChanged(original, values);
+  if (!moved && original.type === updated.type) return { candidates };
+  const fields = moved ? candidateFields(updated) : {};
+  delete fields.memo;
+  const days = trip.days.map(day => {
+    if (!day.items.some(item => item.savedPlaceKey === original.savedPlaceKey)) return day;
+    return { ...day, items: day.items.map(item => {
+      if (item.savedPlaceKey !== original.savedPlaceKey) return item;
+      return { ...item, ...fields, type: item.type === original.type ? updated.type : item.type };
+    }) };
+  });
+  return { candidates, days };
+}
 function removeCandidate(trip, candidate) {
   const group = candidate.candidateGroup;
   const candidates = trip.candidates || {};
@@ -341,13 +370,18 @@ function sortItemsByTime(items) {
   };
   return [...items].sort((a, b) => parseMin(a?.time) - parseMin(b?.time));
 }
+// 직접 옮긴 일정의 상대 순서는 '시간순 정렬'을 누를 때까지 유지한다.
+function scheduleItem(items, item, original) {
+  const next = original ? items.map(x => x.id === original.id ? item : x) : [...items, item];
+  if (!item.time || item.time === original?.time) return next;
+  if (sortItemsByTime(items).some((x, i) => x !== items[i])) return next;
+  return sortItemsByTime(next);
+}
 function appendItineraryItem(days, target, item) {
   if (!Number.isInteger(target) || target < 0 || target >= days.length) return days;
   return days.map((d, i) => {
     if (i !== target) return d;
-    const next = [...d.items, item];
-    const hasTime = /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(item?.time || "").trim());
-    return { ...d, items: hasTime ? sortItemsByTime(next) : next };
+    return { ...d, items: scheduleItem(d.items, item) };
   });
 }
 
@@ -407,4 +441,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
