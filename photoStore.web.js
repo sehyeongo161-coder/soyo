@@ -166,18 +166,24 @@ async function withTimeout(seconds, work) {
     clearTimeout(timer);
   }
 }
-async function decode(file) {
-  const url = URL.createObjectURL(file);
+// 바깥 제한 시간은 기다리기만 멈추므로, 여기서도 직접 끊어 임시 주소와 읽던 사진을 반드시 정리한다.
+async function decode(file, seconds) {
+  const url = URL.createObjectURL(file), image = new Image();
+  let timer, ok = false;
   try {
-    const image = new Image();
     await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Error("decode timeout")), seconds * 1000);
       image.onload = resolve;
       image.onerror = () => reject(Error("decode failed"));
       image.src = url;
     });
     if (!image.naturalWidth || !image.naturalHeight) throw Error("empty image");
+    ok = true;
     return image;
   } finally {
+    clearTimeout(timer);
+    image.onload = image.onerror = null;
+    if (!ok) image.src = "";
     URL.revokeObjectURL(url);
   }
 }
@@ -262,7 +268,7 @@ export async function createEditedPreview(file, edit) {
   if (!hasPhotoEdit(edit)) {
     try { return URL.createObjectURL(file); } catch { return ""; }
   }
-  const image = await step("open", 30, () => decode(file));
+  const image = await step("open", 30, () => decode(file, 28));
   const edited = applyPhotoEditToCanvas(image, edit);
   try {
     const preview = await shrink(edited.source, edited.width, edited.height, 720, 220000);
@@ -284,7 +290,7 @@ export async function addPhoto(file, { readGps = false, edit = null } = {}) {
     if (!takenAt) takenAt = readTakenAt(fullBuf);
     if (readGps && !gps) gps = readExifGps(fullBuf);
   }
-  const image = await step("open", 60, () => decode(file));
+  const image = await step("open", 60, () => decode(file, 58));
   const edited = applyPhotoEditToCanvas(image, edit);
   let full, thumb;
   try {

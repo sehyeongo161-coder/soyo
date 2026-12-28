@@ -107,15 +107,20 @@ test("storage events merge behind pending writes without changing the active tri
  remote.selectedId=remote.destinations[1].id;
  let release,saved;
  const queue={current:new Promise(resolve=>{release=resolve})},latestData={current:local};
- const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
+ const build=new Function('key','queue','commonStored','latestData','formRef','visitEditingRef','dailyEditingRef','pendingExternal','setData','AsyncStorage','N','syncStatePlaces','validateState','repairState','mergeStates','externalRef','syncPayload',
  source.slice(source.indexOf('    const onStorage ='),source.indexOf('    window.addEventListener("storage"'))+';return onStorage');
- const handler=build('key',queue,{current:base},latestData,{current:null},{current:false},{current:null},()=>{},
+ const dailyEditingRef={current:false},pendingExternal={current:null};
+ const handler=build('key',queue,{current:base},latestData,{current:null},{current:false},dailyEditingRef,pendingExternal,()=>{},
  {setItem:async(k,v)=>{saved=JSON.parse(v)}},()=>{},syncStatePlaces,validateState,repairState,mergeStates,{current:null},syncPayload);
  handler({key:'key',newValue:JSON.stringify(remote)});
  assert.equal(saved,undefined);release();await queue.current;
  assert.equal(saved.selectedId,local.selectedId);
  assert.equal(saved.destinations[0].name,'remote name');
  assert.deepEqual(saved.destinations[0].photos,[{id:'async-photo'}]);
+ // 하루 사진을 미리 보는 동안에는 합치지 않고 미뤄 둔다.
+ saved=undefined;dailyEditingRef.current=true;
+ handler({key:'key',newValue:JSON.stringify(remote)});await queue.current;
+ assert.equal(saved,undefined);assert.equal(pendingExternal.current.value.destinations[0].name,'remote name');
 });
 test("cloud restore rolls storage back if a form opens during the write",async()=>{
  const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
@@ -125,8 +130,8 @@ test("cloud restore rolls storage back if a form opens during the write",async()
  const formRef={current:null},writes=[];
  const storage={setItem:async(k,v)=>{writes.push([k,JSON.parse(v)]);if(k==='key'&&writes.length===2)formRef.current={};}};
  const body=source.slice(source.indexOf('  async function restoreCloud('),source.indexOf('  if (loadFailed)'));
- const restore=new Function('queue','formRef','visitEditingRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N',body+';return restoreCloud')(
- {current:Promise.resolve()},formRef,{current:false},{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{});
+ const restore=new Function('queue','formRef','visitEditingRef','dailyEditingRef','latestData','syncPayload','AsyncStorage','previousKey','key','syncStatePlaces','validateState','set','D','focusOn','setMobileMap','N',body+';return restoreCloud')(
+ {current:Promise.resolve()},formRef,{current:false},{current:false},{current:local},syncPayload,storage,'previous','key',syncStatePlaces,validateState,()=>assert.fail('must not apply cloud'),()=>{},()=>{},()=>{},()=>{});
  await assert.rejects(restore(remote,syncPayload(local)),/local-changed/);
  assert.deepEqual(writes.at(-1),['key',local]);
 });

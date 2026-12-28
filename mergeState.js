@@ -175,21 +175,25 @@ function mergeDailyPhotos(base, local, remote, stats) {
   for (const id of allMovedIds) {
     const lm = lMoves.get(id);
     const rm = rMoves.get(id);
-    if (lm && !rm) {
+    if (lm && rm) {
+      // 양쪽이 같은 사진을 옮겼으면 이 기기가 고른 슬롯에 두고, 각자 고친 메모·장소는 합친다.
+      if (out[lm.to]?.id === id) out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rm.entry, stats);
+    } else if (lm) {
       // 한쪽이 이동하는 사이 다른 쪽이 원래 슬롯에서 메모·장소를 수정했으면 이동된 슬롯에 함께 병합한다.
       const rOld = rMap[lm.from];
       if (rOld?.id === id && out[lm.to]?.id === id) {
         out[lm.to] = mergeObject(bMap[lm.from], lm.entry, rOld, stats);
         if (out[lm.from]?.id === id) delete out[lm.from];
       }
-    } else if (rm && !lm) {
+    } else {
       const lOld = lMap[rm.from];
       if (lOld?.id === id && out[rm.to]?.id === id) {
         out[rm.to] = mergeObject(bMap[rm.from], lOld, rm.entry, stats);
         if (out[rm.from]?.id === id) delete out[rm.from];
       }
       // 다른 사진(local)이 같은 대상 슬롯을 차지해 원격 이동 사진이 탈락했다면 원래 슬롯에 보존해 고아화·유실을 막는다.
-      if (out[rm.to]?.id !== id && !Object.values(out).some(x => x?.id === id)) {
+      // 원래 슬롯에 이 기기가 새 사진을 담았으면 그 사진을 덮어쓰지 않는다.
+      if (!out[rm.from] && out[rm.to]?.id !== id && !Object.values(out).some(x => x?.id === id)) {
         out[rm.from] = rm.entry;
       }
     }

@@ -162,3 +162,25 @@ test("moving a daily photo to together preserves concurrent note/place edits and
   assert.equal(bothMoved.state.dailyPhotos["2026-05-01/함께"].id, "s1");
   assert.equal(bothMoved.state.dailyPhotos["2026-05-01"].id, "u1");
 });
+
+test("a displaced remote move never overwrites a new local photo in its original slot", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = { "2026-05-01": { id: "u1", note: "b" } };
+  // 이 기기: 원래 슬롯과 함께 슬롯에 새 사진을 담음. 다른 기기: u1을 함께로 옮김.
+  l.dailyPhotos = { "2026-05-01": { id: "new1", note: "새 사진" }, "2026-05-01/함께": { id: "new2", note: "함께" } };
+  r.dailyPhotos = { "2026-05-01/함께": { id: "u1", note: "b" } };
+  const { state, clashes } = mergeStates(b, l, r);
+  assert.ok(clashes > 0);
+  assert.deepEqual(state.dailyPhotos, l.dailyPhotos);
+});
+
+test("moving the same daily photo on both devices keeps note and place edits from each", () => {
+  for (const remoteSlot of ["2026-05-01/장금", "2026-05-01/함께"]) {
+    const [b, l, r] = three();
+    b.dailyPhotos = { "2026-05-01": { id: "p1", note: "old", place: "서울" } };
+    l.dailyPhotos = { "2026-05-01/함께": { id: "p1", note: "새 메모", place: "서울" } };
+    r.dailyPhotos = { [remoteSlot]: { id: "p1", note: "old", place: "성수동" } };
+    const { state } = mergeStates(b, l, r);
+    assert.deepEqual(state.dailyPhotos, { "2026-05-01/함께": { id: "p1", note: "새 메모", place: "성수동" } });
+  }
+});

@@ -46,21 +46,33 @@ function readTiff(view, start) {
   const u16 = at => view.getUint16(start + at, little), u32 = at => view.getUint32(start + at, little);
   if (u16(2) !== 42) return "";
   const find = (dir, tag) => {
+    if (start + dir + 2 > view.byteLength) return 0;
     const count = u16(dir);
-    for (let i = 0; i < count; i++) if (u16(dir + 2 + i * 12) === tag) return dir + 2 + i * 12;
+    for (let i = 0; i < count; i++) {
+      const pos = dir + 2 + i * 12;
+      if (start + pos + 12 > view.byteLength) return 0;
+      if (u16(pos) === tag) return pos;
+    }
     return 0;
   };
   const text = entry => {
-    if (!entry) return "";
+    // TIFF type 2(ASCII)이고 "YYYY:MM:DD HH:MM:SS" 19자를 담을 수 있는지 검증한다.
+    if (!entry || u16(entry + 2) !== 2 || u32(entry + 4) < 19) return "";
     const at = u32(entry + 8);
+    if (start + at + 19 > view.byteLength) return "";
     let out = "";
     for (let i = 0; i < 19; i++) out += String.fromCharCode(view.getUint8(start + at + i));
     const m = out.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)$/);
     return m && dated(`${m[1]}-${m[2]}-${m[3]}`) ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : "";
   };
-  const root = u32(4), exif = find(root, 0x8769);
-  // 0x9003은 촬영 시각, 0x0132는 파일이 바뀐 시각이다.
-  return (exif && text(find(u32(exif + 8), 0x9003))) || text(find(root, 0x0132));
+  const root = u32(4);
+  // 0x9003은 촬영 시각, 0x0132는 파일이 바뀐 시각이다. Exif IFD가 손상됐어도 0x0132는 읽는다.
+  let taken = "";
+  try {
+    const exif = find(root, 0x8769);
+    if (exif) taken = text(find(u32(exif + 8), 0x9003));
+  } catch {}
+  return taken || text(find(root, 0x0132));
 }
 // EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 멀티-EXIF(썸네일+원본) 파일도 끝까지 탐색한다.
 function readTiffGps(view, start) {
@@ -217,15 +229,20 @@ function planDailyBatch(items, existingEntries = {}, maxDate = "") {
     const validDate = dated(item.date) && (!dated(maxDate) || item.date <= maxDate);
     const key = validDate ? dailyKey(item.date, item.owner) : "";
     const existing = key ? existingEntries[key] : null;
+    // 교체 동의는 그때 본 날짜·칸·사진에만 유효하다. 그 뒤 하나라도 바뀌었으면 다시 물어본다.
+    const target = item.overwriteTarget;
+    const overwrite = !!item.overwrite && (!target || (target.key === key && target.id === (existing?.id || "")));
     const duplicate = !!(key && seen.has(key));
     if (key && !duplicate) seen.set(key, item.uid);
     return {
       ...item,
       key,
       validDate,
+      overwrite,
       hasExisting: !!existing,
+      existingId: existing?.id || "",
       duplicate,
-      willUpload: validDate && !duplicate && (!existing || !!item.overwrite),
+      willUpload: validDate && !duplicate && (!existing || overwrite),
     };
   });
 }

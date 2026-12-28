@@ -187,6 +187,14 @@ function Planner() {
     visitEditingRef.current = flag;
     setVisitEditing(flag);
   }, []);
+  // 하루 한 장에서 사진을 고르거나 미리 보는 동안에도 다른 기기·탭의 변경은 닫힌 뒤에 합친다.
+  const [dailyEditing, setDailyEditing] = useState(false);
+  const dailyEditingRef = useRef(false);
+  const handleDailyEditingChange = useCallback((editing) => {
+    const flag = !!editing;
+    dailyEditingRef.current = flag;
+    setDailyEditing(flag);
+  }, []);
   const [homeTab, setHomeTab] = useState("trips");
   const [footprint, setFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
   const externalRef = useRef(null);
@@ -201,7 +209,7 @@ function Planner() {
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
-  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing);
+  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing || dailyEditing);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const [photoDayView, setPhotoDayView] = useState("all");
@@ -289,14 +297,14 @@ function Planner() {
       if (e.key !== key || !e.newValue) return;
       try {
         const parsed = syncStatePlaces(validateState(repairState(JSON.parse(e.newValue))));
-        if (formRef.current || visitEditingRef.current) {
+        if (formRef.current || visitEditingRef.current || dailyEditingRef.current) {
           // 편집 창은 열 때의 내용을 기준으로 저장하므로, 닫힌 뒤에 합친다.
           pendingExternal.current = { base: pendingExternal.current?.base || commonStored.current || latestData.current, value: parsed };
           return;
         }
         queue.current = queue.current.then(async () => {
           const base = commonStored.current || latestData.current;
-          if (formRef.current || visitEditingRef.current) {
+          if (formRef.current || visitEditingRef.current || dailyEditingRef.current) {
             pendingExternal.current = { base, value: parsed };
             return;
           }
@@ -317,18 +325,18 @@ function Planner() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
-    if (form || visitEditing || !pendingExternal.current) return;
+    if (form || visitEditing || dailyEditing || !pendingExternal.current) return;
     const { base, value } = pendingExternal.current;
     pendingExternal.current = null;
     set(current => mergeStates(base, current, value).state);
-  }, [form, visitEditing]);
+  }, [form, visitEditing, dailyEditing]);
   useEffect(() => {
     scroll.current?.scrollTo({
       y: 0,
       animated: false
     });
   }, [page, data?.selectedId]);
-  function isEditing() { return !!formRef.current || visitEditingRef.current; }
+  function isEditing() { return !!formRef.current || visitEditingRef.current || dailyEditingRef.current; }
   async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
@@ -341,11 +349,11 @@ function Planner() {
       };
     }
     const work=queue.current.then(async()=>{
-      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(previousKey,JSON.stringify(latestData.current));
-      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
+      if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected)throw Error("local-changed");
       await AsyncStorage.setItem(key,JSON.stringify(next));
-      if(formRef.current||visitEditingRef.current||syncPayload(latestData.current)!==expected){
+      if(formRef.current||visitEditingRef.current||dailyEditingRef.current||syncPayload(latestData.current)!==expected){
         await AsyncStorage.setItem(key,JSON.stringify(latestData.current));throw Error("local-changed");
       }
       // 보고 있던 여행이 남아 있으면 일차와 지도를 그대로 둔다.
@@ -1217,6 +1225,7 @@ function Planner() {
     }}>
  {page === 3 ? <DailyPhotos entries={data.dailyPhotos || {}} canDownload={photosOnline} uploads={uploads}
     getData={() => latestData.current}
+    onEditingChange={handleDailyEditingChange}
     onChange={changes => set(current => {
       const dailyPhotos = { ...current.dailyPhotos };
       for (const [k, entry] of Object.entries(changes)) {

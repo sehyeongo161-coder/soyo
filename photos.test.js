@@ -393,3 +393,51 @@ test("pickPhotos resolves empty on cancel, empty change after deselect, and filt
   assert.deepEqual([...(await p)].map(f => f.name), ["ok.jpg"]);
  }
 });
+
+test("native and web photo stores export the same names", () => {
+ const fs = require("node:fs");
+ const names = file => [...fs.readFileSync(require.resolve(file), "utf8").matchAll(/^export (?:async )?(?:const|let|function)\s+(\w+)/gm)].map(m => m[1]).sort();
+ const web = names("./photoStore.web.js");
+ assert.ok(web.includes("addPhoto") && web.includes("createEditedPreview"));
+ assert.deepEqual(names("./photoStore.js"), web);
+});
+
+test("planDailyBatch overwrites only the exact slot and photo that was agreed to", () => {
+ const { planDailyBatch } = require("./photos");
+ const existing = { "2026-12-26/함께": { id: "old1", note: "" }, "2026-12-27/함께": { id: "old2", note: "" } };
+ const agreed = { uid: "1", date: "2026-12-26", owner: "함께", overwrite: true, overwriteTarget: { key: "2026-12-26/함께", id: "old1" } };
+ const plan = (item, entries = existing) => {
+  const [x] = planDailyBatch([item], entries, "2026-12-28");
+  return [x.willUpload, x.overwrite, x.existingId];
+ };
+ assert.deepEqual(plan(agreed), [true, true, "old1"]);
+ assert.deepEqual(plan({ ...agreed, overwriteTarget: null }), [true, true, "old1"]);
+ assert.deepEqual(plan({ ...agreed, overwrite: false }), [false, false, "old1"]);
+ // 동의한 뒤 날짜를 옮기거나 상대가 다른 사진으로 바꾸면 동의가 풀린다.
+ assert.deepEqual(plan({ ...agreed, date: "2026-12-27" }), [false, false, "old2"]);
+ assert.deepEqual(plan(agreed, { "2026-12-26/함께": { id: "partner", note: "" } }), [false, false, "partner"]);
+});
+
+test("a damaged Exif IFD still falls back to the file change time", () => {
+ const build = (little, exifPointer, exifEntry) => {
+  const b = Buffer.alloc(140), t = 16;
+  const u16 = (v, o) => little ? b.writeUInt16LE(v, t + o) : b.writeUInt16BE(v, t + o);
+  const u32 = (v, o) => little ? b.writeUInt32LE(v, t + o) : b.writeUInt32BE(v, t + o);
+  b.write("Exif\0\0", 10, "latin1"); b.write(little ? "II" : "MM", t, "latin1"); u16(42, 2); u32(8, 4);
+  u16(2, 8);
+  u16(0x0132, 10); u16(2, 12); u32(20, 14); u32(70, 18);
+  u16(0x8769, 22); u16(4, 24); u32(1, 26); u32(exifPointer, 30);
+  if (exifEntry) { u16(1, 40); u16(0x9003, 42); u16(exifEntry.type, 44); u32(exifEntry.count, 46); u32(exifEntry.at, 50); }
+  b.write("2026:05:04 10:11:12\0", t + 70, "latin1");
+  b.write("2026:05:03 09:08:07\0", t + 95, "latin1");
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+ };
+ const changed = "2026-05-04T10:11:12";
+ for (const little of [true, false]) {
+  assert.equal(readTakenAt(build(little, 40, { type: 2, count: 20, at: 95 })), "2026-05-03T09:08:07");
+  assert.equal(readTakenAt(build(little, 0xfffffff0)), changed);
+  assert.equal(readTakenAt(build(little, 40, { type: 2, count: 20, at: 0xfffffff0 })), changed);
+  assert.equal(readTakenAt(build(little, 40, { type: 4, count: 20, at: 95 })), changed);
+  assert.equal(readTakenAt(build(little, 40, { type: 2, count: 4, at: 95 })), changed);
+ }
+});

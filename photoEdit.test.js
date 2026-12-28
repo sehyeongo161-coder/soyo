@@ -90,3 +90,58 @@ test("locked corner drags keep the ratio and grow or shrink without jumps in any
     }
   }
 });
+
+test("extreme panoramas and tall screenshots keep the chosen ratio through fit, drag, rotate and pixels", () => {
+  const RATIO = { "1:1": 1, "3:4": 3 / 4, "16:9": 16 / 9 };
+  for (const [W, H, aspect] of [[10000, 1000, "3:4"], [10000, 1000, "1:1"], [1000, 10000, "16:9"]]) {
+    const ratio = RATIO[aspect];
+    const near = (crop, tolerance, why) => {
+      const { sw, sh } = computeCropPixels(W, H, crop);
+      assert.ok(Math.abs(sw / sh / ratio - 1) < tolerance, `${why} ${W}x${H} ${aspect}: ${sw}x${sh}`);
+    };
+    const fit = fitCropToAspect(W, H, aspect);
+    near(fit, 0.005, "fit");
+    // 가장 크게 맞춘 영역은 짧은 변을 꽉 채운다.
+    assert.ok(Math.abs(Math.max(fit.w, fit.h) - 1) < 1e-9 || Math.abs(Math.min(fit.w * W, fit.h * H) - 1000) < 1);
+
+    for (const handle of ["nw", "ne", "sw", "se"]) {
+      const inX = handle.includes("w") ? 1 : -1, inY = handle.includes("n") ? 1 : -1;
+      for (const amount of [0, 0.3, 0.6, 1, 5]) {
+        const { dx, dy } = lockDragDelta(fit, handle, inX * fit.w * amount, inY * fit.h * amount, W, H);
+        const crop = dragCrop(fit, handle, dx, dy, W, H, aspect);
+        assert.ok(Math.abs((crop.w * W) / (crop.h * H) / ratio - 1) < 1e-6, `drag ${handle} ${amount}`);
+        assert.ok(crop.x >= 0 && crop.y >= 0 && crop.x + crop.w <= 1 + 1e-9 && crop.y + crop.h <= 1 + 1e-9);
+        near(crop, 0.03, "drag " + handle);
+        // 반대편 꼭짓점은 움직이지 않는다.
+        assert.ok(Math.abs((inX === 1 ? crop.x + crop.w - fit.x - fit.w : crop.x - fit.x)) < 1e-9);
+        assert.ok(Math.abs((inY === 1 ? crop.y + crop.h - fit.y - fit.h : crop.y - fit.y)) < 1e-9);
+      }
+      const half = dragCrop(fit, handle, inX * fit.w / 2, inY * fit.h / 2, W, H, aspect);
+      assert.ok(Math.abs(half.w / fit.w - 0.5) < 1e-6, "실제로 줄어든다");
+    }
+
+    const turned = rotateEdit({ rotation: 0, aspect, crop: fit }, 90);
+    const px = computeCropPixels(H, W, turned.crop);
+    assert.ok(Math.abs(px.sh / px.sw / ratio - 1) < 0.005, "rotate");
+  }
+});
+
+test("rotating left inverts rotating right, and 16:9 falls back to free on a quarter turn", () => {
+  const start = { rotation: 0, aspect: "4:3", crop: { x: 0.1, y: 0.2, w: 0.5, h: 0.05 } };
+  const left = rotateEdit(start, -90);
+  assert.equal(left.rotation, 270);
+  assert.equal(left.aspect, "3:4");
+  for (const [k, v] of Object.entries({ x: 0.2, y: 0.4, w: 0.05, h: 0.5 })) assert.ok(Math.abs(left.crop[k] - v) < 1e-9, k);
+  const back = rotateEdit(left, 90);
+  assert.equal(back.rotation, 0);
+  assert.equal(back.aspect, "4:3");
+  for (const k of ["x", "y", "w", "h"]) assert.ok(Math.abs(back.crop[k] - start.crop[k]) < 1e-9, k);
+
+  const wide = { rotation: 0, aspect: "16:9", crop: fitCropToAspect(1000, 10000, "16:9") };
+  const quarter = rotateEdit(wide, 90);
+  assert.equal(quarter.aspect, "free");
+  assert.equal(rotateEdit(wide, 180).aspect, "16:9");
+  // 자유 비율로 바뀐 작은 영역을 잡기만 해도 커지지 않는다.
+  const held = dragCrop(quarter.crop, "se", 0, 0, 10000, 1000, "free");
+  for (const k of ["x", "y", "w", "h"]) assert.ok(Math.abs(held[k] - quarter.crop[k]) < 1e-9, k);
+});

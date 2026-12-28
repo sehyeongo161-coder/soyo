@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Text, View, useWindowDimensions } from "react-native";
 import { AppIcon as Icon, TossPressable } from "./ui";
 const {
   ASPECT_OPTIONS,
   defaultPhotoEdit,
   normalizeRotation,
   rotatedSize,
-  clampCrop,
+  boundCrop,
   fitCropToAspect,
   rotateEdit,
   dragCrop,
@@ -18,6 +18,9 @@ const WEB = Platform.OS === "web";
 const BG = "#111214", PANEL = "#1C1E21", ACCENT = "#FFDA70", MUTED = "#B9BDC3";
 const SCRIM = "rgba(0,0,0,0.6)", GUIDE = "rgba(255,255,255,0.45)";
 const STAGE_PADDING = 26, HANDLE = 44;
+// 기본 여백일 때 위 막대와 아래 도구가 차지하는 높이. 사진 자리가 이만큼을 빼고 360보다 낮으면 여백을 줄인다.
+// 실제 사진 자리 높이로 판단하면 여백을 줄인 순간 다시 넓어져 두 모양을 오가므로 창 높이로 계산한다.
+const CHROME_HEIGHT = 184, COMPACT_STAGE = 360;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 const center = { alignItems: "center", justifyContent: "center" };
 const noTouchScroll = WEB ? { touchAction: "none", userSelect: "none" } : null;
@@ -140,11 +143,13 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
     return () => { mountedRef.current = false; };
   }, []);
 
+  const compact = useWindowDimensions().height - CHROME_HEIGHT < COMPACT_STAGE;
+  const stagePadding = compact ? 10 : STAGE_PADDING;
   const ready = !!photo.url;
   const turned = rotatedSize(photo.width, photo.height, edit.rotation);
   const scale = ready ? Math.max(0, Math.min(
-    (stage.width - STAGE_PADDING * 2) / turned.width,
-    (stage.height - STAGE_PADDING * 2) / turned.height,
+    (stage.width - stagePadding * 2) / turned.width,
+    (stage.height - stagePadding * 2) / turned.height,
   )) : 0;
   const frame = { width: Math.round(turned.width * scale), height: Math.round(turned.height * scale) };
   const locked = !ready || saving;
@@ -165,7 +170,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
       if (locked || dragRef.current || (e.pointerType === "mouse" && e.button !== 0)) return;
       e.preventDefault();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-      dragRef.current = { pointerId: e.pointerId, handle, x: e.clientX, y: e.clientY, crop: clampCrop(edit.crop) };
+      dragRef.current = { pointerId: e.pointerId, handle, x: e.clientX, y: e.clientY, crop: boundCrop(edit.crop) };
     },
     onPointerMove: e => {
       const from = dragRef.current;
@@ -198,18 +203,18 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
     }
   };
 
-  return <Modal visible transparent animationType="fade" onRequestClose={cancel}>
+  return <Modal visible transparent accessibilityLabel="사진 편집" animationType="fade" onRequestClose={cancel}>
     <View style={{
       flex: 1, backgroundColor: BG,
       ...(WEB ? { paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", overscrollBehavior: "contain" } : null),
     }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: 56 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: compact ? 44 : 56 }}>
         <TossPressable accessibilityLabel="사진 편집 취소" disabled={saving} onPress={cancel}
           style={{ ...center, minWidth: 64, height: 44, borderRadius: 10 }}>
           <Text style={text(15, MUTED)}>취소</Text>
         </TossPressable>
         <Text accessibilityRole="header" style={{ ...text(16), flex: 1, textAlign: "center" }}>사진 편집</Text>
-        <TossPressable accessibilityLabel="사진 편집 완료" disabled={locked} onPress={finish}
+        <TossPressable accessibilityLabel={saving ? "사진 편집 적용 중" : "사진 편집 완료"} disabled={locked} onPress={finish}
           style={{ ...center, minWidth: 64, height: 44, borderRadius: 10, opacity: locked ? 0.5 : 1 }}>
           <Text style={text(15, ACCENT)}>{saving ? "적용 중…" : "완료"}</Text>
         </TossPressable>
@@ -225,7 +230,7 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
             <View pointerEvents="none" style={{ ...fill, overflow: "hidden" }}>
               <RotatedPhoto url={photo.url} rotation={edit.rotation} width={frame.width} height={frame.height} />
             </View>
-            <CropOverlay crop={clampCrop(edit.crop)} width={frame.width} height={frame.height} drag={drag} />
+            <CropOverlay crop={boundCrop(edit.crop)} width={frame.width} height={frame.height} drag={drag} />
           </View>
         ) : photo.failed ? (
           <Text accessibilityRole="alert" style={{ ...text(14, MUTED), textAlign: "center", lineHeight: 21, padding: 24 }}>
@@ -234,8 +239,8 @@ export default function PhotoEditorModal({ file, edit: initialEdit, onCancel, on
         ) : <ActivityIndicator color="white" />}
       </View>
 
-      <View style={{ backgroundColor: PANEL, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 14 }}>
-        <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: 10 }}>
+      <View style={{ backgroundColor: PANEL, paddingHorizontal: 12, paddingTop: compact ? 6 : 12, paddingBottom: compact ? 6 : 14 }}>
+        <View style={{ width: "100%", maxWidth: 540, alignSelf: "center", gap: compact ? 6 : 10 }}>
           {!!error && <Text accessibilityRole="alert" style={{ ...text(13, "#FFAB97"), textAlign: "center" }}>{error}</Text>}
           <View style={{ flexDirection: "row", gap: 6 }}>
             {ASPECT_OPTIONS.map(({ id, label }) => {
