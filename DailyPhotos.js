@@ -32,6 +32,7 @@ const {
   planDailyBatch,
   MAX_COMMENTS,
   dailyPhotoIds,
+  commentsOf,
 } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -215,7 +216,7 @@ function Comments({ photo, who, list, tools: { author, chooseAuthor, drafts, get
     if (!ready) return;
     const latest = getLatest();
     if (!dailyPhotoIds(latest.dailyPhotos).has(photo)) return setError("그사이 사진이 바뀌어 댓글을 남기지 못했어요.");
-    if ((latest.photoComments?.[photo]?.length || 0) >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
+    if (commentsOf(latest, photo).length >= MAX_COMMENTS) return setError(`댓글은 사진마다 ${MAX_COMMENTS}개까지 남길 수 있어요.`);
     onAdd(photo, { id: makeId(), by: author, text: text.trim(), at: Date.now() });
     type("");
   };
@@ -540,7 +541,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
       )}
       {!!error && <Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text>}
       {entry && !pendingPhoto && <Comments key={photoId(entry)} photo={photoId(entry)} who={owner || "미분류"}
-        list={comments?.[photoId(entry)] || []} tools={commentTools} />}
+        list={commentsOf({ photoComments: comments }, photoId(entry))} tools={commentTools} />}
     </>}
   </View>;
 }

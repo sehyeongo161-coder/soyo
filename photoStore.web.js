@@ -1,6 +1,6 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDocFromServer, onSnapshot, runTransaction, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
-const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep } = require("./photos");
+const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep, withTakenAt } = require("./photos");
 const { normalizeRotation, rotatedSize, hasPhotoEdit, computeCropPixels } = require("./photoEdit");
 const { makeId } = require("./seed");
 
@@ -9,7 +9,8 @@ export const NO_UPLOADS = { pending: 0, error: "" };
 // 사진 한 장이 문서 하나다. 목록에서는 작은 사진만 받도록 나눠 둔다. 규칙은 firestore.photos.rules.example.
 const COLLECTIONS = { full: "soyo_photos_v1", thumb: "soyo_photo_thumbs_v1" };
 const FULL_EDGE = 1600, THUMB_EDGE = 480;
-const MAX_FULL_BYTES = 600000, MAX_THUMB_BYTES = 90000;
+// 서버 규칙은 60만 바이트까지 받는다. 촬영 시각을 넣을 자리를 남긴다.
+const MAX_FULL_BYTES = 600000 - 500, MAX_THUMB_BYTES = 90000;
 
 // ---- 이 기기 보관함(IndexedDB) ----
 // files: "사진번호:크기" → ArrayBuffer, jobs: 아직 공동 저장소에 반영하지 못한 추가·삭제
@@ -196,7 +197,7 @@ function encodeJpeg(canvas, quality) {
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   return bytes.buffer;
 }
-// 다시 그려 저장하므로 원본에 있던 위치 정보는 남지 않는다.
+// 다시 그려 저장하므로 원본에 있던 위치 정보는 남지 않는다. 촬영 시각만 저장할 때 다시 넣는다.
 async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
   let longest = edge;
   for (let tries = 0; tries < 8; tries++) {
@@ -321,7 +322,7 @@ export async function addPhoto(file, { readGps = false, edit = null } = {}) {
   }
   const id = makeId(), at = Date.now();
   await step("store", 20, () => withDb("readwrite", (files, jobs) => {
-    files.put(full.bytes, id + ":full");
+    files.put(withTakenAt(full.bytes, takenAt), id + ":full");
     files.put(thumb.bytes, id + ":thumb");
     jobs.put({ id, op: "put", at });
   }));
@@ -426,11 +427,13 @@ export function waitForPhoto(id, kind, onReady, onError) {
     onReady(new Blob([bytes], { type: "image/jpeg" }));
   }, onError);
 }
-export async function savePhoto(id, name, canDownload) {
+export async function savePhoto(id, name, canDownload, takenAt = "") {
   const onDevice = !!await readFile(id, "full").catch(() => null);
-  const blob = await loadPhoto(id, "full", canDownload);
-  if (!blob) throw Error("missing");
-  const file = new File([blob], name, { type: "image/jpeg" });
+  const stored = await loadPhoto(id, "full", canDownload);
+  if (!stored) throw Error("missing");
+  const blob = new Blob([withTakenAt(await stored.arrayBuffer(), takenAt)], { type: "image/jpeg" });
+  const time = Date.parse(takenAt);
+  const file = new File([blob], name, { type: "image/jpeg", ...(time ? { lastModified: time } : {}) });
   // 휴대폰에서는 공유 창의 '이미지 저장'이 사진 앱으로 바로 들어간다.
   if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; }

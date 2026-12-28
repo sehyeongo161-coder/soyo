@@ -1,4 +1,4 @@
-const { extraDailyKey, dailyPhotoIds, withComments } = require("./photos");
+const { extraDailyKey, dailyPhotoIds, withComments, commentsOf } = require("./photos");
 // 두 기기(또는 두 탭)의 수정을 마지막 공통 저장본(base) 기준으로 합친다.
 // 한쪽만 고친 값은 그 값을, 양쪽이 같은 값을 다르게 고쳤으면 local을 쓰고 clashes에 센다.
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -268,7 +268,7 @@ function mergeComments(base, local, remote, dailyPhotos) {
   const sides = [[local, dailyPhotoIds(localMap)], [remote, dailyPhotoIds(remoteMap)]];
   const out = {};
   for (const photo of [...dailyPhotoIds(dailyPhotos)].sort()) {
-    const listOf = state => new Map((state.photoComments?.[photo] || []).map(x => [x.id, x]));
+    const listOf = state => new Map(commentsOf(state, photo).map(x => [x.id, x]));
     const before = listOf(base);
     const [mine, theirs] = sides.map(([state, photos]) => photos.has(photo) ? listOf(state) : before);
     const list = [...new Map([...mine, ...theirs]).values()]

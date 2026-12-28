@@ -194,7 +194,7 @@ function Viewer({ trip, photos, startId, canDownload, onClose, onChange, onRemov
   const save = async () => {
     setMessage("");
     setSaving(true);
-    try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload); }
+    try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload, photo.takenAt || photo.savedAt); }
     catch (error) { setMessage(error?.message === "tap-again" ? "사진을 불러왔어요. 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
     setSaving(false);
   };

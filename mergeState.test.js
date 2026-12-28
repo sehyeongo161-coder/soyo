@@ -404,3 +404,10 @@ test("deleting or replacing a photo drops its comments, and reviving it brings t
  const replaced={...start(),dailyPhotos:{[slot]:{id:"p9",note:""}}};
  assert.equal("photoComments" in both(base,replaced,talk(x,y)),false);
 });
+
+test("comments survive photo ids that match built-in object names", () => {
+  const [b, l, r] = three();
+  b.dailyPhotos = l.dailyPhotos = r.dailyPhotos = { "2026-05-01/세현": { id: "constructor", note: "" } };
+  l.photoComments = { constructor: [{ id: "c1", by: "세현", text: "hi", at: 1 }] };
+  assert.deepEqual(mergeStates(b, l, r).state.photoComments, l.photoComments);
+});

@@ -3,7 +3,7 @@ const MAX_SYNC_BYTES=700000;
 const SHARED_COLLECTION="soyo_shared_v1",SHARED_DOCUMENT="workspace",SHARED_ORIGINAL_KEY="soyo.local.before-shared.v1";
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
-const {hasExtraDaily,parseDailyKey,cleanComments,withComments,pruneComments}=require("./photos");
+const {hasExtraDaily,parseDailyKey,cleanComments,withComments,dailyPhotoIds}=require("./photos");
 let pristineSignatures;
 function signature(state) {
   return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
@@ -89,7 +89,7 @@ function syncPayload(state, version = hasComments(state) ? 12 : hasExtraDaily(st
       : state.destinations,
     ...(state.dailyPhotos ? { dailyPhotos: state.dailyPhotos } : {}),
     // 사진 순서를 고정해 같은 댓글이면 기기마다 같은 글이 되게 한다.
-    ...(version === 12 && hasComments(state) ? { photoComments: Object.fromEntries(Object.keys(state.photoComments).sort().map(k => [k, state.photoComments[k]])) } : {}),
+    ...(hasComments(state) ? { photoComments: Object.fromEntries(Object.keys(state.photoComments).sort().map(k => [k, state.photoComments[k]])) } : {}),
     ...(Array.isArray(state.visitedCities) || visitedCities.length ? { visitedCities } : {}),
     ...(Object.keys(visitedCityMeta).length ? { visitedCityMeta } : {}),
   };
@@ -146,7 +146,10 @@ function unpackLocal(raw,base) {
   }
   // base.photoComments가 null이면 마지막 댓글을 알 수 없어 저장본을 그대로 둔다.
   if(!parsed.dailyPhotos?.[COMMENT_MARK]&&base&&base.photoComments!==null) {
-    const next=pruneComments(withComments(state,cleanComments(base.photoComments)));
+    // 더 옛날 앱은 editOf도 지우므로, base에서 원래 번호를 찾아 편집한 사진의 댓글을 남긴다.
+    const ids=new Set(Object.values(state.dailyPhotos||{}).map(x=>x.id));
+    const photos=new Set([...dailyPhotoIds(state.dailyPhotos),...Object.values(base.dailyPhotos||{}).filter(x=>ids.has(x.id)).map(x=>x.editOf||x.id)]);
+    const next=withComments(state,Object.fromEntries(Object.entries(cleanComments(base.photoComments)).filter(([photo])=>photos.has(photo))));
     if(JSON.stringify(next.photoComments||{})!==JSON.stringify(state.photoComments||{})) { state=next;repaired=true; }
   }
   return {state,repaired};

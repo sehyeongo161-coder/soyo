@@ -703,7 +703,8 @@ test("comments attach to the logical photo, respect the cap, and go away with th
  let full=state;
  for(let i=0;i<MAX_COMMENTS;i++)full=addComment(full,"p1",said("n"+i,i));
  assert.equal(full.photoComments.p1.length,100);
- assert.equal(addComment(full,"p1",said("over")),full);
+ // 상한은 화면에서 막는다. 다른 탭의 삭제가 보류된 사이 새로 단 댓글을 조용히 버리지 않는다.
+ assert.equal(addComment(full,"p1",said("over")).photoComments.p1.length,MAX_COMMENTS+1);
  assert.equal(removeComment(one,"p1","none"),one);
  assert.equal("photoComments" in removeComment(one,"p1","c1"),false);
  assert.equal(pruneComments(one),one);
@@ -726,5 +727,19 @@ test("comments are written as v12 so that older apps refuse them",()=>{
  const payload=syncPayload(withOne);
  assert.equal(JSON.parse(payload).version,12);
  assert.deepEqual(readPayload(payload,state.selectedId).photoComments,withOne.photoComments);
- for(const version of [9,10,11])assert.equal(JSON.parse(syncPayload(withOne,version)).photoComments,undefined);
+ // 옛 버전으로 맞춰 비교할 때도 댓글을 단 것은 이 기기의 변경이다.
+ for(const version of [9,10,11])assert.deepEqual(JSON.parse(syncPayload(withOne,version)).photoComments,withOne.photoComments);
+});
+
+test("a saved photo carries the original taken time, whatever day it is downloaded", () => {
+  const { withTakenAt, readTakenAt, readExifGps } = require("./photos");
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xd9]).buffer;
+  const out = withTakenAt(jpeg, "2026-05-01T18:30:05"), bytes = new Uint8Array(out);
+  assert.equal(readTakenAt(out), "2026-05-01T18:30:05");
+  assert.equal(readExifGps(out), null);
+  // 길이가 맞아야 다음 구간(원래 사진)이 이어진다.
+  const next = 4 + bytes[4] * 256 + bytes[5];
+  assert.deepEqual([...bytes.slice(next)], [...new Uint8Array(jpeg).slice(2)]);
+  assert.equal(withTakenAt(out, "2020-01-01T00:00:00"), out);
+  for (const bad of ["", undefined, "2026-13-01T00:00:00", "어제"]) assert.equal(withTakenAt(jpeg, bad), jpeg);
 });

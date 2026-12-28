@@ -345,3 +345,16 @@ test("comments written back by an old tab are replaced with the last known ones"
  const older=unpackLocal(JSON.stringify({...plain,dailyPhotos:{[slot]:{id:'x1',note:''}}}),side);
  assert.deepEqual(older.state.photoComments,last.photoComments);
 });
+
+test("a new comment is not lost when the cloud holds an older format or an old tab drops editOf",()=>{
+ const {comparePayloads,decideSharedSync}=require("./syncLogic"),slot='2026-05-01/세현',comments={p1:[{id:'x',by:'세현',text:'hi',at:1}]};
+ const plain=require('./model').syncStatePlaces(createInitialState());
+ const base={...plain,dailyPhotos:{[slot]:{id:'p1',note:''}}},local={...base,photoComments:comments},remote={...base,dailyPhotos:{[slot]:{id:'p1',note:'B'}}};
+ const r={revision:2,payload:syncPayload(remote,9)};
+ const {compareLocal,compareBase}=comparePayloads(local,syncPayload(local),r,{revision:1,payload:syncPayload(base,9)});
+ assert.equal(decideSharedSync(compareLocal,r,compareBase),'conflict');
+ const edited={...plain,dailyPhotos:{[slot]:{id:'e1',editOf:'p1',note:''}},photoComments:comments};
+ const old=unpackLocal(JSON.stringify({...plain,dailyPhotos:{[slot]:{id:'e1',note:'수정'}}}),edited).state;
+ const {state}=require('./mergeState').mergeStates(edited,edited,old);
+ assert.deepEqual([state.photoComments,state.dailyPhotos[slot]],[comments,{id:'e1',note:'수정',editOf:'p1'}]);
+});

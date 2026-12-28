@@ -62,7 +62,7 @@ function withComments(state, photoComments) {
 const commentsOf = (state, photo) => Object.hasOwn(state.photoComments || {}, photo) ? state.photoComments[photo] : [];
 function addComment(state, photo, comment) {
   const clean = cleanComment(comment), list = commentsOf(state, photo);
-  if (!clean || !dailyPhotoIds(state.dailyPhotos).has(photo) || list.length >= MAX_COMMENTS || list.some(x => x.id === clean.id)) return state;
+  if (!clean || !dailyPhotoIds(state.dailyPhotos).has(photo) || list.some(x => x.id === clean.id)) return state;
   return withComments(state, {...state.photoComments, [photo]: [...list, clean]});
 }
 function removeComment(state, photo, id) {
@@ -133,6 +133,25 @@ function readTiff(view, start) {
     if (exif) taken = text(find(u32(exif + 8), 0x9003));
   } catch {}
   return taken || text(find(root, 0x0132));
+}
+// 다시 그린 JPEG에는 촬영 시각이 없어 사진 앱이 저장한 시각으로 정리한다. 촬영 시각만 담은 EXIF를 맨 앞에 넣는다.
+function withTakenAt(buffer, takenAt) {
+  const m = String(takenAt || "").match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/), source = new Uint8Array(buffer);
+  // 이미 EXIF(FFE1)가 있으면 그대로 둔다.
+  if (!m || !dated(m.slice(1, 4).join("-")) || source[0] !== 0xff || source[1] !== 0xd8 || (source[2] === 0xff && source[3] === 0xe1)) return buffer;
+  const text = [...(m.slice(1, 4).join(":") + " " + m.slice(4, 7).join(":") + "\0")].map(ch => ch.charCodeAt(0));
+  const u16 = n => [n >> 8, n & 255], u32 = n => [0, 0, ...u16(n)];
+  const tag = (id, type, count, value) => [...u16(id), ...u16(type), ...u32(count), ...value];
+  // 위치는 TIFF 시작 기준: 기본 정보 8, 촬영 정보 38, 시각 글자 80·100·120.
+  const tiff = [0x4d, 0x4d, 0, 42, ...u32(8),
+    ...u16(2), ...tag(0x0132, 2, 20, u32(80)), ...tag(0x8769, 4, 1, u32(38)), ...u32(0),
+    ...u16(3), ...tag(0x9000, 7, 4, [0x30, 0x32, 0x33, 0x30]), ...tag(0x9003, 2, 20, u32(100)), ...tag(0x9004, 2, 20, u32(120)), ...u32(0),
+    ...text, ...text, ...text];
+  const head = [0xff, 0xd8, 0xff, 0xe1, ...u16(tiff.length + 8), 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  const out = new Uint8Array(head.length + source.length - 2);
+  out.set(head);
+  out.set(source.subarray(2), head.length);
+  return out.buffer;
 }
 // EXIF GPS IFD(0x8825)에서 위도·경도를 읽는다. 멀티-EXIF(썸네일+원본) 파일도 끝까지 탐색한다.
 function readTiffGps(view, start) {
@@ -406,4 +425,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments};
+module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt};
