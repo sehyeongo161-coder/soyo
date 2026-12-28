@@ -1,4 +1,4 @@
-const CACHE_NAME = "soyo-pwa-v5";
+const CACHE_NAME = "soyo-pwa-v6";
 // 하위 경로(/soyo/)에 배포돼도 동작하도록 서비스 워커 스코프를 기준 경로로 사용한다.
 const BASE = self.registration.scope;
 const BASE_PATH = new URL(BASE).pathname;
@@ -7,7 +7,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       cache
-        .addAll([BASE, BASE + "manifest.json?v=4", BASE + "icons/icon-192.png?v=4", BASE + "icons/icon-512.png?v=4", BASE + "icons/apple-touch-icon.png?v=4"])
+        .addAll([BASE, BASE + "manifest.json?v=5", BASE + "favicon.ico?v=map-1", BASE + "icons/icon-192.png?v=4", BASE + "icons/icon-512.png?v=4", BASE + "icons/apple-touch-icon.png?v=4"])
         .catch(() => {}),
     ),
   );
