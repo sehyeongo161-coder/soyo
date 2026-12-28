@@ -1,16 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <rect width="256" height="256" fill="#FFF3CE"/>
-  <g stroke="#392F26" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="97" y="42" width="62" height="47" rx="13" fill="#FFFCF3"/>
-    <path d="M110 42H146" stroke-width="13"/>
-    <rect x="38" y="79" width="186" height="133" rx="24" fill="#392F26" stroke-width="6"/>
-    <rect x="34" y="72" width="186" height="133" rx="24" fill="#FFDA70"/>
-    <path fill="#9CDECA" d="M64 72H85V205H64ZM169 72H190V205H169Z" stroke-width="6"/>
-    <path d="M34 101Q62 101 62 72M34 176Q62 176 62 205M220 176Q192 176 192 205" fill="#FF8875" stroke-width="6"/>
-    <rect x="54" y="103" width="146" height="73" rx="13" fill="#FFFCF3" stroke-width="6"/>
-    <path d="M67 154L94 121L125 151L154 131L177 154Z" fill="#9CDECA" stroke-width="5"/>
-    <circle cx="126" cy="124" r="10" fill="#FFDA70" stroke-width="4"/>
-    <path d="M181 129C171 119 146 95 146 74A35 35 0 1 1 216 74C216 95 191 119 181 129Z" fill="#FF8875" stroke-width="7"/>
-    <circle cx="181" cy="74" r="13" fill="#FFFCF3" stroke-width="6"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+<rect width="256" height="256" fill="#FFF3CE"/>
+<g id="fold" stroke="#392F26" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+<path d="M29 86L93 60L158 86L227 59L227 202L158 229L93 203L29 229Z" fill="#392F26" stroke-width="6"/>
+<path d="M27 78L91 52L156 78L225 51V194L156 221L91 195L27 221Z" fill="#FFFCF3"/>
+<path d="M27 78L91 52V117L59 105L27 136Z" fill="#9CDECA" stroke="none"/>
+<path d="M91 52L156 78V221L91 195Z" fill="#FFE6A0" stroke="none"/>
+<path d="M27 186C62 177 76 207 116 171S171 157 225 103V194L156 221L91 195L27 221Z" fill="#87D4E9" stroke="none"/>
+<path d="M156 165L192 153L225 166V194L156 221Z" fill="#9CDECA" stroke="none"/>
+<path d="M91 52V195M156 78V221" fill="none" stroke-width="5"/>
+<path d="M27 78L91 52L156 78L225 51V194L156 221L91 195L27 221Z" fill="none"/>
+</g>
+<path d="M54 163C52 134 88 123 107 140S135 176 171 146" fill="none" stroke="#392F26" stroke-linecap="round" stroke-dasharray="9 14" stroke-width="8"/>
+<circle cx="54" cy="165" r="12" fill="#FFDA70" stroke="#392F26" stroke-width="7"/>
+<g id="pin" stroke="#392F26" stroke-linejoin="round" stroke-width="8">
+<path fill="#FF7968" d="M171 144C157 128 125 101 125 72A46 46 0 1 1 217 72C217 100 186 128 171 144Z"/>
+<circle cx="171" cy="71" r="18" fill="#FFFCF3" stroke-width="7"/>
+</g>
 </svg>
