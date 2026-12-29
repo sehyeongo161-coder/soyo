@@ -406,6 +406,41 @@ function groupPhotos(trip, owner = ALL_PHOTOS, view = "all", start = albumStart(
     photos: photos.sort((a, b) => order(a).localeCompare(order(b)) || (a.addedAt || 0) - (b.addedAt || 0) || a.id.localeCompare(b.id)),
   }));
 }
+// 촬영 기기의 시각을 그대로 쓴다. 자정 이후의 밤도 해당 날짜의 첫 부분에 둔다.
+function periodIndex({ takenAt }) {
+  const time = typeof takenAt === "string" && /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d/.exec(takenAt);
+  if (!time) return 5;
+  const hour = Number(time[1]);
+  return hour < 6 ? 0 : hour < 11 ? 1 : hour < 17 ? 2 : hour < 21 ? 3 : 4;
+}
+
+function periodLabel(photos) {
+  const index = periodIndex(photos[0]);
+  if (index === 5) return "시간 미상";
+  const first = photos[0].takenAt.slice(11, 16);
+  const name = ["밤", "아침", "낮", "저녁", "밤"][index];
+  const last = photos[photos.length - 1].takenAt.slice(11, 16);
+  return name + " · " + (first === last ? first : first + "–" + last);
+}
+
+function albumGroups(trip, owner, view) {
+  return groupPhotos(trip, owner, view).map(group => {
+    const buckets = [];
+    for (const photo of group.photos) {
+      const index = periodIndex(photo);
+      const bucket = buckets[index] ||= { key: group.key + "/" + index,
+        photos: [] };
+      bucket.photos.push(photo);
+    }
+    const periods = buckets.filter(Boolean);
+    for (const period of periods) {
+      if (period !== buckets[5]) period.photos.sort((a, b) => a.takenAt.slice(11, 19).localeCompare(b.takenAt.slice(11, 19)));
+      period.label = periodLabel(period.photos);
+    }
+    return { ...group, periods, photos: periods.flatMap(p => p.photos) };
+  });
+}
+
 // 화면에 보이는 그룹의 일차를 재사용한다. 직접 지정한 값과 자동 분류 결과는 구분한다.
 function photoSelection(groups, ids) {
   const chosen = [];
@@ -513,4 +548,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};
+module.exports = {periodLabel, albumGroups, albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};

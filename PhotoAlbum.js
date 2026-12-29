@@ -6,7 +6,7 @@ import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
 const { photoPlaces } = require("./routeStops");
-const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, groupPhotos, photoDay, dayLabel } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, periodLabel, albumGroups, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
 const GAP = 3;
@@ -204,8 +204,14 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
     const photos = reviewIds ? group.photos.filter(p => reviewIds.has(p.id)) : group.photos;
     if (!photos.length) return [];
     const result = [{ key: group.key, group }];
-    for (let i = 0; i < photos.length; i += columns) {
-      result.push({ key: group.key + ":" + i, group, start: i, photos: photos.slice(i, i + columns) });
+    for (const period of group.periods) {
+      const subset = reviewIds ? period.photos.filter(p => reviewIds.has(p.id)) : period.photos;
+      if (!subset.length) continue;
+      const section = reviewIds ? { ...period, label: periodLabel(subset), photos: subset } : period;
+      result.push({ key: period.key, group: section, parent: group.label, single: group.periods.length === 1 });
+      for (let i = 0; i < subset.length; i += columns) {
+        result.push({ key: period.key + ":" + i, group: section, parent: group.label, start: i, photos: subset.slice(i, i + columns) });
+      }
     }
     return result;
   }), [groups, columns, reviewIds]);
@@ -229,14 +235,14 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
       </View>
       {deleting && <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>}
       <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item }) => {
-        const { group, photos, start } = item;
+        const { group, photos, start, parent, single } = item;
         if (!photos) {
-          if (deleting) return <Text style={{ color: theme.ink, fontWeight: "700", paddingVertical: 10 }}>{group.label}</Text>;
+          if (deleting || single) return <Text style={{ color: parent ? theme.greenDark : theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700", paddingVertical: 10 }}>{group.label}</Text>;
           const all = group.photos.every(p => ids.has(p.id));
           const action = all ? "전체 해제" : "전체 선택";
           return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ flex: 1, color: theme.ink, fontSize: 14, fontWeight: "700" }}>{group.label}</Text>
-            <TossPressable accessibilityLabel={group.label + " " + action} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
+            <Text style={{ flex: 1, color: theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700" }}>{group.label}</Text>
+            <TossPressable accessibilityLabel={(parent ? parent + " " : "") + group.label + " " + action} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
               onPress={() => setIds(prev => {
                 const next = new Set(prev);
                 for (const p of group.photos) { if (all) next.delete(p.id); else next.add(p.id); }
@@ -247,7 +253,7 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
           </View>;
         }
         return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>
-          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={`${group.label} 사진 ${start + i + 1}`} size={size}
+          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={`${parent} ${group.label} 사진 ${start + i + 1}`} size={size}
             badge={owner === ALL_PHOTOS ? photoOwner(p) : ""} canDownload={canDownload}
             selected={deleting ? undefined : ids.has(p.id)} onOpen={deleting ? undefined : toggle} />)}
         </View>;
@@ -299,7 +305,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
     const timer = setTimeout(() => setNotice(""), 3000);
     return () => clearTimeout(timer);
   }, [notice]);
-  const groups = useMemo(() => groupPhotos(trip, owner, view), [trip, owner, view]);
+  const groups = useMemo(() => albumGroups(trip, owner, view), [trip, owner, view]);
   if (batch && !groups.length) setBatch(false);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
@@ -341,9 +347,12 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-            {group.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} 사진 ${i + 1}`} badge={owner === ALL_PHOTOS ? photoOwner(photo) : ""} size={size} canDownload={canDownload} onOpen={open} />)}
-          </View>
+          {group.periods.map(period => <View key={period.key} style={{ gap: 7 }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+              {period.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} 사진 ${i + 1}`} badge={owner === ALL_PHOTOS ? photoOwner(photo) : ""} size={size} canDownload={canDownload} onOpen={open} />)}
+            </View>
+          </View>)}
         </View>
       ))}
       </PageIn>}

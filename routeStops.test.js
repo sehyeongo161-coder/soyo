@@ -87,6 +87,25 @@ test("시작일 없는 앨범에서 300장 선택 시 촬영일을 다시 읽지
   assert.equal(reads, 0);
 });
 
+test("앨범의 시간대 경계와 자정, 시간 미상, 날짜별 필터를 지킨다", () => {
+  const { albumGroups } = require("./photos");
+  const times = ["00:00", "05:59", "06:00", "10:59", "11:00", "16:59", "17:00", "20:59", "21:00", "23:59", ""];
+  const t = trip(times.map((time, i) => shot(String(i), time, { owner: "세현" })).reverse());
+  t.photos.push(shot("other", "08:00", { day: 2, owner: "장금" }));
+  const [g] = albumGroups(t, "세현", 1);
+  assert.deepEqual(g.periods.map(p => p.label), ["밤 · 00:00–05:59", "아침 · 06:00–10:59", "낮 · 11:00–16:59", "저녁 · 17:00–20:59", "밤 · 21:00–23:59", "시간 미상"]);
+  assert.deepEqual(g.photos.map(p => p.id), times.map((_, i) => String(i)));
+  assert.equal(albumGroups(t, "세현", 2).length, 0);
+  assert.deepEqual(albumGroups(t, "전체", 2)[0].periods.map(p => p.label), ["아침 · 08:00"]);
+});
+
+test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경로는 촬영 순서를 유지한다", () => {
+  const { albumGroups, groupPhotos } = require("./photos");
+  const t = trip([shot("a", "10:00"), shot("b", "09:00", { day: 1, takenAt: "2026-05-02T09:00:00" })]);
+  assert.deepEqual(albumGroups(t)[0].photos.map(p => p.id), ["b", "a"]);
+  assert.deepEqual(groupPhotos(t)[0].photos.map(p => p.id), ["a", "b"]);
+});
+
 const north = m => [A[0] + m / 111195, A[1]];
 function nearby(photos) {
   const t = trip(photos);
