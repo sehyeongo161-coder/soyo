@@ -44,6 +44,21 @@ function assignPhotoPlace(photos, ids, stop) {
   return photos.map(p => selected.has(p.id) && p.stop !== stop ? { ...p, stop } : p);
 }
 
+function assignPhotoDay(trip, ids, day) {
+  const photos = Array.isArray(trip.photos) ? trip.photos : [];
+  if (day !== undefined && (!Number.isInteger(day) || day < 0 || day > trip.days.length)) return photos;
+  const selected = new Set(ids);
+  // 예전에 일정 번호로 지정한 장소도 일차를 옮긴 뒤 계속 찾을 수 있게 한다.
+  const linked = new Map(trip.days.flatMap(d => d.items.filter(x => x.savedPlaceKey).map(x => [x.id, itemKey(x)])));
+  return photos.map(photo => {
+    if (!selected.has(photo.id) || photo.day === day) return photo;
+    const next = { ...photo, day };
+    if (linked.has(photo.stop)) next.stop = linked.get(photo.stop);
+    if (day === undefined) delete next.day;
+    return next;
+  });
+}
+
 function placeOf(trip, photo, items, saved, legacy, today, byKey) {
   const manual = byKey.get(photo.stop);
   if (manual) return { ...manual, guess: false };
@@ -126,4 +141,4 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-module.exports = { spotKey, photoRoute, photoPlaces, assignPhotoPlace, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { spotKey, photoRoute, photoPlaces, assignPhotoPlace, assignPhotoDay, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };

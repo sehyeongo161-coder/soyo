@@ -11,7 +11,7 @@ import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
-import { assignPhotoPlace } from "./routeStops";
+import { assignPhotoPlace, assignPhotoDay } from "./routeStops";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
@@ -985,6 +985,10 @@ function Planner() {
   };
 
   const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removeTripPhotos}
+    onDay={(ids, day) => {
+      patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
+      if (albumDay !== "all") setPhotoDayView(day ?? "all");
+    }}
     onAssign={(ids, stop) => patch(x => ({ photos: assignPhotoPlace(tripPhotos(x), ids, stop) }))}
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:theme.surface,...cardShadow,borderRadius:15,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>

@@ -2,6 +2,24 @@ const test = require("node:test"), assert = require("node:assert/strict");
 const { photoRoute, photoPlaces, spotKey, landmarkName, distanceKm, distanceText } = require("./routeStops");
 const { repairState } = require("./backup");
 const { assignPhotoPlace } = require("./routeStops");
+test("선택한 사진의 일차만 바꾸고 GPS와 지정 장소를 유지하며 자동 분류로 복귀한다", () => {
+  const { assignPhotoDay } = require("./routeStops");
+  const t = nearby([shot("a", "09:00", { gps: A, stop: "i1", owner: "세현" }),
+    shot("b", "10:00", { stop: "saved:places:b", day: 0 }), shot("c", "11:00")]);
+  const original = t.photos;
+  const ids = ["a", "b", "deleted"];
+  t.photos = assignPhotoDay(t, ids, 2);
+  assert.equal(original[0].day, undefined);
+  assert.equal(t.photos[2], original[2]);
+  assert.deepEqual(t.photos[0], { ...original[0], day: 2, stop: "saved:places:a" });
+  assert.deepEqual(names(photoRoute(t, "전체", 2)[0]), [["사성암", ["a"], false], ["작은 카페", ["b"], false]]);
+  assert.equal(assignPhotoDay(t, ids, 3), t.photos);
+  t.photos = assignPhotoDay(t, ids, 0);
+  assert.equal(photoRoute(t, "전체", 0)[0].stops.length, 2);
+  t.photos = assignPhotoDay(t, ids, undefined);
+  assert.equal(photoRoute(t, "전체", 2).length, 0);
+  assert.equal(photoRoute(t, "전체", 1)[0].stops[0].photos[0].id, "a");
+});
 
 test("여러 장 장소 지정과 자동 복귀는 선택한 사진의 장소만 바꾼다", () => {
   const t = nearby([shot("a", "08:00", { gps: A }), shot("b", "08:01"), shot("c", "08:02", { gps: A })]);

@@ -191,7 +191,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   );
 }
 
-function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onRemove, onClose }) {
+function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onRemove, onClose }) {
   const { width, height } = useWindowDimensions();
   const [ids, setIds] = useState(() => new Set());
   const [action, setAction] = useState("");
@@ -215,12 +215,13 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onRemove, 
     return next;
   }), []);
   const showPlaces = action === "place" && chosen.length > 0;
+  const showDays = action === "day" && chosen.length > 0;
   if (action && !chosen.length) setAction("");
   const back = action ? () => setAction("") : onClose;
   const day = chosen.length ? photoDay(trip, chosen[0]) : 0;
   return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
     panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
-    <View style={{ display: showPlaces ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
+    <View style={{ display: showPlaces || showDays ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>{deleting ? `사진 ${chosen.length}장을 삭제할까요?` : chosen.length ? `${chosen.length}장 선택` : "사진 선택"}</Text>
         <TossButton small title="취소" onPress={back} />
@@ -255,17 +256,37 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onRemove, 
         <TossButton small danger title={`${chosen.length}장 삭제하기`} style={{ flex: 1.3 }}
           onPress={() => { onRemove(chosen.map(p => p.id)); onClose(); }} />
       </View> : <View key="actions" style={{ flexDirection: "row", gap: 8 }}>
-        <TossButton small danger disabled={!chosen.length} title="삭제" style={{ flex: 1 }} onPress={() => setAction("delete")} />
-        <TossButton small solid disabled={!chosen.length} title="장소 지정" style={{ flex: 1.4 }} icon="map-pin" onPress={() => setAction("place")} />
+        <TossButton small danger disabled={!chosen.length} title="삭제" style={{ flex: 1, paddingHorizontal: 4 }} onPress={() => setAction("delete")} />
+        <TossButton small disabled={!chosen.length} title="날짜 변경" style={{ flex: 1.4, paddingHorizontal: 4 }} onPress={() => setAction("day")} />
+        <TossButton small solid disabled={!chosen.length} title="장소 지정" style={{ flex: 1.4, paddingHorizontal: 4 }} onPress={() => setAction("place")} />
       </View>}
     </View>
+    {showDays && <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장 날짜 변경</Text>
+        <TossButton small title="취소" onPress={back} />
+      </View>
+      <ScrollView style={{ maxHeight: height * 0.56 }}>
+        {[...trip.days.map((_, i) => i + 1), 0, undefined].map(value => {
+          const title = value === undefined ? "자동으로 분류" : dayLabel(trip, value);
+          const active = chosen.every(p => p.day === value);
+          return <TossPressable key={value ?? "auto"} accessibilityLabel={title} accessibilityState={{ selected: active }}
+            onPress={() => { onDay(chosen.map(p => p.id), value, title); onClose(); }}
+            style={{ flexDirection: "row", alignItems: "center", minHeight: 50, paddingHorizontal: 12, borderRadius: 10,
+              backgroundColor: active ? theme.greenSoft : theme.surface }}>
+            <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: theme.ink }}>{title}</Text>
+            {active && <Icon name="check-circle" size={20} color={theme.greenDark} />}
+          </TossPressable>;
+        })}
+      </ScrollView>
+    </View>}
     {showPlaces && <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen}
       day={chosen.every(p => photoDay(trip, p) === day) ? day : 0}
       onCancel={back} onPick={(stop, name) => { onAssign(chosen.map(p => p.id), stop, name); onClose(); }} />}
   </Sheet>;
 }
 
-export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove, onAssign }) {
+export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove, onAssign, onDay }) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
@@ -305,6 +326,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       </View>}
       {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
       {batch && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
+        onDay={(ids, day, title) => { onDay(ids, day); setNotice(`사진 ${ids.length}장 · ${title}`); }}
         onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
         onAssign={(ids, stop, name) => {
           onAssign(ids, stop);
