@@ -4,8 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
-import { theme as c, cardShadow, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
-import { KeepWhileClosing, PageIn, TIME, reducedMotion, webTransition } from "./motion";
+import { theme as c, cardShadow, CategoryStrip, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
+import { KeepWhileClosing, PageIn, Sheet, TIME, reducedMotion, webTransition } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoEditorModal from "./PhotoEditorModal";
 import {
@@ -49,6 +49,19 @@ const authorKey = "soyo.comment-author.v1";
 const inputSize = size => (WEB ? 16 : size);
 const pad = n => String(n).padStart(2, "0");
 const localDay = (d = new Date()) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+function parseYmd(str) {
+  if (!dated(str)) return null;
+  const [y, m, d] = str.split("-").map(Number);
+  return { y, m: m - 1, d };
+}
+const toYmd = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+function formatDateLabel(str) {
+  const p = parseYmd(str);
+  if (!p) return str || "날짜 선택";
+  const dow = WEEKDAYS[new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay()];
+  return `${p.y}.${pad(p.m + 1)}.${pad(p.d)} (${dow})`;
+}
 const row = { flexDirection: "row", alignItems: "center", gap: 8 };
 const card = { backgroundColor: c.surface, borderRadius: 14, padding: 14, gap: 14, ...cardShadow };
 const label = (fontSize, color = c.ink) => ({ fontSize, color, fontWeight: "700" });
@@ -151,7 +164,41 @@ function AlbumComments({ list }) {
   </View>;
 }
 
+function AlbumTrail({ from, to }) {
+  const xOf = pos => (pos === "left" ? 88 : pos === "right" ? 232 : 160);
+  const x1 = xOf(from), x2 = xOf(to);
+  return <View pointerEvents="none" style={{ height: 28, width: "100%", marginVertical: -2 }}>
+    <Svg width="100%" height={28} viewBox="0 0 320 28" preserveAspectRatio="none" aria-hidden>
+      <Path d={`M ${x1} 2 C ${x1} 18, ${x2} 10, ${x2} 26`}
+        stroke="#C7B494" strokeWidth={1.6} strokeDasharray="4 5" strokeLinecap="round" fill="none" />
+    </Svg>
+  </View>;
+}
+
+function AlbumPolaroid({ dayText, owner, entry, view, canDownload, comments, tilt, onOpen }) {
+  const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
+  const id = photoId(entry);
+  const list = commentsOf({ photoComments: comments }, id);
+  const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, list.length && `댓글 ${list.length}개`, entry.note, "사진 보기"].filter(Boolean).join(" ");
+  return <View style={{ ...printFrame, transform: [{ rotate: tilt }] }}>
+    <TossPressable accessibilityLabel={a11yLabel} style={{ gap: 7 }} onPress={() => onOpen(id)}>
+      <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+        <Picture id={entry.id} canDownload={canDownload} />
+      </View>
+      {view === ALL_PHOTOS && <Text style={label(13, c.greenDark)}>{ownerTag}</Text>}
+      {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+        <PlaceIcon size={11} color={c.inkSub} />
+        <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
+      </View>}
+      {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
+    </TossPressable>
+    {list.length > 0 && <AlbumComments key={id} list={list} />}
+    <Tape owner={owner} />
+  </View>;
+}
+
 function Album({ groups, photos, view, canDownload, open, comments, tools }) {
+  const { width } = useWindowDimensions();
   const [selected, setSelected] = useState("");
   const index = photos.findIndex(p => photoId(p.entry) === selected);
   if (selected && index < 0) setSelected("");
@@ -168,43 +215,84 @@ function Album({ groups, photos, view, canDownload, open, comments, tools }) {
       </Text>
     </View>;
   }
-  return <View style={{ gap: 12 }}>
-    <Text style={{ ...label(13, c.greenDark), paddingHorizontal: 4 }}>{groups.length}일간 남긴 사진 {photos.length}장</Text>
-    {groups.map(({ day, items }) => {
+  const singleWidth = width < 360 ? "84%" : width < 520 ? "78%" : "68%";
+  const layout = groups.reduce((acc, group) => {
+    const bundled = group.items.length > 1;
+    const rightSide = bundled ? acc.bundle % 2 === 1 : acc.single % 2 === 1;
+    acc.rows.push({ group, bundled, rightSide, anchor: bundled ? "center" : rightSide ? "right" : "left" });
+    if (bundled) acc.bundle++; else acc.single++;
+    return acc;
+  }, { rows: [], single: 0, bundle: 0 }).rows;
+  return <View style={{ gap: 6 }}>
+    <Text style={{ ...label(13, c.greenDark), paddingHorizontal: 4, marginBottom: 4 }}>{groups.length}일간 남긴 사진 {photos.length}장</Text>
+    {layout.map(({ group, bundled, rightSide, anchor }, groupIdx) => {
+      const { day, items } = group;
       const [, month, date] = day.split("-").map(Number);
-      const weekday = "일월화수목금토"[new Date(day + "T12:00:00").getDay()];
+      const weekday = WEEKDAYS[new Date(day + "T12:00:00").getDay()];
       const dayText = `${month}월 ${date}일 ${weekday}요일`;
-      return <View key={day} style={{ gap: 6, marginBottom: 8 }}>
-        <View style={{ ...row, paddingHorizontal: 5 }}>
-          <Text accessibilityRole="header" style={label(16, c.greenDark)}>{dayText}</Text>
-          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
-          <Text style={label(12, c.inkSub)}>{items.length}장</Text>
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8, justifyContent: "center" }}>
-          {items.map(({ owner, key, entry }, index) => {
-            const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
-            const id = photoId(entry);
-            const list = commentsOf({ photoComments: comments }, id);
-            const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, list.length && `댓글 ${list.length}개`, entry.note, "사진 보기"].filter(Boolean).join(" ");
-            return <View key={key} style={{ width: items.length === 1 ? "100%" : "50%", maxWidth: 340, padding: 6, paddingTop: 10 }}>
-              <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
-                <TossPressable accessibilityLabel={a11yLabel} style={{ gap: 7 }} onPress={() => setSelected(id)}>
-                  <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
-                    <Picture id={entry.id} canDownload={canDownload}/>
-                  </View>
-                  {view === ALL_PHOTOS && <Text style={label(13, c.greenDark)}>{ownerTag}</Text>}
-                  {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                    <PlaceIcon size={11} color={c.inkSub} />
-                    <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
-                  </View>}
-                  {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
-                </TossPressable>
-                {list.length > 0 && <AlbumComments key={id} list={list} />}
-                <Tape owner={owner}/>
+      const next = layout[groupIdx + 1];
+      return <View key={day}>
+        {bundled ? (
+          <View style={{
+            backgroundColor: "#FAF1DC",
+            borderWidth: 1.4,
+            borderStyle: "dashed",
+            borderColor: "#CDB998",
+            borderRadius: 18,
+            padding: 10,
+            paddingTop: 12,
+            paddingBottom: 14,
+            gap: 8,
+          }}>
+            <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap", paddingHorizontal: 4 }}>
+              <View style={{ ...row, gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: "#D8C6A7", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Icon name="calendar" size={13} color={c.greenDark} />
+                <Text accessibilityRole="header" style={label(13.5, c.greenDark)}>{dayText}</Text>
               </View>
-            </View>;
-          })}
-        </View>
+              <View style={{ backgroundColor: c.greenSoft, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3 }}>
+                <Text style={label(11.5, c.greenDark)}>같은 날 {items.length}장</Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "center" }}>
+              {items.map(({ owner, key, entry }, i) => {
+                const isLastAlone = items.length % 2 === 1 && i === items.length - 1;
+                const drop = !isLastAlone && (rightSide ? i % 2 === 0 : i % 2 === 1);
+                const tilt = (rightSide ? i % 2 === 0 : i % 2 === 1) ? "1.4deg" : "-1.4deg";
+                return <View key={key} style={{
+                  width: isLastAlone ? singleWidth : "50%",
+                  maxWidth: 320,
+                  padding: 5,
+                  paddingTop: 10,
+                  marginTop: drop ? 18 : isLastAlone ? 6 : 0,
+                }}>
+                  <AlbumPolaroid {...{ dayText, owner, entry, view, canDownload, comments, tilt }} onOpen={setSelected} />
+                </View>;
+              })}
+            </View>
+          </View>
+        ) : (
+          <View style={{ width: singleWidth, maxWidth: 330, alignSelf: rightSide ? "flex-end" : "flex-start", gap: 6 }}>
+            <View style={{ flexDirection: "row", justifyContent: rightSide ? "flex-end" : "flex-start", paddingHorizontal: 6 }}>
+              <View style={{ ...row, gap: 5, backgroundColor: c.surface, borderWidth: 1, borderColor: "#D8C6A7", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Icon name="calendar" size={12.5} color={c.greenDark} />
+                <Text accessibilityRole="header" style={label(13, c.greenDark)}>{dayText}</Text>
+              </View>
+            </View>
+            <View style={{ padding: 5, paddingTop: 10 }}>
+              <AlbumPolaroid
+                dayText={dayText}
+                owner={items[0].owner}
+                entry={items[0].entry}
+                view={view}
+                canDownload={canDownload}
+                comments={comments}
+                tilt={rightSide ? "1.5deg" : "-1.5deg"}
+                onOpen={setSelected}
+              />
+            </View>
+          </View>
+        )}
+        {next && <AlbumTrail from={anchor} to={next.anchor} />}
       </View>;
     })}
     {index >= 0 && <Modal visible transparent accessibilityLabel="하루 한 장 사진과 댓글" animationType={reducedMotion() ? "none" : "fade"} onRequestClose={() => setSelected("")}>
@@ -915,6 +1003,198 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   </PageIn>;
 }
 
+function DailyDateSheet({ visible, value, today, owner, slots, onPick, onClose }) {
+  const { width } = useWindowDimensions();
+  const mobile = width < 620;
+  const todayParsed = parseYmd(today) || { y: 2026, m: 0, d: 1 };
+  const [cursor, setCursor] = useState(() => {
+    const p = parseYmd(value);
+    return p && value <= today ? { y: p.y, m: p.m } : { y: todayParsed.y, m: todayParsed.m };
+  });
+  const isCurrentMonth = cursor.y > todayParsed.y || (cursor.y === todayParsed.y && cursor.m >= todayParsed.m);
+  const yearChoices = useMemo(() => {
+    const list = Array.from({ length: 6 }, (_, i) => todayParsed.y - i);
+    const p = parseYmd(value);
+    if (p && p.y <= todayParsed.y && !list.includes(p.y)) list.push(p.y);
+    return list.sort((a, b) => b - a);
+  }, [todayParsed.y, value]);
+  const cells = useMemo(() => {
+    const firstDow = new Date(Date.UTC(cursor.y, cursor.m, 1)).getUTCDay();
+    const totalDays = new Date(Date.UTC(cursor.y, cursor.m + 1, 0)).getUTCDate();
+    const arr = [];
+    for (let i = 0; i < firstDow; i++) arr.push(null);
+    for (let d = 1; d <= totalDays; d++) arr.push(toYmd(cursor.y, cursor.m, d));
+    while (arr.length % 7 !== 0) arr.push(null);
+    return arr;
+  }, [cursor.y, cursor.m]);
+  const shiftMonth = (delta) => {
+    setCursor((prev) => {
+      const dt = new Date(Date.UTC(prev.y, prev.m + delta, 1));
+      const y = dt.getUTCFullYear(), m = dt.getUTCMonth();
+      if (y > todayParsed.y || (y === todayParsed.y && m > todayParsed.m)) return prev;
+      return { y, m };
+    });
+  };
+  return (
+    <Sheet
+      visible={visible}
+      bottom={mobile}
+      onClose={onClose}
+      onDismiss={onClose}
+      dismissLabel="날짜 선택 닫기"
+      containerStyle={{ padding: mobile ? 0 : 16 }}
+      panelStyle={{
+        width: "100%",
+        maxWidth: 400,
+        backgroundColor: c.surface,
+        borderRadius: mobile ? 20 : 18,
+        borderBottomLeftRadius: mobile ? 0 : 18,
+        borderBottomRightRadius: mobile ? 0 : 18,
+        borderWidth: 2,
+        borderColor: c.ink,
+        padding: 16,
+        paddingTop: mobile ? 20 : 16,
+        paddingBottom: 22,
+        gap: 12,
+      }}
+    >
+      <View style={{ ...row, justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 18, fontWeight: "800", color: c.ink }}>사진 날짜 선택</Text>
+        <TossPressable accessibilityLabel="날짜 선택 닫기" onPress={onClose} hoverBg={c.bg}
+          style={{ width: 44, height: 44, borderRadius: 22, ...center }}>
+          <Icon name="x" size={20} color={c.inkSub} />
+        </TossPressable>
+      </View>
+
+      <CategoryStrip gap={6} prevLabel="이전 연도" nextLabel="다음 연도">
+        {yearChoices.map((yr) => {
+          const active = cursor.y === yr;
+          return (
+            <TossPressable
+              key={yr}
+              accessibilityLabel={`${yr}년으로 이동`}
+              accessibilityState={{ selected: active }}
+              onPress={() => setCursor((prev) => ({
+                y: yr,
+                m: yr === todayParsed.y && prev.m > todayParsed.m ? todayParsed.m : prev.m,
+              }))}
+              style={{
+                minHeight: 36,
+                paddingHorizontal: 11,
+                borderRadius: 10,
+                ...center,
+                backgroundColor: active ? c.gold : c.inputBg,
+                borderWidth: active ? 1.5 : 0,
+                borderColor: c.ink,
+              }}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: "700", color: active ? c.ink : c.inkSub, fontVariant: ["tabular-nums"] }}>
+                {yr}년
+              </Text>
+            </TossPressable>
+          );
+        })}
+      </CategoryStrip>
+
+      <View style={{ ...row, justifyContent: "space-between" }}>
+        <TossPressable accessibilityLabel="이전 달" onPress={() => shiftMonth(-1)} hoverBg={c.inputBg}
+          style={{ width: 44, height: 44, borderRadius: 12, ...center, backgroundColor: c.surfaceTint }}>
+          <Icon name="chevron-left" size={18} color={c.ink} />
+        </TossPressable>
+        <View style={{ ...row, gap: 6 }}>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: c.ink, fontVariant: ["tabular-nums"] }}>
+            {cursor.y}년 {cursor.m + 1}월
+          </Text>
+          {!isCurrentMonth && (
+            <TossPressable accessibilityLabel="이번 달로 이동" onPress={() => setCursor({ y: todayParsed.y, m: todayParsed.m })}
+              style={{ paddingHorizontal: 9, minHeight: 30, borderRadius: 99, ...center, backgroundColor: c.greenSoft }}>
+              <Text style={label(11.5, c.greenDark)}>오늘</Text>
+            </TossPressable>
+          )}
+        </View>
+        <TossPressable accessibilityLabel="다음 달" disabled={isCurrentMonth} onPress={() => shiftMonth(1)} hoverBg={c.inputBg}
+          style={{ width: 44, height: 44, borderRadius: 12, ...center, backgroundColor: c.surfaceTint, opacity: isCurrentMonth ? 0.3 : 1 }}>
+          <Icon name="chevron-right" size={18} color={c.ink} />
+        </TossPressable>
+      </View>
+
+      <View style={{ flexDirection: "row" }}>
+        {WEEKDAYS.map((w, idx) => (
+          <View key={w} style={{ flex: 1, alignItems: "center", paddingVertical: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: idx === 0 ? c.danger : idx === 6 ? "#28768A" : c.gray }}>
+              {w}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ gap: 2 }}>
+        {Array.from({ length: cells.length / 7 }, (_, wi) => (
+          <View key={wi} style={{ flexDirection: "row" }}>
+            {cells.slice(wi * 7, wi * 7 + 7).map((ymd, di) => {
+              if (!ymd) return <View key={di} style={{ flex: 1, height: 42 }} />;
+              const dayNum = Number(ymd.slice(8, 10));
+              const selected = ymd === value;
+              const isToday = ymd === today;
+              const isFuture = ymd > today;
+              const occupied = (slots.get(dailyKey(ymd, owner)) || []).length > 0;
+              return (
+                <TossPressable
+                  key={ymd}
+                  disabled={isFuture}
+                  accessibilityLabel={isFuture ? `${ymd} (오늘 이후 선택 불가)` : `${ymd}${occupied ? " 이미 사진 있음" : ""}`}
+                  accessibilityState={{ disabled: isFuture, selected }}
+                  onPress={() => onPick(ymd)}
+                  hoverBg={selected ? c.gold : c.surfaceTint}
+                  style={{ flex: 1, height: 42, ...center, opacity: isFuture ? 0.28 : 1 }}
+                >
+                  <View style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    ...center,
+                    backgroundColor: selected ? c.gold : isToday ? c.greenSoft : "transparent",
+                    borderWidth: selected ? 2 : 0,
+                    borderColor: c.ink,
+                  }}>
+                    <Text style={{
+                      fontSize: 13.5,
+                      fontWeight: selected || isToday ? "800" : "600",
+                      color: selected ? c.ink : di === 0 ? c.danger : di === 6 ? "#28768A" : c.ink,
+                      fontVariant: ["tabular-nums"],
+                    }}>
+                      {dayNum}
+                    </Text>
+                    {occupied && (
+                      <View pointerEvents="none" style={{
+                        position: "absolute", bottom: 3, width: 5, height: 5, borderRadius: 2.5,
+                        backgroundColor: selected ? c.ink : c.greenDark,
+                      }} />
+                    )}
+                  </View>
+                </TossPressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+
+      <View style={{ ...row, justifyContent: "space-between", paddingTop: 4, borderTopWidth: 1, borderColor: c.line }}>
+        <View style={{ ...row, gap: 5 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.greenDark }} />
+          <Text style={{ fontSize: 12, fontWeight: "600", color: c.inkSub }}>이미 사진이 있는 날</Text>
+        </View>
+        {value !== today && (
+          <TossPressable accessibilityLabel="오늘 날짜로 선택" onPress={() => onPick(today)} hoverBg={c.greenSoft}
+            style={{ minHeight: 36, paddingHorizontal: 10, borderRadius: 9, ...center, backgroundColor: c.surfaceTint }}>
+            <Text style={label(12.5, c.greenDark)}>오늘로 선택</Text>
+          </TossPressable>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
 export default function DailyPhotos({ entries, canDownload, uploads, getData, getLatest, onChange, onEditingChange, comments, onAddComment, onRemoveComment }) {
   const [today, setToday] = useState(() => localDay());
   const [date, select] = useState(today);
@@ -945,6 +1225,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [batchBusy, setBatchBusy] = useState(""); // "" | "pick" | "inspect" | "save"
   const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
   const [editingUid, setEditingUid] = useState("");
+  const [datePickingUid, setDatePickingUid] = useState("");
   const batchUrlsRef = useRef([]);
   const batchMountedRef = useRef(true);
   const batchPickingRef = useRef(false);
@@ -980,6 +1261,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     batchUrlsRef.current = [];
     setBatchItems([]);
     setEditingUid("");
+    setDatePickingUid("");
     setBatchProgress({ done: 0, total: 0 });
   };
 
@@ -991,6 +1273,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
 
   const plannedBatch = useMemo(() => planDailyBatch(batchItems, entries, today), [batchItems, entries, today]);
   const editingItem = batchItems.find(x => x.uid === editingUid);
+  const datePickingItem = batchItems.find(x => x.uid === datePickingUid);
   const batchLocating = batchItems.some(x => x.locating);
   const uploadableCount = plannedBatch.filter(x => x.willUpload).length;
 
@@ -1092,6 +1375,14 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
     setBatchItems(prev => prev.map(x => (x.uid === uid ? { ...x, ...patch } : x)));
   };
 
+  const pickBatchDate = (item, nextDate) => {
+    const placePatch = (!item.gps || item.placeSource === "trip") && !item.placeEdited
+      ? { place: dated(nextDate) ? tripPlaceForDate(getData?.()?.destinations || [], nextDate) : "" }
+      : {};
+    updateBatchItem(item.uid, { date: nextDate, dateSource: "manual", ...placePatch, ...resetConsent });
+    setDatePickingUid("");
+  };
+
   const applyBatchEdit = async edit => {
     const { uid, file, previewUrl: oldUrl } = editingItem;
     const gen = batchGenRef.current;
@@ -1111,6 +1402,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
       return;
     }
     if (editingUid === uid) setEditingUid("");
+    if (datePickingUid === uid) setDatePickingUid("");
     const target = batchItems.find(x => x.uid === uid);
     if (target?.previewUrl) {
       revokePreviewUrl(target.previewUrl);
@@ -1131,6 +1423,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
       return;
     }
     committingRef.current = true;
+    setDatePickingUid("");
     setBatchBusy("save");
     setBatchProgress({ done: 0, total: targets.length });
     setBatchNotice({ ok: "", error: "" });
@@ -1352,35 +1645,35 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
                     </TossPressable>
                     <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
                       <View style={{ ...row, gap: 6, flexWrap: "wrap" }}>
-                        <TextInput
-                          accessibilityLabel={`${index + 1}번째 사진 날짜`}
-                          value={item.date}
-                          editable={batchBusy !== "save"}
-                          onChangeText={val => {
-                            const nextDate = val.trim();
-                            const placePatch = (!item.gps || item.placeSource === "trip") && !item.placeEdited
-                              ? { place: dated(nextDate) ? tripPlaceForDate(getData?.()?.destinations || [], nextDate) : "" }
-                              : {};
-                            updateBatchItem(item.uid, { date: nextDate, dateSource: "manual", ...placePatch, ...resetConsent });
-                          }}
-                          placeholder="YYYY-MM-DD"
-                          placeholderTextColor={c.gray}
-                          maxLength={10}
+                        <TossPressable
+                          accessibilityLabel={`${index + 1}번째 사진 날짜 선택 (${formatDateLabel(item.date)})`}
+                          disabled={batchBusy === "save"}
+                          onPress={() => setDatePickingUid(item.uid)}
+                          hoverBg="#F5EBD6"
                           style={{
+                            ...row,
+                            gap: 6,
                             backgroundColor: c.surface,
-                            borderRadius: 7,
-                            paddingHorizontal: 8,
-                            paddingVertical: 4,
-                            minHeight: 36,
-                            width: 120,
-                            fontSize: inputSize(13),
+                            borderRadius: 9,
+                            borderWidth: 1.2,
+                            borderColor: item.validDate && !isFuture ? c.line : c.danger,
+                            paddingHorizontal: 10,
+                            minHeight: 40,
+                          }}
+                        >
+                          <Icon name="calendar" size={14} color={item.validDate && !isFuture ? c.greenDark : c.danger} />
+                          <Text style={{
+                            fontSize: 13.5,
                             fontWeight: "700",
                             color: item.validDate && !isFuture ? c.ink : c.danger,
                             fontVariant: ["tabular-nums"],
-                          }}
-                        />
+                          }}>
+                            {formatDateLabel(item.date)}
+                          </Text>
+                          <Icon name="chevron-down" size={13} color={c.inkSub} />
+                        </TossPressable>
                         <Text style={{ fontSize: 11, fontWeight: "700", color: c.greenDark }}>
-                          {item.dateSource === "exif" ? "촬영일" : item.dateSource === "file" ? "파일 날짜" : item.dateSource === "manual" ? "직접 입력" : "오늘"}
+                          {item.dateSource === "exif" ? "촬영일" : item.dateSource === "file" ? "파일 날짜" : item.dateSource === "manual" ? "직접 선택" : "오늘"}
                         </Text>
                       </View>
                       <View style={{ ...row, gap: 4 }}>
@@ -1499,6 +1792,10 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
         )}
         {(WEB || editingItem) && <KeepWhileClosing visible={!!editingItem}><PhotoEditorModal key={editingUid} visible={!!editingItem} file={editingItem?.file} edit={editingItem?.edit}
           onCancel={() => setEditingUid("")} onSkip={() => removeBatchItem(editingItem.uid)} onDone={applyBatchEdit} /></KeepWhileClosing>}
+        {(WEB || datePickingItem) && <KeepWhileClosing visible={!!datePickingItem}><DailyDateSheet key={datePickingUid} visible={!!datePickingItem}
+          value={datePickingItem?.date || today} today={today} owner={datePickingItem?.owner || batchOwner} slots={slots}
+          onPick={nextDate => datePickingItem && pickBatchDate(datePickingItem, nextDate)}
+          onClose={() => setDatePickingUid("")} /></KeepWhileClosing>}
         {!!batchNotice.ok && <PageIn trigger={batchNotice.ok}><Text accessibilityRole="status" style={label(12.5, c.greenDark)}>{batchNotice.ok}</Text></PageIn>}
         {!!batchNotice.error && <PageIn trigger={batchNotice.error}><Text accessibilityRole="alert" style={label(12.5, c.danger)}>{batchNotice.error}</Text></PageIn>}
       </View>
