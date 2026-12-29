@@ -195,10 +195,12 @@ const DRIVE = Array.from({ length: 25 }, (_, i) => {
   return { t, size, y: 62 + 76 * size + enter - 36 * size };
 });
 
+const sceneSize = (ferry, small) => ferry ? (small ? 84 : 96) : small ? 108 : 120;
+
 function RoadScene({ trip, small }) {
   const { kind, sign } = roadScene(trip);
   const ferry = kind === "ferry";
-  const height = ferry ? (small ? 84 : 96) : small ? 108 : 120, k = height / (ferry ? 96 : 128);
+  const height = sceneSize(ferry, small), k = height / (ferry ? 96 : 128);
   const { width: screen } = useWindowDimensions();
   const web = Platform.OS === "web";
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
@@ -231,7 +233,7 @@ function RoadScene({ trip, small }) {
     </Svg>
     <SignText text={sign} k={k} style={{position:"absolute",left:12*k,width:54*k,top:14*k,height:25*k}}/>
     <Animated.View style={[layer, { transform: [{ translateX: enter }, { translateY: step([0, .2, .4, .6, .8, 1], [0, -2*k, 1.5*k, -1.5*k, k, 0]) }] }]}>
-      <Svg width={136*k} height={70*k} viewBox="0 0 136 70" style={fromCenter(-16*k, 22*k)}>
+      <Svg width={136*k} height={70*k} viewBox="0 0 136 70" style={fromCenter(-56*k, 22*k)}>
         <G {...stroke}>
           <Path d="M31 12V2H43V12" fill={red}/>
           <Rect x={24} y={11} width={30} height={12} rx={3} fill={cream}/>
@@ -288,19 +290,54 @@ function RoadScene({ trip, small }) {
   </View>;
 }
 
-// 국내 여행 카드 오른쪽의 통행권. 배로 가는 곳은 승선권으로 적는다.
-function TollTicket({ from, to, ferry, small }) {
-  const place = text => <Text numberOfLines={1} style={{...display,fontSize:text.length<=3?16:text.length<=4?14:11,lineHeight:21,letterSpacing:0,maxWidth:"100%"}}>{text}</Text>;
-  return <View style={{alignSelf:"stretch",width:small?62:74,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>
-    <View style={{...center,backgroundColor:c.mint,borderBottomWidth:1.2,borderColor:ink,paddingVertical:3}}>
-      <Text style={{fontSize:11,lineHeight:15,fontWeight:"800",color:ink}}>{ferry?"승선권":"통행권"}</Text>
-    </View>
-    <View style={{...center,flex:1,paddingHorizontal:4,paddingVertical:5}}>
-      {place(from)}
-      <Svg width={12} height={16} viewBox="0 0 12 16" aria-hidden><Path d="M6 1V14M2 10L6 14L10 10" fill="none" {...stroke} stroke={c.greenDark}/></Svg>
-      {place(to)}
-    </View>
-  </View>;
+// 통행권이 크게 쿵 떨어지고(0.25초) 잠깐 머문 뒤 작아지며 비켜난다. scale과 aside는 떨어진 크기와 최종 자리 기준이다.
+const STAMP_MS = 2000, STAMP_SMALL = .47;
+const STAMP = Array.from({ length: 101 }, (_, i) => {
+  const ms = i * STAMP_MS / 100, part = (a, b) => Math.min(1, Math.max(0, (ms - a) / (b - a)));
+  const fall = part(0, 240) ** 2, hit = part(240, 660), go = part(1400, 1900), aside = go * go * (3 - 2 * go);
+  const wobble = hit > 0 && hit < 1 ? 1 - hit : 0;
+  return { t: i / 100, aside, opacity: part(0, 80),
+    scale: 1.9 - .9 * fall - .07 * Math.sin(hit * Math.PI * 2) * wobble - (1 - STAMP_SMALL) * aside,
+    tilt: -14 + 20 * fall + 3 * aside, shake: 7 * Math.sin(hit * Math.PI * 3) * wobble };
+});
+
+// 통행권이 찍히는 국내 여행 카드. 배로 가는 곳은 승선권으로 적는다.
+function StampCard({ trip, from, small, style, children }) {
+  const { kind, sign } = roadScene(trip);
+  const ferry = kind === "ferry", sceneHeight = sceneSize(ferry, small);
+  const [width, setWidth] = useState(0);
+  const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
+  useEffect(() => {
+    if (reducedMotion()) { progress.setValue(1); return; }
+    // 차가 지붕을 지나거나 배가 멈춘 뒤에 떨어진다.
+    const motion = Animated.timing(progress, { toValue: 1, duration: STAMP_MS, delay: ferry ? 2100 : 1750,
+      easing: Easing.linear, useNativeDriver: Platform.OS !== "web", isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [progress, ferry]);
+  const times = STAMP.map(f => f.t);
+  const at = pick => progress.interpolate({ inputRange: times, outputRange: STAMP.map(pick), extrapolate: "clamp" });
+  const w = small ? 224 : 246, h = 92, letters = from.length + sign.length;
+  const size = letters <= 4 ? 36 : letters <= 5 ? 31 : letters <= 6 ? 27 : 22;
+  const place = (text, shrink) => <Text numberOfLines={1} style={{...display,fontSize:size,lineHeight:46,letterSpacing:0,flexShrink:shrink}}>{text}</Text>;
+  // 작아진 뒤에는 카드 오른쪽 밖으로 7px 걸친다. 배에 실은 차는 가리지 않게 조금 내린다.
+  const dx = width / 2 + 7 - w * STAMP_SMALL / 2, dy = sceneHeight * (ferry ? .86 : .66) - sceneHeight / 2;
+  return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
+    {children}
+    {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
+      backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),
+      opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: at(f => f.tilt + "deg") }, { scale: at(f => f.scale) }] }}>
+      <View style={{...row,justifyContent:"space-between",height:27,paddingHorizontal:12,backgroundColor:c.mint,borderBottomWidth:2,borderColor:ink,borderTopLeftRadius:5,borderTopRightRadius:5}}>
+        <Text style={{fontSize:16,lineHeight:21,fontWeight:"800",color:ink}}>{ferry ? "승선권" : "통행권"}</Text>
+        <Text style={{...print,fontSize:12}}>SOYO</Text>
+      </View>
+      <View style={{...row,flex:1,justifyContent:"center",gap:10,paddingHorizontal:10}}>
+        {place(from, 1)}
+        <Svg width={26} height={18} viewBox="0 0 26 18" style={{flexShrink:0}}><Path d="M2 9H23M16 3L23 9L16 15" fill="none" {...stroke} stroke={c.greenDark} strokeWidth={3.4}/></Svg>
+        {place(sign, sign.length > 4 ? 1 : 0)}
+      </View>
+    </Animated.View>}
+  </Animated.View>;
 }
 
 export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
@@ -309,15 +346,15 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
   // 국내 여행은 접힌 지도 대신 상단 도로 장면에 차를 싣고 카드 폭을 모두 쓴다.
   const road=!!trip&&!flight;
   const from=road?String(trip.basic?.departure||"").trim():"";
-  const scene=from?roadScene(trip):null;
+  const Body=from?StampCard:View;
   return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,...(!road&&{paddingLeft:book-6,marginLeft:5}),marginVertical:6}}>
-    <View style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
+    <Body key={trip?.id||"empty"} {...(from?{trip,from,small}:null)} style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
       {road ? <RoadScene key={trip.id} trip={trip} small={small}/> : <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
         <Text style={{...print,fontSize:11}}>{flight ? "BOARDING PASS" : "ROAD TRIP"}</Text>
         <Text style={{...print,fontSize:10}}>SOYO</Text>
       </View>}
       <View style={{...row,paddingLeft:18}}>
-        <View style={{flex:1,gap:4,paddingVertical:11,paddingRight:6}}>
+        <View style={{flex:1,gap:4,paddingVertical:11,paddingRight:from?16:6}}>
           <View style={{...row,gap:7}}>
             <Text numberOfLines={1} style={{...display,fontSize:small?21:25,flexShrink:1}}>{trip?.name||"새 여행 만들기"}</Text>
             {trip&&trip.basic?.travelDate&&<Text numberOfLines={1} style={{fontSize:12,fontWeight:"900",color:c.danger}}>{metrics.ddayLabel}</Text>}
@@ -329,9 +366,9 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
             <AppIcon name="chevron-right" size={13} color={ink}/>
           </View>}
         </View>
-        {scene ? <TollTicket from={from} to={scene.sign} ferry={scene.kind==="ferry"} small={small}/> : <View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>}
+        {!from&&<View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>}
       </View>
-    </View>
+    </Body>
     {!road&&<View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}>
       {flight ? <>
         <Passport width={book}/>
