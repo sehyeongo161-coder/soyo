@@ -5,7 +5,7 @@ import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
-const { photoPlaces } = require("./routeStops");
+const { assignedPhotoPlace } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, periodLabel, albumGroups, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -111,7 +111,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   }, [visible, at, photos.length, width, panel]);
   const startDate = useMemo(() => albumStart(trip), [trip]);
   const day = photoDay(trip, photo, startDate), owner = photoOwner(photo);
-  const selectedPlace = panel === "info" && photo.stop && photoPlaces(trip, day, photo.stop).find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
+  const selectedPlace = panel === "info" && assignedPhotoPlace(trip, day, photo.stop);
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
@@ -158,7 +158,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, alignItems: "center" }}>
           <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
             {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={white(13)}>{message}</Text></PageIn>}
-            {panel === "place" ? <PhotoPlacePicker key={photo.id} trip={trip} photo={photo} day={day}
+            {panel === "place" ? <PhotoPlacePicker bottom key={photo.id} trip={trip} photo={photo} day={day}
               onCancel={() => setPanel("info")} onPick={stop => change({ stop })} /> :
             panel === "delete" ? <PageIn trigger="delete" style={{ gap: 12 }}>
               <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>

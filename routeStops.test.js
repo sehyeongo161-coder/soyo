@@ -106,6 +106,39 @@ test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경�
   assert.deepEqual(groupPhotos(t)[0].photos.map(p => p.id), ["a", "b"]);
 });
 
+test("사진 장소 선택은 일차와 무관하게 장소 탭만 표시하고 예전 지정은 유지한다", () => {
+  const { assignedPhotoPlace } = require("./routeStops");
+  const t = nearby([shot("p", "10:00", { stop: "i2" })]);
+  t.candidates.cafes = [{ id: "legacy", name: "찻집" }];
+  for (const day of [0, 1, 2]) {
+    const choices = photoPlaces(t, day, "i2");
+    assert.deepEqual(choices.map(x => x.name), ["사성암", "작은 카페", "손으로 적은 곳", "찻집"]);
+    assert.equal(choices[3].category, "카페");
+    assert.equal(assignedPhotoPlace(t, day, "i2").name, "화엄사");
+  }
+  assert.equal(assignedPhotoPlace(t, 2, "saved:cafes:legacy").name, "찻집");
+  assert.equal(photoRoute(t)[0].stops[0].name, "화엄사");
+  assert.deepEqual(photoPlaces(trip([]), 1), []);
+});
+
+test("사진 일정 탭은 일차·시각 순으로 이동을 빼고 이름과 주소를 검색한다", () => {
+  const { itineraryPhotoPlaces, filterPhotoPlaces } = require("./routeStops");
+  const t = nearby([]);
+  t.days[0].items.reverse();
+  t.days[1].items = [{ ...item("i3", "", "BOOK Cafe"), address: "구례읍 123" }, item("i4", "9:00", "아침 식사")];
+  const places = itineraryPhotoPlaces(t);
+  assert.deepEqual(places.map(x => x.name), ["사성암", "화엄사", "아침 식사", "BOOK Cafe"]);
+  assert.equal(places[0].key, "saved:places:a");
+  assert.equal(places[1].key, "i2");
+  assert.equal(places[2].when, "2일차 · 09:00");
+  assert.equal(places[3].when, "2일차");
+  for (const query of ["구례 읍123", "bookcAfe"]) assert.deepEqual(filterPhotoPlaces(places, query), [places[3]]);
+  assert.deepEqual(filterPhotoPlaces(places, "버스"), []);
+  const saved = photoPlaces(t);
+  assert.deepEqual(filterPhotoPlaces(saved, "작은카페", "관광"), [saved[1]]);
+  assert.deepEqual(filterPhotoPlaces(saved, "작은카페", "숙소"), []);
+});
+
 const north = m => [A[0] + m / 111195, A[1]];
 function nearby(photos) {
   const t = trip(photos);

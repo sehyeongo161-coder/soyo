@@ -48,7 +48,7 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider,
-  savedPlaces, candidateFields, placeChanges, scheduleItem, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, duplicatePlace,
+  placeCategoryOrder, savedPlaces, candidateFields, placeChanges, scheduleItem, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems
 } = require("./model");
 const {
@@ -904,7 +904,6 @@ function Planner() {
     }
     if(valid(c.position)){focusOn({candidateId:c.savedPlaceKey});if(isDesktop)setMapVisible(true);else setMobileMap(true);}
   };
-  const placeCategoryOrder = ["관광", "산책", "식사", "카페", "숙소", "쇼핑", "이동", "기타"];
   const placeGroups = (() => {
     const map = new Map();
     for (const c of places) {

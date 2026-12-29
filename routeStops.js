@@ -36,21 +36,47 @@ function uniqueItems(items) {
   return index;
 }
 
+function legacyStop(trip, day, stop) {
+  return stopItems(trip, day).find(x => x.id === stop)
+    || uniqueItems(trip.days.flatMap((_, i) => stopItems(trip, i + 1))).get(stop);
+}
+
 function photoPlaces(trip, day, stop) {
   const choices = savedPlaces(trip).filter(x => typeof x.name === "string" && x.name.trim())
-    .map(x => ({ key: "saved:" + x.savedPlaceKey, name: x.name.trim(), address: x.address, p: valid(x.position) ? x.position : null }));
-  const known = new Map(choices.map(x => [x.key, x]));
-  const items = stopItems(trip, day);
-  if (stop && !known.has(stop) && !items.some(x => x.id === stop)) {
-    const picked = uniqueItems(trip.days.flatMap((_, i) => stopItems(trip, i + 1))).get(stop);
-    if (picked) items.push(picked);
-  }
-  for (const item of items) {
-    const linked = known.get(itemKey(item));
-    if (linked) (linked.itemIds ||= []).push(item.id);
-    else choices.push({ key: item.id, name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null });
+    .map(x => ({ key: "saved:" + x.savedPlaceKey, name: x.name.trim(), category: x.type, address: x.address, p: valid(x.position) ? x.position : null }));
+  if (stop && !choices.some(x => x.key === stop)) {
+    const item = legacyStop(trip, day, stop);
+    const linked = item && choices.find(x => x.key === itemKey(item));
+    if (linked) linked.itemIds = [stop];
   }
   return choices;
+}
+
+// 구형 사진에만 남은 일정 번호는 표시용으로 읽고 새 선택지에는 넣지 않는다.
+function assignedPhotoPlace(trip, day, stop) {
+  if (!stop) return null;
+  const places = photoPlaces(trip);
+  const saved = places.find(x => x.key === stop);
+  if (saved) return saved;
+  const item = legacyStop(trip, day, stop);
+  return item ? places.find(x => x.key === itemKey(item)) || { name: item.place.trim() } : null;
+}
+
+function itineraryPhotoPlaces(trip) {
+  return trip.days.flatMap((_, i) => stopItems(trip, i + 1)
+    .sort((a, b) => (clock(a.time) || "99:99").localeCompare(clock(b.time) || "99:99"))
+    .map((item, index) => ({
+      key: item.savedPlaceKey ? itemKey(item) : item.id, row: i + "/" + index,
+      name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null,
+      when: [`${i + 1}일차`, clock(item.time)].filter(Boolean).join(" · "),
+    })));
+}
+
+const searchText = value => String(value || "").normalize("NFC").toLowerCase().replace(/\s+/g, "");
+function filterPhotoPlaces(places, query, category = "전체") {
+  const term = searchText(query);
+  return places.filter(p => (category === "전체" || p.category === category)
+    && (!term || [p.name, p.address, p.when].some(value => searchText(value).includes(term))));
 }
 
 function assignPhotoPlace(photos, ids, stop) {
@@ -154,4 +180,4 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-module.exports = { spotKey, photoRoute, photoPlaces, assignPhotoPlace, assignPhotoDay, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };

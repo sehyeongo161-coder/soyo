@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
-import { theme, outline, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, outline, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { display } from "./TravelArt";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { photoRoute, photoPlaces, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { placeCategoryOrder } = require("./model");
 const { photoOwner } = require("./photos");
 const { tint, valid } = require("./route");
 
@@ -130,41 +131,73 @@ function PopupPhoto({ id, canDownload }) {
   </PageIn>;
 }
 
-export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch }) {
+export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bottom = false }) {
   const { height } = useWindowDimensions();
+  const [source, setSource] = useState("장소");
+  const [query, setQuery] = useState("");
+  const insets = useWebKeyboardInsets();
+  const available = height - insets.top - insets.bottom;
+  const schedule = source === "일정";
+  const [category, setCategory] = useState("전체");
   const count = batch?.length;
   const mixed = batch?.some(p => p.stop !== photo.stop);
   const gps = batch ? batch.find(p => valid(p.gps))?.gps : photo.gps;
   const choices = useMemo(() => photoPlaces(trip, day, photo.stop).map(place => ({
     ...place, km: valid(gps) && place.p ? distanceKm(gps, place.p) : Infinity,
   })).sort((a, b) => a.km - b.km), [trip, day, gps, photo.stop]);
+  const categories = placeCategoryOrder.filter(type => choices.some(p => p.category === type));
+  const current = !schedule && categories.length > 1 && categories.includes(category) ? category : "전체";
+  const items = useMemo(() => schedule ? itineraryPhotoPlaces(trip) : [], [trip, schedule]);
+  const visible = filterPhotoPlaces(schedule ? items : choices, query, current);
+  const searching = !!query.trim();
+  const showTypes = !schedule && categories.length > 1 && (available >= 450 || current !== "전체");
   const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
-  return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6 }}>
+  return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6,
+    transform: [{ translateY: bottom ? -insets.bottom : (insets.top - insets.bottom) / 2 }] }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-      <Text style={text(16)}>{count ? `사진 ${count}장 장소 지정` : "사진 장소 선택"}</Text>
+      <SegmentedControl options={["일정", "장소"]} value={source} onChange={setSource} style={{ flex: 1, marginRight: 8 }} />
       <TossPressable accessibilityLabel="장소 선택 취소" onPress={onCancel} style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}>
         <Text style={text(14, theme.greenDark)}>취소</Text>
       </TossPressable>
     </View>
-    {count > 1 && !!gps && <Text style={text(12, theme.inkSub)}>위치 정보가 있는 첫 사진 기준 거리예요.</Text>}
-    <ScrollView style={{ maxHeight: Math.max(100, Math.min(360, height * 0.48)) }} nestedScrollEnabled>
-      {[{ key: "", name: "자동으로 찾기" }, ...choices].map(place => {
-        const active = !mixed && place.key === (picked?.key || "");
+    <View style={{ flexDirection: "row", backgroundColor: theme.surfaceTint, borderRadius: 12, alignItems: "center", paddingLeft: 12 }}>
+      <TextInput accessibilityLabel="장소명 또는 주소 검색" placeholder="장소명 또는 주소 검색" placeholderTextColor={theme.gray}
+        value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
+        style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, color: theme.ink }} />
+      {!!query && <TossPressable accessibilityLabel="검색어 지우기" onPress={() => setQuery("")}
+        style={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}>
+        <Icon name="x" size={17} color={theme.inkSub} />
+      </TossPressable>}
+    </View>
+    {count > 1 && available >= 450 && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " · 위치가 있는 첫 사진 기준 거리" : ""}</Text>}
+    {showTypes && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+      {["전체", ...categories].map(type => <TossPressable key={type} accessibilityLabel={type + " 장소 보기"}
+        accessibilityState={{ selected: current === type }} onPress={() => setCategory(type)}
+        style={{ minHeight: 42, justifyContent: "center", paddingHorizontal: 13, borderRadius: 20,
+          backgroundColor: current === type ? theme.gold : theme.surfaceTint }}>
+        <Text style={text(13, current === type ? theme.ink : theme.inkSub)}>{type}</Text>
+      </TossPressable>)}
+    </ScrollView>}
+    <ScrollView key={source + current + query} keyboardShouldPersistTaps="handled"
+      style={{ maxHeight: Math.max(88, Math.min(360, available - (showTypes ? 328 : 280))) }} nestedScrollEnabled>
+      {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, ...visible]).map(place => {
+        const active = !mixed && place.key === (picked?.key || photo.stop || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
-        return <TossPressable key={place.key} accessibilityState={{ selected: active }}
-          accessibilityLabel={[place.name, place.address, distance].filter(Boolean).join(" ")}
+        return <TossPressable key={place.row || place.key} accessibilityState={{ selected: active }}
+          accessibilityLabel={[place.when, place.name, place.address, distance].filter(Boolean).join(" ")}
           onPress={() => onPick(place.key || undefined, place.name)}
           style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, padding: 10, borderRadius: 10,
             backgroundColor: active ? theme.greenSoft : theme.surface }}>
           <Icon name={active ? "check-circle" : place.key ? "map-pin" : "locate"} size={18} color={theme.greenDark} />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            {!!place.when && <Text style={text(12, theme.greenDark)}>{place.when}</Text>}
             <Text style={text(14)}>{place.name}</Text>
             {!!place.address && <Text style={text(12, theme.inkSub, "500")}>{place.address}</Text>}
           </View>
           {!!distance && <Text style={{ ...text(12, theme.inkSub), flexShrink: 0 }}>{distance}</Text>}
         </TossPressable>;
       })}
-      {!choices.length && <Text style={{ ...text(13, theme.gray), padding: 10 }}>장소 탭에 저장한 곳이 여기에 표시돼요.</Text>}
+      {!visible.length && <Text style={{ ...text(13, theme.gray), padding: 10 }}>{searching ? "검색 결과가 없어요." : schedule ? "일정에 등록한 장소가 없어요." : "장소 탭에 저장한 곳이 여기에 표시돼요."}</Text>}
     </ScrollView>
   </View>;
 }
