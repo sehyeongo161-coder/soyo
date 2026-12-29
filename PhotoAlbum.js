@@ -234,14 +234,16 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
         <TossButton small title="취소" onPress={back} />
       </View>
       {deleting && <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>}
-      <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item }) => {
+      <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item, index }) => {
         const { group, photos, start, parent, single } = item;
         if (!photos) {
-          if (deleting || single) return <Text style={{ color: parent ? theme.greenDark : theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700", paddingVertical: 10 }}>{group.label}</Text>;
+          const marginTop = !parent && index > 0 ? 20 : 0;
+          const heading = { color: parent ? theme.greenDark : theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700" };
+          if (deleting || single) return <Text accessibilityRole="header" style={{ ...heading, marginTop, paddingVertical: 7 }}>{group.label}</Text>;
           const all = group.photos.every(p => ids.has(p.id));
-          const action = all ? "전체 해제" : "전체 선택";
-          return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text style={{ flex: 1, color: theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700" }}>{group.label}</Text>
+          const action = (parent ? group.photos.length + "장" : "전체") + (all ? " 해제" : " 선택");
+          return <View style={{ marginTop, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text accessibilityRole="header" style={{ ...heading, flex: 1 }}>{group.label}</Text>
             <TossPressable accessibilityLabel={(parent ? parent + " " : "") + group.label + " " + action} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
               onPress={() => setIds(prev => {
                 const next = new Set(prev);
@@ -344,11 +346,11 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       {mode === "모아보기" && groups.map((group) => (
         <View key={group.key} style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
-            <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
+            <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
           </View>
           {group.periods.map(period => <View key={period.key} style={{ gap: 7 }}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
+            <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
               {period.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} 사진 ${i + 1}`} badge={owner === ALL_PHOTOS ? photoOwner(photo) : ""} size={size} canDownload={canDownload} onOpen={open} />)}
             </View>
