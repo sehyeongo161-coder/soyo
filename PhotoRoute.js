@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { G, Path } from "react-native-svg";
-import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, AppIcon as Icon } from "./ui";
 import { Strip, display } from "./TravelArt";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
@@ -135,7 +135,7 @@ function Road({ stops, width, color, canDownload, onOpen }) {
             <Text style={text(11.5)}>{distanceText(stop.km)}</Text>
           </View>
         </View>}
-        <TossPressable accessibilityLabel={`${i + 1}번째 지점 ${nameOf(stop)}, ${tapeOwner ? tapeOwner + " " : ""}사진 ${count}장 보기`} onPress={() => onOpen(stop.photos[0].id)} scaleTo={0.95}
+        <TossPressable accessibilityLabel={`${i + 1}번째 지점 ${nameOf(stop)}, ${tapeOwner ? tapeOwner + " " : ""}사진 ${count}장 보기`} onPress={() => onOpen(stop)} scaleTo={0.95}
           style={{ position: "absolute", left: x - PRINT / 2, top: y - PRINT / 2, width: PRINT, height: PRINT + 6 }}>
           {count > 1 && <View style={{ ...print, position: "absolute", width: PRINT, height: PRINT, transform: [{ rotate: right ? "-7deg" : "7deg" }] }} />}
           <View style={{ ...print, width: PRINT, height: PRINT, padding: 6, transform: [{ rotate: right ? "2deg" : "-2deg" }] }}>
@@ -248,50 +248,231 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
 }
 
 function Popup(props) {
-  return props.list[props.index] ? <PopupBody {...props} /> : null;
+  return props.group && props.group.photos.length > 0 ? <PopupBody {...props} /> : null;
 }
 
-// 지점을 누르면 뜨는 사진. 다음을 계속 누르면 경로를 따라 끝까지 볼 수 있다.
-function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpand, trip, onChange }) {
+function ownerChipStyle(who) {
+  if (who === PHOTO_OWNERS[0]) return { bg: "#DFF3EC", border: "#9CDECA", fg: theme.greenDark };
+  if (who === PHOTO_OWNERS[1]) return { bg: "#FFE8DF", border: "#FFAB97", fg: "#9A3D2C" };
+  return { bg: theme.surfaceTint, border: theme.line, fg: theme.inkSub };
+}
+
+// 지점을 누르면 그 장소의 사진들만 폴라로이드 스크랩북처럼 펼쳐 본다.
+function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClose, onExpand, trip, onChange }) {
   const [editing, setEditing] = useState("");
   const { width, height } = useWindowDimensions();
-  const { photo, stop, number, section } = list[index];
+  const { section, stop, number, photos } = group;
+  const found = photos.findIndex(p => p.id === photoId);
+  const index = found >= 0 ? found : 0;
+  const photo = photos[index];
+  const who = photoOwner(photo);
+  const chip = ownerChipStyle(who);
   const picking = editing === photo.id;
   const insets = useWebKeyboardInsets(visible && picking);
-  const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(80, height - 272));
-  const arrow = (label, icon, next) => <TossPressable accessibilityLabel={label} disabled={!list[next]} onPress={() => onMove(next)}
-    style={{ width: 46, height: 46, borderRadius: 23, ...outline, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center", opacity: list[next] ? 1 : 0.35 }}>
-    <Icon name={icon} size={18} color={theme.ink} />
-  </TossPressable>;
+  const w = Math.min(width - 28, 440);
+  const multi = photos.length > 1;
+  const side = Math.max(140, Math.min(w - 50, height - (multi ? 330 : 265)));
+  const tilt = who === PHOTO_OWNERS[1] ? "1.1deg" : who === PHOTO_OWNERS[0] ? "-1.1deg" : "0deg";
+
+  useEffect(() => {
+    if (!WEB || !visible || picking || !multi) return;
+    const onKey = (event) => {
+      if (event.key === "ArrowLeft" && index > 0) {
+        event.preventDefault();
+        onSelectPhoto(photos[index - 1].id);
+      } else if (event.key === "ArrowRight" && index < photos.length - 1) {
+        event.preventDefault();
+        onSelectPhoto(photos[index + 1].id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, picking, multi, index, photos, onSelectPhoto]);
+
   const back = picking ? () => setEditing("") : onClose;
+  const navArrow = (label, icon, next, posStyle) => (
+    <TossPressable
+      accessibilityLabel={label}
+      disabled={!photos[next]}
+      onPress={() => onSelectPhoto(photos[next].id)}
+      hoverBg="#FFF3CE"
+      scaleTo={0.92}
+      style={{
+        position: "absolute",
+        top: "44%",
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        ...outline,
+        backgroundColor: "rgba(255,254,249,0.95)",
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: photos[next] ? 1 : 0.28,
+        zIndex: 5,
+        ...(WEB ? { boxShadow: "0 2px 8px rgba(57,47,38,0.18)" } : { elevation: 4 }),
+        ...posStyle,
+      }}
+    >
+      <Icon name={icon} size={18} color={theme.ink} />
+    </TossPressable>
+  );
+
   return <Sheet visible={visible} onClose={back} onDismiss={back} dismissLabel={picking ? "장소 목록 닫기" : "사진 팝업 바깥 눌러 닫기"}
     containerStyle={picking && (insets.top || insets.bottom) ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
-    panelStyle={{ ...print, width: w, padding: 14, gap: 12 }}>
-        <RouteTape owner={photoOwner(photo)} width={58} height={17} top={-9} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-          {!!stop && <View style={{ width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
-            <Text style={text(13, "#FFFFFF", "800")}>{number}</Text>
-          </View>}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ ...display, fontSize: 18 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
-            <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>{[section.label, clockOf(photo), photoOwner(photo)].filter(Boolean).join(" / ")}</Text>
-          </View>
-          <TossPressable accessibilityLabel="사진 팝업 닫기" onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="x" size={20} color={theme.ink} />
+    panelStyle={{
+      width: w,
+      backgroundColor: "#F8F0DF",
+      borderWidth: 2,
+      borderColor: theme.ink,
+      borderRadius: 20,
+      padding: 15,
+      gap: 12,
+      ...(WEB ? { boxShadow: "0 14px 34px rgba(38,29,21,0.34)" } : { elevation: 8 }),
+    }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      {!!stop && <View style={{ width: 30, height: 30, borderRadius: 15, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
+        <Text style={text(13.5, "#FFFFFF", "800")}>{number}</Text>
+      </View>}
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text numberOfLines={1} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
+        <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>
+          {[section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
+        </Text>
+      </View>
+      <TossPressable accessibilityLabel="사진 팝업 닫기" onPress={onClose} hoverBg="#E3D4B6"
+        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "#EDE0C5", alignItems: "center", justifyContent: "center" }}>
+        <Icon name="x" size={18} color={theme.ink} />
+      </TossPressable>
+    </View>
+
+    {picking ? <PhotoPlacePicker chromeOffset={92} trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
+      onPick={value => { setEditing(""); onChange(photo.id, { stop: value }); }} /> : <>
+      <View style={{ position: "relative", paddingTop: 10, paddingHorizontal: multi ? 6 : 2 }}>
+        {multi && navArrow("이전 사진", "chevron-left", index - 1, { left: -4 })}
+        <View style={{
+          ...print,
+          padding: 9,
+          paddingBottom: 11,
+          gap: 9,
+          transform: [{ rotate: tilt }],
+          ...(WEB ? { boxShadow: "3px 5px 0 rgba(74,56,43,0.24)" } : { elevation: 4 }),
+        }}>
+          <RouteTape owner={who} width={58} height={17} top={-10} />
+          <TossPressable
+            accessibilityLabel="사진 전체 화면으로 보기"
+            onPress={() => onExpand(photo.id)}
+            scaleTo={0.99}
+            style={{ height: side, borderRadius: 2, overflow: "hidden", backgroundColor: "#F2E9D8", alignItems: "center", justifyContent: "center" }}
+          >
+            <PopupPhoto id={photo.id} canDownload={canDownload} />
           </TossPressable>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flex: 1, minWidth: 0 }}>
+              {!!who && (
+                <View style={{ backgroundColor: chip.bg, borderWidth: 1, borderColor: chip.border, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 }}>
+                  <Text style={text(11.5, chip.fg, "800")}>{who}</Text>
+                </View>
+              )}
+              {!!clockOf(photo) && (
+                <Text style={{ ...text(12.5, theme.inkSub, "700"), fontVariant: ["tabular-nums"] }}>{clockOf(photo)}</Text>
+              )}
+            </View>
+            {multi && (
+              <Text style={{ ...text(12, theme.inkSub, "800"), fontVariant: ["tabular-nums"] }}>{index + 1} / {photos.length}</Text>
+            )}
+          </View>
         </View>
-        {picking ? <PhotoPlacePicker chromeOffset={84} trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
-          onPick={value => { setEditing(""); onChange(photo.id, { stop: value }); }} /> : <>
-        <View style={{ height: side, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
-          <PopupPhoto id={photo.id} canDownload={canDownload} />
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          {arrow("이전 사진", "chevron-left", index - 1)}
-          <TossButton small title={`크게 보기 (${index + 1}/${list.length})`} onPress={() => onExpand(photo.id)} style={{ flex: 1 }} />
-          {arrow("다음 사진", "chevron-right", index + 1)}
-        </View>
-        <TossButton small title={stop ? "장소 변경" : "장소 지정"} icon="map-pin" onPress={() => setEditing(photo.id)} />
-        </>}
+        {multi && navArrow("다음 사진", "chevron-right", index + 1, { right: -4 })}
+      </View>
+
+      {multi && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: 8, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 4 }}>
+          {photos.map((p, i) => {
+            const active = i === index;
+            const pOwner = photoOwner(p);
+            const pFill = tapeVisual(pOwner).fill;
+            return (
+              <TossPressable
+                key={p.id}
+                accessibilityLabel={`${pOwner ? pOwner + " " : ""}사진 ${i + 1} 보기`}
+                accessibilityState={{ selected: active }}
+                onPress={() => onSelectPhoto(p.id)}
+                scaleTo={0.94}
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 6,
+                  backgroundColor: "#FFFEF9",
+                  borderWidth: active ? 2 : 1.3,
+                  borderColor: active ? theme.ink : "#C5B498",
+                  padding: 3,
+                  transform: [{ translateY: active ? -3 : 0 }],
+                  ...(WEB && active ? { boxShadow: "0 3px 0 #FBD76E" } : null),
+                }}
+              >
+                <View pointerEvents="none" style={{
+                  position: "absolute",
+                  top: -4,
+                  alignSelf: "center",
+                  width: 18,
+                  height: 5,
+                  borderRadius: 2,
+                  backgroundColor: pFill,
+                  borderWidth: 0.8,
+                  borderColor: "#685237",
+                  zIndex: 2,
+                }} />
+                <View style={{ flex: 1, borderRadius: 3, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
+                  <Thumb id={p.id} canDownload={canDownload} />
+                </View>
+              </TossPressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 2 }}>
+        <TossPressable
+          accessibilityLabel={stop ? "장소 변경" : "장소 지정"}
+          onPress={() => setEditing(photo.id)}
+          hoverBg="#F4EAD4"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            minHeight: 40,
+            paddingHorizontal: 12,
+            borderRadius: 11,
+            backgroundColor: "#FFFEF9",
+            borderWidth: 1.2,
+            borderColor: "#D7C7A9",
+          }}
+        >
+          <Icon name="map-pin" size={15} color={theme.inkSub} />
+          <Text style={text(12.5, theme.inkSub, "700")}>{stop ? "장소 변경" : "장소 지정"}</Text>
+        </TossPressable>
+        <TossPressable
+          accessibilityLabel="전체 화면으로 보기"
+          onPress={() => onExpand(photo.id)}
+          hoverBg={theme.greenSoftHover}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            minHeight: 40,
+            paddingHorizontal: 13,
+            borderRadius: 11,
+            backgroundColor: theme.greenSoft,
+            borderWidth: 1.2,
+            borderColor: "#9CDECA",
+          }}
+        >
+          <Icon name="maximize" size={14} color={theme.greenDark} />
+          <Text style={text(12.5, theme.greenDark, "800")}>전체 화면</Text>
+        </TossPressable>
+      </View>
+    </>}
   </Sheet>;
 }
 
@@ -301,19 +482,28 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
   const sections = useMemo(() => route.map(section => ({
     ...section, stops: section.stops.map(stop => stop.name || !stop.p ? stop : { ...stop, name: names?.[spotKey(stop.p)] || "" }),
   })), [route, names]);
-  const [openId, setOpenId] = useState("");
-  const list = useMemo(() => sections.flatMap(section => [
-    ...section.stops.flatMap((stop, i) => stop.photos.map(photo => ({ photo, stop, number: i + 1, section }))),
-    ...section.unplaced.map(photo => ({ photo, stop: null, number: 0, section })),
-  ]), [sections]);
-  const index = list.findIndex(x => x.photo.id === openId);
+  const [openTarget, setOpenTarget] = useState(null);
+  const activeGroup = useMemo(() => {
+    if (!openTarget) return null;
+    const section = sections.find(s => s.key === openTarget.sectionKey);
+    if (!section) return null;
+    if (openTarget.kind === "stop") {
+      const stopIdx = section.stops.findIndex(st => st.key === openTarget.stopKey);
+      if (stopIdx < 0) return null;
+      const stop = section.stops[stopIdx];
+      return { section, stop, number: stopIdx + 1, photos: stop.photos };
+    }
+    if (!section.unplaced.length) return null;
+    return { section, stop: null, number: 0, photos: section.unplaced };
+  }, [sections, openTarget]);
+  const totalPhotos = sections.reduce((sum, s) => sum + s.stops.reduce((n, st) => n + st.photos.length, 0) + s.unplaced.length, 0);
   const roadWidth = Math.min(width, 520);
   const totalStops = sections.reduce((sum, s) => sum + s.stops.length, 0);
   const totalKm = sections.reduce((sum, s) => sum + s.stops.reduce((d, st) => d + (st.km || 0), 0), 0);
   const routeSummary = [
     sections.length ? `${sections.length}일 기록` : "",
     totalStops ? `${totalStops}곳 발자취` : "",
-    list.length ? `사진 ${list.length}장` : "",
+    totalPhotos ? `사진 ${totalPhotos}장` : "",
     totalKm >= 0.01 ? `직선 ${distanceText(totalKm)}` : "",
   ].filter(Boolean).join(", ");
   const legendItems = owner === ALL_PHOTOS
@@ -347,7 +537,8 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
           <Text style={{ ...text(12.5, theme.inkSub), flex: 1 }}>{[section.stops.length ? `${section.stops.length}곳` : "", km >= 0.01 ? `직선으로 ${distanceText(km)}` : ""].filter(Boolean).join(", ")}</Text>
         </View>
         {section.stops.length > 0 && <View style={{ width: roadWidth, alignSelf: "center" }}>
-          <Road stops={section.stops} width={roadWidth} color={tint(Math.max(0, section.day - 1))} canDownload={canDownload} onOpen={setOpenId} />
+          <Road stops={section.stops} width={roadWidth} color={tint(Math.max(0, section.day - 1))} canDownload={canDownload}
+            onOpen={stop => setOpenTarget({ kind: "stop", sectionKey: section.key, stopKey: stop.key, photoId: stop.photos[0].id })} />
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
           <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>
@@ -355,7 +546,8 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, paddingTop: 6 }}>
             {section.unplaced.map((photo, i) => {
               const who = photoOwner(photo);
-              return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}위치를 모르는 사진 ${i + 1} 보기`} onPress={() => setOpenId(photo.id)}
+              return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}위치를 모르는 사진 ${i + 1} 보기`}
+                onPress={() => setOpenTarget({ kind: "unplaced", sectionKey: section.key, photoId: photo.id })}
                 style={{ width: 68, height: 68, borderRadius: 4, borderWidth: 1.4, borderColor: theme.ink, backgroundColor: "#FFFEF9", padding: 4, alignItems: "center", justifyContent: "center" }}>
                 <View style={{ width: "100%", height: "100%", overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
                   <Thumb id={photo.id} canDownload={canDownload} />
@@ -367,7 +559,13 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
         </View>}
       </View>;
     })}
-    {(WEB || index >= 0) && <KeepWhileClosing visible={index >= 0}><Popup visible={index >= 0} list={list} index={index} trip={trip} onChange={onChange} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
-      onExpand={id => { setOpenId(""); onExpand(id, list.map(x => x.photo.id)); }} /></KeepWhileClosing>}
+    {(WEB || !!activeGroup) && <KeepWhileClosing visible={!!activeGroup}><Popup visible={!!activeGroup} group={activeGroup} photoId={openTarget?.photoId} trip={trip} onChange={onChange} canDownload={canDownload}
+      onSelectPhoto={id => setOpenTarget(prev => prev ? { ...prev, photoId: id } : prev)}
+      onClose={() => setOpenTarget(null)}
+      onExpand={id => {
+        const order = activeGroup ? activeGroup.photos.map(p => p.id) : [id];
+        setOpenTarget(null);
+        onExpand(id, order);
+      }} /></KeepWhileClosing>}
   </View>;
 }

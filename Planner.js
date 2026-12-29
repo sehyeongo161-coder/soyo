@@ -12,7 +12,7 @@ import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
 import { assignPhotoPlace, assignPhotoDay } from "./routeStops";
-import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, cancelPicking, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
+import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
@@ -941,7 +941,7 @@ function Planner() {
 
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
   const addPhotos = async (owner, retry = null) => {
-    if (importing.current || photoWait !== "idle") return;
+    if (importing.current) return;
     const files = retry ? retry.files : await pickPhotos(setPhotoWait);
     if (!files.length || importing.current) return;
     const destinationDay = retry ? retry.day : albumDay;
@@ -1273,15 +1273,8 @@ function Planner() {
       </TossPressable>}
     </View>
     {mode === "사진" ? <View style={{gap:8}}>
-      <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <CategoryStrip gap={7} prevLabel="이전 날짜" nextLabel="다음 날짜" style={{ flex: 1, minWidth: 0 }}>
-          {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
-            hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
-            <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
-            <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
-          </TossPressable>)}
-        </CategoryStrip>
+      <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+        <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} style={{ flex: 1, minWidth: 0 }} />
         {(ownerPhotoCount > 0 || photoAlbumMode === "경로") && (
           <TossPressable
             accessibilityLabel={photoAlbumMode === "경로" ? "모아보기로 돌아가기" : "경로로 보기"}
@@ -1293,10 +1286,11 @@ function Planner() {
             style={{
               flexDirection: "row",
               alignItems: "center",
+              justifyContent: "center",
               gap: 5,
-              minHeight: 38,
-              paddingHorizontal: width < 360 ? 10 : 12,
-              borderRadius: 11,
+              minHeight: 48,
+              paddingHorizontal: width < 360 ? 10 : 13,
+              borderRadius: 12,
               backgroundColor: photoAlbumMode === "경로" ? theme.greenSoft : theme.gold,
               ...outline,
               flexShrink: 0,
@@ -1304,14 +1298,21 @@ function Planner() {
           >
             <Icon name={photoAlbumMode === "경로" ? "arrow-left" : "compass"} size={16} color={photoAlbumMode === "경로" ? theme.greenDark : theme.ink} />
             <Text style={txt(12.5, "800", photoAlbumMode === "경로" ? theme.greenDark : theme.ink)}>
-              {photoAlbumMode === "경로" ? "모아보기" : "경로로 보기"}
+              {photoAlbumMode === "경로" ? "모아보기" : width < 350 ? "경로" : "경로로 보기"}
             </Text>
           </TossPressable>
         )}
       </View>
-      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 사진을 기다리고 있어요. iCloud 원본은 시간이 더 걸릴 수 있어요." : "사진을 고른 뒤 체크는 한 번만 눌러 주세요. 휴대폰이 사진을 준비하는 동안 기다려 주세요."}</Text>}
+      <CategoryStrip gap={7} prevLabel="이전 날짜" nextLabel="다음 날짜">
+        {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
+          hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
+          <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
+          <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
+        </TossPressable>)}
+      </CategoryStrip>
+      {photoWait === "late" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>아직 사진을 기다리고 있어요. iCloud 원본은 시간이 더 걸릴 수 있어요.</Text>}
       {photoJob && <ProgressBar ratio={photoJob.done / photoJob.total} height={5} trackColor={theme.line} />}
-      {retryBatch?.tripId === t.id && !photoJob && photoWait === "idle" && <View style={row}>
+      {retryBatch?.tripId === t.id && !photoJob && <View style={row}>
         <TossButton small title={`실패한 ${retryBatch.files.length}장 다시 담기`} onPress={() => addPhotos(retryBatch.owner, retryBatch)} style={{ flex: 1 }} />
         <TossButton small title="닫기" onPress={() => setRetryBatch(null)} />
       </View>}
@@ -1370,7 +1371,6 @@ function Planner() {
   </View>;
   const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
     {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
-      : photoWait !== "idle" ? <TossButton icon="x" title="사진 다시 선택" onPress={cancelPicking} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
   </View> : <TossButton solid title={mode === "일정" ? "일정 추가" : mode === "장소" ? "장소 저장" : mode === "경비" ? (isPrepExpense ? "준비 경비 추가" : "지출 기록하기") : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,

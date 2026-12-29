@@ -677,6 +677,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
   const pickingRef = useRef(false);
+  const pickGenRef = useRef(0);
   const assigningRef = useRef(false);
   const syncedRef = useRef({ id: entry?.id || "", photo: photoId(entry), note: entry?.note || "", place: entry?.place || "" });
   const [, m, d] = date.split("-").map(Number);
@@ -758,13 +759,14 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   };
 
   const pickForEdit = async () => {
-    if (pickingRef.current || pendingPhoto) return;
+    if (pendingPhoto || busy === "load") return;
+    const gen = ++pickGenRef.current;
     const baseEntry = entry;
-    setBusy("pick");
     pickingRef.current = true;
     setError("");
     try {
       const [file] = await pickPhotos(() => {}, false);
+      if (pickGenRef.current !== gen) return;
       pickingRef.current = false;
       if (!file || !mountedRef.current) return;
       if (!entry && photoIds(getData()).size >= MAX_PHOTOS) {
@@ -778,12 +780,11 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         })).then(found => found.place).catch(() => "");
       setPendingPhoto({ file, baseEntry, detectedPlace });
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && pickGenRef.current === gen) {
         setError("사진을 불러오지 못했어요. 다시 시도해 주세요.");
       }
     } finally {
-      pickingRef.current = false;
-      if (mountedRef.current) setBusy("");
+      if (pickGenRef.current === gen) pickingRef.current = false;
     }
   };
 
@@ -948,7 +949,7 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
         style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: inputSize(15), lineHeight: 22 }} />
       {dirty && <PageIn trigger="save"><TossButton solid disabled={locked} title="저장" onPress={saveEntry} /></PageIn>}
-      {busy === "pick" ? <TossButton title="사진 선택 취소" onPress={cancelPicking} /> : entry ? (
+      {entry ? (
         <View style={row}>
           <TossButton style={{ flex: 1 }} small icon="edit-2" disabled={locked || !!pendingPhoto} onPress={editSavedPhoto}
             title={busy === "load" ? "불러오는 중…" : "사진 편집"} />
@@ -1265,15 +1266,15 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const uploadableCount = plannedBatch.filter(x => x.willUpload).length;
 
   const startAutoUpload = async () => {
-    if (batchBusy || committingRef.current) return;
+    if (batchBusy === "inspect" || batchBusy === "save" || committingRef.current) return;
     const gen = ++batchGenRef.current;
     const alive = () => batchMountedRef.current && batchGenRef.current === gen;
-    setBatchBusy("pick");
     setBatchNotice({ ok: "", error: "" });
     batchPickingRef.current = true;
     const inspected = [];
     try {
       const files = await pickPhotos(() => {}, true);
+      if (batchGenRef.current !== gen) return;
       batchPickingRef.current = false;
       if (!files.length || !alive()) return;
       setBatchBusy("inspect");
@@ -1316,9 +1317,11 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
       }
       return;
     } finally {
-      batchPickingRef.current = false;
-      if (alive()) {
-        setBatchBusy("");
+      if (batchGenRef.current === gen) {
+        batchPickingRef.current = false;
+        if (batchMountedRef.current) {
+          setBatchBusy("");
+        }
       }
     }
   };
@@ -1570,17 +1573,13 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
       <View style={{ ...card, gap: 10 }}>
         {batchItems.length === 0 ? (
           <>
-            {batchBusy === "pick" ? (
-              <TossButton title="사진 선택 취소" onPress={cancelPicking} />
-            ) : (
-              <TossButton
-                solid
-                icon="camera"
-                disabled={!!batchBusy}
-                title={batchBusy === "inspect" ? "사진 불러오는 중…" : "사진 올리기"}
-                onPress={startAutoUpload}
-              />
-            )}
+            <TossButton
+              solid
+              icon="camera"
+              disabled={!!batchBusy}
+              title={batchBusy === "inspect" ? "사진 불러오는 중…" : "사진 올리기"}
+              onPress={startAutoUpload}
+            />
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: c.inkSub, lineHeight: 18 }}>
               촬영한 날짜에 맞춰 달력에 정리해요.
             </Text>
