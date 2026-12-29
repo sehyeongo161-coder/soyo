@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Keyboard, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Keyboard, Modal, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
@@ -38,6 +39,7 @@ const {
   replyId,
   rootOf,
   groupComments,
+  previewThreads,
   dailyTakenAt,
 } = require("./photos");
 
@@ -127,7 +129,10 @@ function EmptyAlbum() {
   </View>;
 }
 
-function Album({ photos, view, canDownload, open }) {
+function Album({ photos, view, canDownload, open, comments, tools }) {
+  const [selected, setSelected] = useState("");
+  const index = photos.findIndex(p => photoId(p.entry) === selected);
+  if (selected && index < 0) setSelected("");
   if (!photos.length) {
     const emptyLine = view === ALL_PHOTOS
       ? "이번 달은 아직 사진이 없어요."
@@ -148,12 +153,19 @@ function Album({ photos, view, canDownload, open }) {
       {photos.map(({ day, owner, key, entry }, index) => {
         const dayText = `${Number(day.slice(-2))}일`;
         const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
-        const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, "사진 보기"].filter(Boolean).join(" ");
+        const id = photoId(entry);
+        const count = commentsOf({ photoComments: comments }, id).length;
+        const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, count && `댓글 ${count}개`, "사진 보기"].filter(Boolean).join(" ");
         return <TossPressable key={key} accessibilityLabel={a11yLabel}
-          style={{ width: "50%", padding: 6, paddingTop: 10 }} onPress={() => open(day)}>
+          style={{ width: "50%", padding: 6, paddingTop: 10 }} onPress={() => setSelected(id)}>
           <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
             <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
               <Picture id={entry.id} canDownload={canDownload}/>
+              {count > 0 && <View pointerEvents="none" style={{ ...row, gap: 4, position: "absolute", bottom: 6, right: 6,
+                backgroundColor: "rgba(30,35,31,0.78)", borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4 }}>
+                <Icon name="chatbubble-outline" size={14} color="white" />
+                <Text style={label(12, "white")}>{count}</Text>
+              </View>}
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <Text style={label(13, c.greenDark)}>{dayText}</Text>
@@ -169,7 +181,98 @@ function Album({ photos, view, canDownload, open }) {
         </TossPressable>;
       })}
     </View>
+    {index >= 0 && <Modal visible transparent accessibilityLabel="하루 한 장 사진과 댓글" animationType={reducedMotion() ? "none" : "fade"} onRequestClose={() => setSelected("")}>
+      <AlbumDetail {...{ photos, index, canDownload, comments, tools, open, setSelected }} />
+    </Modal>}
   </View>;
+}
+
+function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSelected }) {
+  const { day, owner, entry } = photos[index];
+  const id = photoId(entry);
+  const { setFocused, scrollProps } = useReplyScroll();
+  const { height, width } = useWindowDimensions();
+  const start = useRef(null);
+  const go = useCallback(delta => {
+    const next = photos[index + delta];
+    if (next) setSelected(photoId(next.entry));
+  }, [photos, index, setSelected]);
+  useEffect(() => {
+    if (!WEB) return;
+    const onKey = event => {
+      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
+          event.target.closest?.("input,textarea,[contenteditable=true]")) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        go(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go]);
+  const arrow = step => {
+    const prev = step < 0, disabled = !photos[index + step];
+    const name = prev ? "이전 사진" : "다음 사진";
+    const style = { ...center, width: 44, height: 44, opacity: disabled ? 0.24 : 1 };
+    const icon = <Icon name={prev ? "chevron-left" : "chevron-right"} size={20} color={c.greenDark} />;
+    // 마지막 사진에서도 키보드 포커스를 유지한다. 범위 밖 이동은 go가 무시한다.
+    if (WEB) return <button type="button" aria-label={name} aria-disabled={disabled} onClick={() => go(step)}
+      style={{ ...style, display: "flex", padding: 0, border: 0, borderRadius: 22, background: "transparent",
+        cursor: disabled ? "default" : "pointer" }}>{icon}</button>;
+    return <TossPressable accessibilityLabel={name} disabled={disabled} onPress={() => go(step)} style={style}>{icon}</TossPressable>;
+  };
+  const [year, month, date] = day.split("-").map(Number);
+  return <SafeAreaView style={{ flex: 1, backgroundColor: c.surface }}>
+    <View style={{ ...row, alignSelf: "center", width: "100%", maxWidth: 600, paddingHorizontal: 8, minHeight: 54 }}>
+      <TossPressable accessibilityLabel="앨범으로 돌아가기" onPress={() => setSelected("")} style={tapArea}>
+        <Icon name="close" size={22} />
+      </TossPressable>
+      <View style={{ ...row, flex: 1, justifyContent: "center", gap: 0 }}>
+        {arrow(-1)}
+        <Text accessibilityLiveRegion="polite" accessibilityLabel={`사진 ${photos.length}장 중 ${index + 1}번째`}
+          style={{ ...label(14), fontVariant: ["tabular-nums"] }}>{index + 1} / {photos.length}</Text>
+        {arrow(1)}
+      </View>
+      <TossPressable accessibilityLabel="이날 기록 열기" onPress={() => open(day)} style={tapArea}>
+        <Icon name="calendar" size={21} color={c.greenDark} />
+      </TossPressable>
+    </View>
+    <ScrollView key={id} {...scrollProps} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+      <View style={{ width: "100%", maxWidth: 560, alignSelf: "center", gap: 14 }}>
+        <View style={{ ...center, height: Math.min(560, width - 32, Math.max(180, height * 0.58)),
+          overflow: "hidden", borderRadius: 14, backgroundColor: c.surfaceTint, ...(WEB ? { touchAction: "pan-y pinch-zoom" } : {}) }}
+          onTouchStart={({ nativeEvent: e }) => {
+            const touch = e.touches[0];
+            const zoomed = WEB && window.visualViewport?.scale > 1;
+            start.current = !zoomed && e.touches.length === 1 ? { x: touch.pageX, y: touch.pageY } : null;
+          }}
+          onTouchCancel={() => { start.current = null; }}
+          onTouchEnd={({ nativeEvent: e }) => {
+            const from = start.current;
+            start.current = null;
+            const touch = e.changedTouches[0];
+            if (!from || !touch || e.touches.length) return;
+            const dx = touch.pageX - from.x, dy = touch.pageY - from.y;
+            if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.5)) go(dx < 0 ? 1 : -1);
+          }}>
+          <Picture id={entry.id} large canDownload={canDownload} />
+        </View>
+        <View style={{ gap: 7 }}>
+          <View style={{ ...row, flexWrap: "wrap" }}>
+            <Text style={label(18)}>{year}년 {month}월 {date}일</Text>
+            <Text style={label(13, c.greenDark)}>{ownerTitle(owner)}</Text>
+          </View>
+          {!!entry.place && <View style={{ ...row, gap: 5 }}>
+            <PlaceIcon size={14} color={c.inkSub} />
+            <Text style={{ ...label(14, c.inkSub), flex: 1 }}>{entry.place}</Text>
+          </View>}
+          {!!entry.note && <Text style={{ fontSize: 16, lineHeight: 24, color: c.ink }}>{entry.note}</Text>}
+        </View>
+        <Comments photo={id} who={owner || "미분류"} list={commentsOf({ photoComments: comments }, id)}
+          tools={{ ...tools, setFocused, album: true }} preview />
+      </View>
+    </ScrollView>
+  </SafeAreaView>;
 }
 
 function ownerTitle(owner) {
@@ -271,7 +374,7 @@ function useReplyScroll() {
 }
 
 // 댓글과 답글이 함께 쓰는 입력칸. target이 있으면 그 댓글의 답글이다.
-function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd, setFocused } }) {
+function CommentInput({ photo, who, target, focusReply, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd, setFocused, album } }) {
   const kind = target ? "답글" : "댓글", draftKey = target ? photo + "/reply" : photo;
   // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 글이 남도록 화면 전체의 보관함에도 적어 둔다.
   const [text, setText] = useState(() => drafts.get(draftKey)?.text || "");
@@ -279,16 +382,35 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
   const ready = !!text.trim();
   const [error, setError] = useState("");
   const inputRef = useRef(null);
+  const blurTimer = useRef(null);
   // 이름은 다른 입력칸에서도 고를 수 있다.
   const alert = author && error === NEED_AUTHOR ? "" : error;
   // 아이폰은 누른 순간에 바로 옮겨야 키보드가 열린다.
   useLayoutEffect(() => {
-    if (!target) return;
-    inputRef.current?.focus();
-    setFocused({ ref: inputRef });
-    // 남기기 버튼을 누르는 중에 여백이 사라지면 버튼이 손가락에서 벗어난다.
-    return () => setFocused(current => current?.ref === inputRef ? null : current);
-  }, [target, setFocused]);
+    if (!target && !album) return;
+    if (target && focusReply) {
+      inputRef.current?.focus();
+      setFocused({ ref: inputRef });
+    }
+    return () => {
+      clearTimeout(blurTimer.current);
+      setFocused(current => current?.ref === inputRef ? null : current);
+    };
+  }, [target, focusReply, setFocused, album]);
+
+  const focus = () => {
+    clearTimeout(blurTimer.current);
+    setEditing(true);
+    if (target || album) setFocused({ ref: inputRef });
+  };
+  const blur = () => {
+    setEditing(false);
+    if (!album) return;
+    // 바로 여백을 없애면 전송 버튼이 손가락에서 벗어날 수 있다.
+    blurTimer.current = setTimeout(() => {
+      setFocused(current => current?.ref === inputRef ? null : current);
+    }, 350);
+  };
 
   const type = value => {
     drafts.set(draftKey, { text: value, target });
@@ -332,7 +454,7 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
       borderWidth: 1.5, borderColor: editing ? c.green : c.line, backgroundColor: c.surface,
       ...webTransition("border-color", TIME.press) }}>
       <TextInput ref={inputRef} accessibilityLabel={`${who} ${kind}`} placeholder={kind + " 남기기"} placeholderTextColor={c.gray}
-        onFocus={() => { setEditing(true); if (target) setFocused({ ref: inputRef }); }} onBlur={() => setEditing(false)}
+        onFocus={focus} onBlur={blur}
         selectionColor={c.green} returnKeyType="send"
         value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
         style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "transparent", paddingLeft: 12, paddingRight: 6,
@@ -349,20 +471,26 @@ function CommentInput({ photo, who, target, onClose, tools: { author, chooseAuth
   </View>;
 }
 
-function Comments({ photo, who, list, tools }) {
+function Comments({ photo, who, list, tools, preview = false }) {
   const { drafts, onRemove } = tools, replyKey = photo + "/reply";
-  const [target, setTarget] = useState(() => drafts.get(replyKey)?.target || null);
+  // 사진을 다시 열 때 작성 중인 글은 복원하되, 직접 누른 경우에만 키보드를 연다.
+  const [target, setTarget] = useState(() => drafts.get(replyKey)?.text ? drafts.get(replyKey).target : null);
+  const [focusReply, setFocusReply] = useState(false);
   const [confirmId, setConfirmId] = useState("");
+  const [expanded, setExpanded] = useState(!preview || list.length <= 2 || !!target);
   // 처음부터 있던 댓글은 그대로 두고, 보는 동안 새로 달린 댓글만 움직인다.
   const [firstIds] = useState(() => new Set(list.map(comment => comment.id)));
   const replyTo = comment => {
+    setFocusReply(!!comment);
+    if (comment) setExpanded(true);
     // 다른 댓글로 옮겨도 쓰던 답글은 이어서 쓴다. 취소하면 버린다.
     if (comment) drafts.set(replyKey, { text: drafts.get(replyKey)?.text || "", target: comment }); else drafts.delete(replyKey);
     // 같은 댓글을 다시 눌러도 입력칸으로 돌아가도록 새 값으로 넣는다.
     setTarget(comment && { ...comment });
   };
 
-  const threads = groupComments(list);
+  const compact = !expanded && !target && list.length > 2;
+  const threads = compact ? previewThreads(list) : groupComments(list);
   const openRoot = target && rootOf(target.id);
   // 답글을 쓰는 사이 상대가 그 댓글을 지워도 쓰던 글을 남긴다.
   if (openRoot && !threads.some(t => t.id === openRoot)) threads.push({ id: openRoot, root: null, replies: [] });
@@ -397,13 +525,18 @@ function Comments({ photo, who, list, tools }) {
   return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
     <View style={{ ...row, flexWrap: "wrap" }}>
       <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
-      {!!list.length && !target && <Text style={{ fontSize: 12, color: c.inkSub }}>댓글을 누르면 답글을 쓸 수 있어요</Text>}
+      {preview && list.length > 2 && !target ? <TossPressable accessibilityLabel={compact ? "댓글 모두 보기" : "댓글 접기"}
+        accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
+        style={{ ...row, gap: 3, marginLeft: "auto", minHeight: 44 }}>
+        <Text style={label(13, c.greenDark)}>{compact ? "댓글 모두 보기" : "댓글 접기"}</Text>
+        <Icon name={compact ? "chevron-down" : "chevron-up"} size={14} color={c.greenDark} />
+      </TossPressable> : !!list.length && !target && <Text style={{ fontSize: 12, color: c.inkSub }}>댓글을 누르면 답글을 쓸 수 있어요</Text>}
     </View>
-    {threads.map(({ id, root, replies }) => <View key={id} style={{ gap: 6 }}>
-      {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>지운 댓글이에요.</Text>}
+    {threads.map(({ id, root, replies, hiddenBy }) => <View key={id} style={{ gap: 6 }}>
+      {root ? line(root) : <Text style={{ fontSize: 13, color: c.inkSub }}>{hiddenBy ? hiddenBy + "에게 답글" : "지운 댓글이에요."}</Text>}
       {!!replies.length && <View style={{ gap: 6, marginLeft: 10, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line }}>{replies.map(line)}</View>}
       {openRoot === id && <PageIn trigger={id} fadeOnly>
-        <CommentInput key={id} {...{ photo, who, target, tools }} onClose={() => replyTo(null)} />
+        <CommentInput key={id} {...{ photo, who, target, focusReply, tools }} onClose={() => replyTo(null)} />
       </PageIn>}
     </View>)}
     {!target && <CommentInput {...{ photo, who, tools }} />}
@@ -741,8 +874,8 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [recap, setRecap] = useState(null);
   const [drafts] = useState(() => new Map());
   const [commentDrafts] = useState(() => new Map());
-  // 저장하지 않은 글은 보고 있는 날짜 안에서만 지킨다.
-  useEffect(() => { drafts.clear(); commentDrafts.clear(); }, [date, recap, drafts, commentDrafts]);
+  // 댓글은 사진 번호별로 보관해 앨범과 달력을 오갈 때도 유지한다.
+  useEffect(() => { drafts.clear(); }, [date, recap, drafts]);
   // 댓글 작성자는 이 기기에서 마지막으로 고른 사람이다. 저장소를 못 써도 화면은 그대로 쓴다.
   const [author, setAuthor] = useState("");
   useEffect(() => {
@@ -1367,7 +1500,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           </View>
         </PageIn>}
       </View>
-      {recap && <PageIn trigger={prefix + view}><Album {...{ photos, view, canDownload, open }}/></PageIn>}
+      {recap && <PageIn trigger={prefix + view}><Album {...{ photos, view, canDownload, open, comments }} tools={commentTools}/></PageIn>}
       {!!conflictMsg && <PageIn trigger={conflictMsg}><Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text></PageIn>}
       {!recap && <PageIn trigger={date} skipFirst={recap === null} style={{ gap: 18 }}>{owners.flatMap(owner => {
         // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.

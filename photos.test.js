@@ -771,3 +771,20 @@ test("an old daily photo is saved with its upload time, or noon when uploaded on
   assert.equal(dailyTakenAt("2026-05-01", { id: "zzzzzzzz1", editOf: id }), "2026-05-01T18:30:05");
   assert.equal(dailyTakenAt("2026-05-01", { id: "p" }), "2026-05-01T12:00:00");
 });
+
+test("앨범 미리보기는 최신 두 글을 골라 숨긴 원댓글과 삭제된 원댓글을 구분한다", () => {
+  const { previewThreads } = require("./photos");
+  const root = { id: "a", at: 1, by: "세현" };
+  const other = { id: "b", at: 2, by: "장금" };
+  const reply = { id: "aRc", at: 3, by: "장금" };
+  const list = [reply, root, other];
+  const preview = previewThreads(list);
+  assert.equal(preview.length, 2);
+  assert.equal(preview[0].root, other);
+  assert.equal(preview[1].hiddenBy, "세현");
+  assert.deepEqual(preview[1].replies, [reply]);
+  assert.equal(previewThreads([other, reply])[1].hiddenBy, undefined);
+  assert.equal(previewThreads([root, reply])[0].root, root);
+  assert.deepEqual(previewThreads([]), []);
+  assert.deepEqual(list, [reply, root, other]);
+});
