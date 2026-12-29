@@ -1,5 +1,5 @@
 // 여행 사진을 찍은 순서대로 묶어 경로의 지점을 만든다.
-const { groupPhotos, formatReversePlace } = require("./photos");
+const { groupPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER } = require("./photos");
 const { locationOf, valid } = require("./route");
 const { savedPlaces } = require("./model");
 const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
@@ -68,7 +68,7 @@ function itineraryPhotoPlaces(trip) {
     .map((item, index) => ({
       key: item.savedPlaceKey ? itemKey(item) : item.id, row: i + "/" + index,
       name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null,
-      when: [`${i + 1}일차`, clock(item.time)].filter(Boolean).join(" · "),
+      when: [`${i + 1}일차`, clock(item.time)].filter(Boolean).join(" "),
     })));
 }
 
@@ -180,4 +180,10 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-module.exports = { spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };
+// 한 지점에 담긴 사진의 주인을 테이프 색 구분용으로 묶는다.
+function stopTapeOwner(photos) {
+  const owners = new Set((photos || []).map(photoOwner).filter(Boolean));
+  if (owners.size > 1) return TOGETHER_OWNER;
+  return owners.size === 1 ? [...owners][0] : "";
+}
+module.exports = { spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };

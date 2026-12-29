@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { theme, outline, cardShadow, CategoryStrip, TossPressable, TossButton, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
@@ -192,10 +192,10 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
                 <TossButton small title="장소 변경" icon="map-pin" onPress={() => setPanel("place")} />
               </PageIn>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TossPressable accessibilityLabel="사진 주인·날짜·장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
+                <TossPressable accessibilityLabel="사진 주인, 날짜, 장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
                   <Icon name="calendar" size={16} color="#FFFFFF" />
-                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day, startDate), time].filter(Boolean).join(" · ")}</Text>
+                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day, startDate), time].filter(Boolean).join(" / ")}</Text>
                   <Icon name={panel === "info" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
                 </TossPressable>
                 <RoundButton label="사진 저장" icon="download-outline" disabled={saving} onPress={save} />
@@ -349,12 +349,10 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
   </Sheet>;
 }
 
-export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove, onAssign, onDay }) {
+export default function PhotoAlbum({ trip, owner, view, mode = "모아보기", batch = false, onBatchChange, canDownload, onChange, onRemove, onAssign, onDay }) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
-  const [mode, setMode] = useState("모아보기");
-  const [batch, setBatch] = useState(false);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!notice) return;
@@ -362,7 +360,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
     return () => clearTimeout(timer);
   }, [notice]);
   const groups = useMemo(() => albumGroups(trip, owner, view), [trip, owner, view]);
-  if (batch && !groups.length) setBatch(false);
+  const closeBatch = () => onBatchChange?.(false);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
@@ -387,64 +385,14 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 20 }}>
-      {(groups.length > 0 || mode === "경로") && (
-        mode === "경로" ? (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <TossPressable
-              accessibilityLabel="모아보기로 돌아가기"
-              onPress={() => setMode("모아보기")}
-              hoverBg={theme.greenSoftHover}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                minHeight: 44,
-                paddingHorizontal: 13,
-                borderRadius: 12,
-                backgroundColor: theme.greenSoft,
-                ...outline,
-              }}
-            >
-              <Icon name="arrow-left" size={17} color={theme.greenDark} />
-              <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.greenDark }}>모아보기로</Text>
-            </TossPressable>
-          </View>
-        ) : (
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <TossPressable
-              accessibilityLabel="여행 경로 결산 보기"
-              onPress={() => { setBatch(false); setMode("경로"); }}
-              hoverBg="#F5CE5E"
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 7,
-                minHeight: 44,
-                paddingHorizontal: 14,
-                borderRadius: 12,
-                backgroundColor: theme.gold,
-                ...cardShadow,
-              }}
-            >
-              <Icon name="compass" size={19} color={theme.ink} />
-              <Text style={{ fontSize: 14, fontWeight: "800", color: theme.ink }}>경로로 보기</Text>
-              <View style={{ backgroundColor: "rgba(57,47,38,0.11)", borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: theme.ink }}>결산</Text>
-              </View>
-              <Icon name="chevron-right" size={15} color={theme.ink} />
-            </TossPressable>
-            <TossButton small title="선택" onPress={() => { setNotice(""); setBatch(true); }} />
-          </View>
-        )
-      )}
       {!groups.length && empty}
-      {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
-      {batch && mode === "모아보기" && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
-        onDay={(ids, day, title) => { onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0)); setNotice(`사진 ${ids.length}장 · ${title}`); }}
+      {!!notice && !batch && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
+      {batch && mode === "모아보기" && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={closeBatch}
+        onDay={(ids, day, title) => { onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0)); setNotice(`사진 ${ids.length}장 (${title})`); }}
         onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
         onAssign={(ids, stop, name) => {
           onAssign(ids, stop);
-          setNotice(`사진 ${ids.length}장 · ${name}`);
+          setNotice(`사진 ${ids.length}장 (${name})`);
         }} />}
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
       {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}

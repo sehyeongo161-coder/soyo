@@ -174,7 +174,7 @@ export default function MapHome({
               numberOfLines={1}
               style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}
             >
-              {pin ? "전체 장소" : trip.name + " · " + (day + 1) + "일차"}
+              {pin ? "전체 장소" : trip.name + " " + (day + 1) + "일차"}
             </Text>
           </TossPressable>
         </View>
@@ -252,7 +252,7 @@ export default function MapHome({
                 numberOfLines={1}
                 style={{ fontSize: 12, color: theme.inkSub }}
               >
-                {candidate ? candidate.type : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" · ")}
+                {candidate ? candidate.type : [item.time || "시간 미정", item.type, item.address].filter(Boolean).join(" / ")}
               </Text>
             </View>
           </TossPressable>
@@ -296,7 +296,7 @@ export default function MapHome({
             }}
           />
           <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
-            {day + 1}일차 · 일정 {route.length}곳
+            {day + 1}일차 일정 {route.length}곳
           </Text>
         </MapCaption>
       )}

@@ -412,7 +412,7 @@ const commentTime = at => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-const NEED_AUTHOR = "누가 쓰는지 세현·장금 중에 먼저 골라 주세요.";
+const NEED_AUTHOR = "누가 쓰는지 세현이나 장금 중에 먼저 골라 주세요.";
 
 // 이미 보이는 입력칸은 그대로 두고, 키보드에 가려진 만큼만 이동한다.
 function useReplyScroll() {

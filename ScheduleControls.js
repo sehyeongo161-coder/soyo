@@ -100,7 +100,7 @@ export function CategoryPicker({ options, value, onChange, field }) {
 }
 
 export function TransferRow({ from, to, transfer, onPress }) {
-  const label = transfer ? `${transfer.mode} · ${transfer.minutes}분` : "이동 설정";
+  const label = transfer ? `${transfer.mode} ${transfer.minutes}분` : "이동 설정";
   const palette = transfer ? getCategoryStyle(transfer.mode) : null;
   return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 68, gap: 8 }}>
     <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#B1906A", minHeight: 32 }} />

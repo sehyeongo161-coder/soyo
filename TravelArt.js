@@ -159,7 +159,7 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
             <Text numberOfLines={1} style={{...display,fontSize:small?21:25,flexShrink:1}}>{trip?.name||"새 여행 만들기"}</Text>
             {trip&&trip.basic?.travelDate&&<Text numberOfLines={1} style={{fontSize:12,fontWeight:"900",color:c.danger}}>{metrics.ddayLabel}</Text>}
           </View>
-          <Text style={{fontSize:12,color:c.inkSub,fontWeight:"700"}}>{trip?[trip.basic?.travelDate?.replace(/-/g,".")||"날짜 미정",metrics.duration,(trip.basic?.people||2)+"명"].join(" · "):"어디로 떠날까요?"}</Text>
+          <Text style={{fontSize:12,color:c.inkSub,fontWeight:"700"}}>{trip?[trip.basic?.travelDate?.replace(/-/g,".")||"날짜 미정",metrics.duration,(trip.basic?.people||2)+"명"].join(" / "):"어디로 떠날까요?"}</Text>
           {trip&&<View style={{...row,borderTopWidth:1,borderStyle:"dashed",borderColor:c.line,paddingTop:6,gap:4,marginTop:3}}>
             <AppIcon name="map-pin" size={13} color={c.greenDark}/>
             <Text numberOfLines={1} style={{flex:1,fontSize:12,fontWeight:"600",color:c.inkSub}}>{metrics.isCompleted ? "여행 기록 보기" : [metrics.nextTime,metrics.nextPlace].filter(Boolean).join("  ")||"일정 보기"}</Text>

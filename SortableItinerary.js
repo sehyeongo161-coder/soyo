@@ -34,7 +34,7 @@ function DragHandle({ label, start, move, finish, cancel, shift, active }) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const icon = <Icon name="reorder-three-outline" size={21} color={active ? "#195951" : "#978263"} />;
   if (web) return <div role="button" tabIndex={0} aria-label={label + " 순서 변경"}
-    aria-roledescription="드래그 손잡이" title="길게 누른 뒤 드래그 · 키보드 위/아래 화살표로 이동"
+    aria-roledescription="드래그 손잡이" title="길게 누른 뒤 드래그하거나 키보드 위/아래 화살표로 이동"
     style={{ width: 40, minHeight: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
     onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY, e.clientX); }}
     onPointerMove={(e) => update(e.clientY, e.clientX)} onPointerUp={() => end()}

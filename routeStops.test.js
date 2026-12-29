@@ -93,10 +93,10 @@ test("앨범의 시간대 경계와 자정, 시간 미상, 날짜별 필터를 �
   const t = trip(times.map((time, i) => shot(String(i), time, { owner: "세현" })).reverse());
   t.photos.push(shot("other", "08:00", { day: 2, owner: "장금" }));
   const [g] = albumGroups(t, "세현", 1);
-  assert.deepEqual(g.periods.map(p => p.label), ["밤 · 00:00–05:59", "아침 · 06:00–10:59", "낮 · 11:00–16:59", "저녁 · 17:00–20:59", "밤 · 21:00–23:59", "시간 미상"]);
+  assert.deepEqual(g.periods.map(p => p.label), ["밤 00:00~05:59", "아침 06:00~10:59", "낮 11:00~16:59", "저녁 17:00~20:59", "밤 21:00~23:59", "시간 미상"]);
   assert.deepEqual(g.photos.map(p => p.id), times.map((_, i) => String(i)));
   assert.equal(albumGroups(t, "세현", 2).length, 0);
-  assert.deepEqual(albumGroups(t, "전체", 2)[0].periods.map(p => p.label), ["아침 · 08:00"]);
+  assert.deepEqual(albumGroups(t, "전체", 2)[0].periods.map(p => p.label), ["아침 08:00"]);
 });
 
 test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경로는 촬영 순서를 유지한다", () => {
@@ -106,8 +106,9 @@ test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경�
   assert.deepEqual(groupPhotos(t)[0].photos.map(p => p.id), ["a", "b"]);
 });
 
-test("여행 사진 전체 모아보기는 시간대 안에서 세현·장금·미분류 순으로 나눈다", () => {
+test("여행 사진 전체 모아보기는 시간대 안에서 세현, 장금, 미분류 순으로 나눈다", () => {
   const { ownerSections } = require("./photos");
+  const { stopTapeOwner } = require("./routeStops");
   const list = [
     shot("j1", "09:00", { owner: "장금" }),
     shot("s1", "09:05", { owner: "세현" }),
@@ -122,6 +123,11 @@ test("여행 사진 전체 모아보기는 시간대 안에서 세현·장금·�
     ["미분류", ["u1"]],
   ]);
   assert.deepEqual(ownerSections([shot("j1", "09:00", { owner: "장금" })]).map(s => s.label), ["장금"]);
+  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" })]), "세현");
+  assert.equal(stopTapeOwner([shot("j1", "09:00", { owner: "장금" })]), "장금");
+  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" }), shot("j1", "09:05", { owner: "장금" })]), "함께");
+  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" }), shot("u1", "09:05")]), "세현");
+  assert.equal(stopTapeOwner([shot("u1", "09:05")]), "");
 });
 
 test("사진 장소 선택은 일차와 무관하게 장소 탭만 표시하고 예전 지정은 유지한다", () => {
@@ -139,7 +145,7 @@ test("사진 장소 선택은 일차와 무관하게 장소 탭만 표시하고 
   assert.deepEqual(photoPlaces(trip([]), 1), []);
 });
 
-test("사진 일정 탭은 일차·시각 순으로 이동을 빼고 이름과 주소를 검색한다", () => {
+test("사진 일정 탭은 일차와 시각 순으로 이동을 빼고 이름과 주소를 검색한다", () => {
   const { itineraryPhotoPlaces, filterPhotoPlaces } = require("./routeStops");
   const t = nearby([]);
   t.days[0].items.reverse();
@@ -148,7 +154,7 @@ test("사진 일정 탭은 일차·시각 순으로 이동을 빼고 이름과 �
   assert.deepEqual(places.map(x => x.name), ["사성암", "화엄사", "아침 식사", "BOOK Cafe"]);
   assert.equal(places[0].key, "saved:places:a");
   assert.equal(places[1].key, "i2");
-  assert.equal(places[2].when, "2일차 · 09:00");
+  assert.equal(places[2].when, "2일차 09:00");
   assert.equal(places[3].when, "2일차");
   for (const query of ["구례 읍123", "bookcAfe"]) assert.deepEqual(filterPhotoPlaces(places, query), [places[3]]);
   assert.deepEqual(filterPhotoPlaces(places, "버스"), []);

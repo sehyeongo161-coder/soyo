@@ -313,7 +313,7 @@ export default function TravelCalendarPanel({
         end,
         subtitle: [t.province, dayCount === 1 ? "당일치기" : `${dayCount - 1}박 ${dayCount}일`, `일정 ${itemCount}곳`]
           .filter(Boolean)
-          .join(" · "),
+          .join(" / "),
         statusLabel: isCompleted ? "다녀왔어요" : "예정",
         bg: `${regionColor}1A`,
         textColor: regionColor,
@@ -358,7 +358,7 @@ export default function TravelCalendarPanel({
             note,
             subtitle: [province, duration, spots.length ? spots.join(", ") : note || "발자취 기록"]
               .filter(Boolean)
-              .join(" · "),
+              .join(" / "),
             statusLabel: "발자취",
             bg: `${regionColor}1A`,
             textColor: regionColor,
@@ -502,7 +502,7 @@ export default function TravelCalendarPanel({
         </View>
       )}
 
-      {/* 발자취 상세 팝업 (다녀온 곳 · 메모 확인) */}
+      {/* 발자취 상세 팝업 (다녀온 곳, 메모 확인) */}
       <Sheet
         visible={!!activeVisit}
         onClose={() => setActiveVisit(null)}
@@ -548,7 +548,7 @@ export default function TravelCalendarPanel({
                     <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
                       {[activeVisit.province, formatRange(activeVisit.start, activeVisit.end), activeVisit.duration]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(" / ")}
                     </Text>
                   </View>
                 </View>

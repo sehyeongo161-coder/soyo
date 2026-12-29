@@ -257,7 +257,7 @@ export default function PlaceInfoPopup({
 
   const subtitleParts = isItem
     ? [
-        `${day + 1}일차${target?.index != null ? ` · ${target.index + 1}번째` : ""}`,
+        `${day + 1}일차${target?.index != null ? ` ${target.index + 1}번째` : ""}`,
         data.time || "시간 미정",
         type,
       ]
@@ -387,7 +387,7 @@ export default function PlaceInfoPopup({
                 )}
               </View>
               <Text style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark }}>
-                {subtitleParts.join(" · ")}
+                {subtitleParts.join(" / ")}
               </Text>
             </View>
             <TossPressable
@@ -464,7 +464,7 @@ export default function PlaceInfoPopup({
               ))}
             </View>
 
-            {/* 장소 정보 상세 리스트 (주소 · 시간 · 위치) */}
+            {/* 장소 정보 상세 리스트 (주소, 시간, 위치) */}
             <View
               style={{
                 backgroundColor: theme.surfaceTint,
@@ -534,8 +534,8 @@ export default function PlaceInfoPopup({
                 <Icon name={isItem ? "clock" : "tag"} size={16} color={theme.inkSub} />
                 <Text style={{ flex: 1, fontSize: 13.5, color: theme.ink }}>
                   {isItem
-                    ? `${data.time || "방문 시간 미정"}${data.duration ? ` · ${data.duration}` : ""}`
-                    : `${type} · ${hasPin ? "지도에 표시됨" : "위치 미정"}`}
+                    ? `${data.time || "방문 시간 미정"}${data.duration ? ` (${data.duration})` : ""}`
+                    : `${type} (${hasPin ? "지도에 표시됨" : "위치 미정"})`}
                 </Text>
               </View>
             </View>

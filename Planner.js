@@ -217,8 +217,8 @@ function SelectForRemoval({ trip, day, category, records, onRemove }) {
       key: places ? x.savedPlaceKey : x.id,
       name: places ? x.name : x.place,
       type: x.type,
-      detail: places ? [x.type, x.address || x.memo].filter(Boolean).join(" · ")
-        : [index + 1 + "번째", x.time || "시간 미정", x.memo].filter(Boolean).join(" · "),
+      detail: places ? [x.type, x.address || x.memo].filter(Boolean).join(" / ")
+        : [index + 1 + "번째", x.time || "시간 미정", x.memo].filter(Boolean).join(" / "),
       locked: days.length ? days.map(n => n + "일차").join(", ") + " 일정에 포함" : "",
     };
   }) : [];
@@ -266,7 +266,7 @@ function SelectForRemoval({ trip, day, category, records, onRemove }) {
           const style = { ...row, gap: 10, padding: 10, minHeight: 60, marginBottom: 4, borderRadius: 12 };
           return confirm || r.locked ? <View key={r.key} style={style}>{content}</View> :
             <TossPressable key={r.key} accessibilityRole="checkbox" accessibilityState={{ checked }}
-              accessibilityLabel={[r.name, r.detail].filter(Boolean).join(" · ")} onPress={() => toggle(r.key)}
+              accessibilityLabel={[r.name, r.detail].filter(Boolean).join(", ")} onPress={() => toggle(r.key)}
               style={{ ...style, backgroundColor: checked ? theme.greenSoft : theme.surface }}>
               {content}
               <Icon name={checked ? "check-circle" : "circle"} size={22} color={checked ? theme.greenDark : theme.gray} />
@@ -346,6 +346,8 @@ function Planner() {
   const t = all.find(x => x.id === data?.selectedId) || all[0];
   const photoDays = React.useMemo(() => t && mode === "사진" ? dayViews(t, photoView) : [], [t, mode, photoView]);
   const [photoDayView, setPhotoDayView] = useState("all");
+  const [photoAlbumMode, setPhotoAlbumMode] = useState("모아보기");
+  const [photoBatch, setPhotoBatch] = useState(false);
   const [photoWait, setPhotoWait] = useState("idle");
   const [uploads, setUploads] = useState(NO_UPLOADS);
   const photosOnline = cloud.supported && cloud.ready && cloud.access === "open";
@@ -555,6 +557,8 @@ function Planner() {
     setEditingChecklist(false);
     setExpenseScope("day");
     setPhotoDayView("all");
+    setPhotoAlbumMode("모아보기");
+    setPhotoBatch(false);
     if (initialMode === "사진") setPhotoView(ALL_PHOTOS);
     D(0);
     P(0);
@@ -645,6 +649,8 @@ function Planner() {
         }));
         focusOn(null);
         setMobileMap(false);
+        setPhotoAlbumMode("모아보기");
+        setPhotoBatch(false);
         D(0);
         P(0);
         M("일정");
@@ -654,6 +660,8 @@ function Planner() {
       removePhotos(tripPhotos(t).map(p => p.id)).catch(() => {});
       focusOn(null);
       setMobileMap(false);
+      setPhotoAlbumMode("모아보기");
+      setPhotoBatch(false);
       D(0);
       P(2);
       set(current => {
@@ -691,6 +699,8 @@ function Planner() {
     set(current => ({ ...current, selectedId: next.id, destinations: [next, ...current.destinations] }));
     focusOn(null);
     setMobileMap(false);
+    setPhotoAlbumMode("모아보기");
+    setPhotoBatch(false);
     D(0);
     P(0);
     M("일정");
@@ -698,7 +708,7 @@ function Planner() {
   }
   function editTransfer(from, to) {
     const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
-    open("이동 설정", [["mode", "교통수단", transportModes], ["minutes", "이동 시간 (분) · 예: 15, 55~70", "text"]],
+    open("이동 설정", [["mode", "교통수단", transportModes], ["minutes", "이동 시간 (분, 예: 15, 55~70)", "text"]],
       existing ? { ...existing, minutes: String(existing.minutes) } : { mode: "도보", minutes: "10" }, (v) => {
         const rawMin = String(v.minutes ?? "").trim();
         const single = rawMin.match(/^(\d{1,4})$/);
@@ -862,10 +872,10 @@ function Planner() {
     })}
   </CategoryStrip>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
-  const subtitle = [dateRangeLabel, b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
+  const subtitle = [dateRangeLabel, b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" / ");
   const compactRange = width < 370 && dayDates[0] && dayDates[0].y === dayDates.at(-1)?.y;
-  const mobileRange = compactRange ? dateRangeLabel.slice(5).replace(" ~ ", "–") : dateRangeLabel;
-  const mobileSubtitle = [mobileRange, duration(t)].filter(Boolean).join(" · ");
+  const mobileRange = compactRange ? dateRangeLabel.slice(5).replace(" ~ ", "~") : dateRangeLabel;
+  const mobileSubtitle = [mobileRange, duration(t)].filter(Boolean).join(" / ");
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
     notes: t.notes
   }, v => patch(v));
@@ -971,7 +981,7 @@ function Planner() {
       const target = findTrip();
       if (!target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
       if (failed.length) setRetryBatch({ files: failed, tripId: t.id, day: destinationDay, owner });
-      N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
+      N((latestData.current.selectedId === t.id ? "" : `[${t.name} 여행] `) + addedMessage(target, added, failures));
     } finally {
       importing.current = false;
       markProgress(null);
@@ -984,7 +994,7 @@ function Planner() {
     removePhotos(ids).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removeTripPhotos}
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} onBatchChange={setPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
     onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
       if (allVisible && albumDay !== "all") setPhotoDayView(day ?? "all");
@@ -1250,10 +1260,12 @@ function Planner() {
   // 사진은 넓게 보도록 지도를 함께 두지 않는다.
   const showMapForMode = mode !== "사진" && (isDesktop ? mapVisible : mobileMap);
   const packed = mode === "준비물" ? t.checklist.filter(x => x.checked).length : 0;
+  const ownerPhotoCount = mode === "사진" ? photosOf(t, photoView).length : 0;
+  const visiblePhotoCount = mode === "사진" ? (photoDays.find(d => d.view === albumDay)?.count || 0) : 0;
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <TripTabs key={isDesktop?"wide":width<380?"small":"regular"} mode={mode} gap={isDesktop?16:width<380?8:12}
-        select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);}}/>
+        select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);if(tab!=="사진")setPhotoBatch(false);}}/>
       {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg={showMapForMode ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
         <Icon name="map" size={21} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
@@ -1262,20 +1274,63 @@ function Planner() {
     </View>
     {mode === "사진" ? <View style={{gap:8}}>
       <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
-      <CategoryStrip gap={7} prevLabel="이전 날짜" nextLabel="다음 날짜">
-        {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
-          hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
-          <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
-          <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
-        </TossPressable>)}
-      </CategoryStrip>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <CategoryStrip gap={7} prevLabel="이전 날짜" nextLabel="다음 날짜" style={{ flex: 1, minWidth: 0 }}>
+          {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
+            hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
+            <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
+            <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
+          </TossPressable>)}
+        </CategoryStrip>
+        {(ownerPhotoCount > 0 || photoAlbumMode === "경로") && (
+          <TossPressable
+            accessibilityLabel={photoAlbumMode === "경로" ? "모아보기로 돌아가기" : "경로로 보기"}
+            onPress={() => {
+              setPhotoBatch(false);
+              setPhotoAlbumMode(v => v === "경로" ? "모아보기" : "경로");
+            }}
+            hoverBg={photoAlbumMode === "경로" ? theme.greenSoftHover : "#F5CE5E"}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              minHeight: 38,
+              paddingHorizontal: width < 360 ? 10 : 12,
+              borderRadius: 11,
+              backgroundColor: photoAlbumMode === "경로" ? theme.greenSoft : theme.gold,
+              ...outline,
+              flexShrink: 0,
+            }}
+          >
+            <Icon name={photoAlbumMode === "경로" ? "arrow-left" : "compass"} size={16} color={photoAlbumMode === "경로" ? theme.greenDark : theme.ink} />
+            <Text style={txt(12.5, "800", photoAlbumMode === "경로" ? theme.greenDark : theme.ink)}>
+              {photoAlbumMode === "경로" ? "모아보기" : "경로로 보기"}
+            </Text>
+          </TossPressable>
+        )}
+      </View>
       {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 사진을 기다리고 있어요. iCloud 원본은 시간이 더 걸릴 수 있어요." : "사진을 고른 뒤 체크는 한 번만 눌러 주세요. 휴대폰이 사진을 준비하는 동안 기다려 주세요."}</Text>}
       {photoJob && <ProgressBar ratio={photoJob.done / photoJob.total} height={5} trackColor={theme.line} />}
       {retryBatch?.tripId === t.id && !photoJob && photoWait === "idle" && <View style={row}>
         <TossButton small title={`실패한 ${retryBatch.files.length}장 다시 담기`} onPress={() => addPhotos(retryBatch.owner, retryBatch)} style={{ flex: 1 }} />
         <TossButton small title="닫기" onPress={() => setRetryBatch(null)} />
       </View>}
-      <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
+      <View style={space}>
+        <Text style={{ ...txt(13,"600",theme.inkSub), flex: 1 }}>
+          사진 {ownerPhotoCount}장{albumDay !== "all" && albumDay > 0 ? ` (지금 추가하면 ${albumDay}일차에 담겨요)` : ""}{uploads.pending > 0 && !uploads.error ? `, ${uploads.pending}장 올리는 중` : ""}
+        </Text>
+        {photoAlbumMode === "모아보기" && visiblePhotoCount > 0 && (
+          <TossPressable
+            accessibilityLabel="사진 여러 장 선택"
+            onPress={() => setPhotoBatch(true)}
+            hoverBg={theme.greenSoftHover}
+            style={{ ...row, gap: 4, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: theme.greenSoft }}
+          >
+            <Icon name="check-square" size={14} color={theme.greenDark} />
+            <Text style={txt(12, "700", theme.greenDark)}>선택</Text>
+          </TossPressable>
+        )}
+      </View>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text>
@@ -1293,7 +1348,7 @@ function Planner() {
       </TossPressable>}
     </View> : dayPicker}
     {mode === "일정" && <View style={{ ...space, flexWrap: "wrap" }}>
-      <Text style={txt(12,"500",theme.inkSub)}>{items.length ? `일정 ${items.length}곳 · 지도 ${items.filter(x=>locationOf(t,x)).length}곳` : ""}</Text>
+      <Text style={txt(12,"500",theme.inkSub)}>{items.length ? `일정 ${items.length}곳, 지도 ${items.filter(x=>locationOf(t,x)).length}곳` : ""}</Text>
       <View style={{flexDirection:"row",alignItems:"center",gap:4,flexWrap:"wrap"}}>
         <SelectForRemoval key={t.id + ":" + safeDay} trip={t} day={safeDay} records={items}
           onRemove={ids => { patch(x => removeSelectedItems(x, safeDay, ids)); if (ids.includes(focus?.id)) focusOn(null); }} />

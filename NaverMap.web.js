@@ -63,6 +63,6 @@ export default function NaverMap({children,onPick,onSelect,...options}){
   return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback)}
  },[config,failed,enabled])
  if(!enabled)return children
- if(failed||unavailable)return <div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column'}}><div role="status" style={{padding:4,fontSize:12,color:'#974721',background:'#FFF3CE'}}>네이버 지도 연결 실패 · 기본 지도 사용 중</div><div style={{flex:1,minHeight:0}}>{children}</div></div>
+ if(failed||unavailable)return <div style={{width:'100%',height:'100%',display:'flex',flexDirection:'column'}}><div role="status" style={{padding:4,fontSize:12,color:'#974721',background:'#FFF3CE'}}>네이버 지도 연결 실패 (기본 지도 사용 중)</div><div style={{flex:1,minHeight:0}}>{children}</div></div>
  return <div ref={root} className="soyo-naver-warm" aria-label="네이버 지도" style={{width:'100%',height:'100%'}}/>
 }

@@ -48,7 +48,7 @@ map.on('dragstart',()=>{userMoved=true})
 map.on('zoomstart',()=>{if(!inFit)userMoved=true})
 map.setView(center,zoom)
 fit()
-map.attributionControl.addAttribution('<a target="_blank" href="https://openfreemap.org">OpenFreeMap</a> · © <a target="_blank" href="https://openmaptiles.org/">OpenMapTiles</a> · © <a target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+map.attributionControl.addAttribution('<a target="_blank" href="https://openfreemap.org">OpenFreeMap</a> | © <a target="_blank" href="https://openmaptiles.org/">OpenMapTiles</a> | © <a target="_blank" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
 try{
 const layer=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attributionControl:false,interactive:false}).addTo(map)
 const glMap=layer.getMaplibreMap&&layer.getMaplibreMap()

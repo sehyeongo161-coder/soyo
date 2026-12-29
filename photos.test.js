@@ -38,13 +38,13 @@ test("photos follow the trip dates unless a day was chosen by hand",()=>{
 });
 test("groups run in day order with undated photos last",()=>{
  const g=groupPhotos(trip([{id:"u",addedAt:1},{id:"d2",takenAt:"2026-05-04T09:00:00"},{id:"late",takenAt:"2026-05-03T19:00:00"},{id:"early",takenAt:"2026-05-03T08:00:00"}]));
- assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 · 5.3 일",["early","late"]],["2일차 · 5.4 월",["d2"]],["날짜 미정",["u"]]]);
+ assert.deepEqual(g.map(x=>[x.label,x.photos.map(p=>p.id)]),[["1일차 5.3 일",["early","late"]],["2일차 5.4 월",["d2"]],["날짜 미정",["u"]]]);
 });
 test("without a trip date the first shot is day 1, and out-of-range dates get their own group",()=>{
  const shots=[{id:"b",takenAt:"2026-05-04T09:00:00"},{id:"a",takenAt:"2026-05-03T09:00:00"},{id:"far",takenAt:"2026-05-09T09:00:00"},{id:"n"},{id:"by-hand",takenAt:"2026-05-09T09:00:00",day:0}];
  const shape=t=>groupPhotos(t).map(g=>[g.label,g.photos.map(p=>p.id)]);
- assert.deepEqual(shape(trip(shots,"")),[["1일차 · 5.3 일",["a"]],["2일차 · 5.4 월",["b"]],["5.9 토 · 여행 기간 밖",["far"]],["날짜 미정",["by-hand","n"]]]);
- assert.deepEqual(shape(trip(shots,"2026-05-04")).map(x=>x[0]),["1일차 · 5.4 월","5.3 일 · 여행 기간 밖","5.9 토 · 여행 기간 밖","날짜 미정"]);
+ assert.deepEqual(shape(trip(shots,"")),[["1일차 5.3 일",["a"]],["2일차 5.4 월",["b"]],["5.9 토 (여행 기간 밖)",["far"]],["날짜 미정",["by-hand","n"]]]);
+ assert.deepEqual(shape(trip(shots,"2026-05-04")).map(x=>x[0]),["1일차 5.4 월","5.3 일 (여행 기간 밖)","5.9 토 (여행 기간 밖)","날짜 미정"]);
 });
 test("a file date is used only inside a fixed trip period",()=>{
  const p={id:"a",savedAt:"2026-05-04T10:00:00"};
@@ -73,13 +73,13 @@ test("changing the owner on one device and the day on the other keeps both",()=>
 });
 test("adding always reports where photos went and why any failed",()=>{
  const t=trip([]),s=(id,takenAt)=>({id,takenAt,owner:"세현"});
- assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 · 5.3 일 1장, 날짜 미정 1장)");
+ assert.equal(addedMessage(t,[s("a","2026-05-03T01:00:00"),s("b")],[]),"세현 사진 2장을 담았어요. (1일차 5.3 일 1장, 날짜 미정 1장)");
  assert.match(addedMessage(t,[],["open"]),/^1장은 담지 못했어요. .*JPG/);
  assert.match(addedMessage(t,[s("a")],["?","store"]),/1장을 담았어요[^]*2장은 담지 못했어요/);
 });
 test("the added notice matches where the album really puts photos without a trip date",()=>{
  const added=[{id:"a",owner:"세현",takenAt:"2026-05-03T10:00:00"},{id:"b",owner:"세현",savedAt:"2026-05-03T12:00:00"}],t=trip([],"");
- assert.match(addedMessage(t,added,[]),/1일차 · 5\.3 일 1장, 날짜 미정 1장/);
+ assert.match(addedMessage(t,added,[]),/1일차 5\.3 일 1장, 날짜 미정 1장/);
  assert.deepEqual(groupPhotos({...t,photos:added}).map(g=>g.photos.length),[1,1]);
 });
 test("a photo deleted before upload is uploaded if a merge brings it back, else erased",()=>{

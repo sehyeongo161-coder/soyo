@@ -382,7 +382,7 @@ function photoDay(trip, photo, start = albumStart(trip)) {
 const shortDate = ms => { const d = new Date(ms); return `${d.getUTCMonth() + 1}.${d.getUTCDate()} ${WEEKDAYS[d.getUTCDay()]}`; };
 function dayLabel(trip, day, start = albumStart(trip)) {
   if (!day) return "날짜 미정";
-  return start ? `${day}일차 · ${shortDate(Date.parse(start) + (day - 1) * DAY)}` : `${day}일차`;
+  return start ? `${day}일차 ${shortDate(Date.parse(start) + (day - 1) * DAY)}` : `${day}일차`;
 }
 // view는 "all", 일차 번호, 0(날짜 미정과 여행 기간 밖) 중 하나다.
 function groupPhotos(trip, owner = ALL_PHOTOS, view = "all", start = albumStart(trip)) {
@@ -395,7 +395,7 @@ function groupPhotos(trip, owner = ALL_PHOTOS, view = "all", start = albumStart(
     const key = day ? "day" + day : outside || "none";
     if (!groups.has(key)) groups.set(key, {
       key, day, photos: [], order: day ? "1" + String(day).padStart(4, "0") : outside ? "2" + outside : "3",
-      label: outside ? `${shortDate(Date.parse(outside))} · 여행 기간 밖` : dayLabel(trip, day, start),
+      label: outside ? `${shortDate(Date.parse(outside))} (여행 기간 밖)` : dayLabel(trip, day, start),
     });
     groups.get(key).photos.push(photo);
   }
@@ -420,7 +420,7 @@ function periodLabel(photos) {
   const first = photos[0].takenAt.slice(11, 16);
   const name = ["밤", "아침", "낮", "저녁", "밤"][index];
   const last = photos[photos.length - 1].takenAt.slice(11, 16);
-  return name + " · " + (first === last ? first : first + "–" + last);
+  return name + " " + (first === last ? first : first + "~" + last);
 }
 
 function albumGroups(trip, owner, view) {

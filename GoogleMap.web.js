@@ -42,7 +42,7 @@ export default function GoogleMap({children,onPick,onSelect,...options}){
  },[enabled,failed]);
  useEffect(()=>{adapter.current?.update(JSON.parse(config))},[config]);
  if(!enabled||failed||unavailable)return <div style={{height:"100%",display:"flex",flexDirection:"column"}}>
-   <div role="status" style={{fontSize:12,padding:4,background:"#FFF3CE",color:"#392F26"}}>기본 지도 사용 중 · <a style={{color:"#195951",fontWeight:700}} href={external} target="_blank" rel="noreferrer">Google 지도에서 보기</a></div>
+   <div role="status" style={{fontSize:12,padding:4,background:"#FFF3CE",color:"#392F26"}}>기본 지도 사용 중 (<a style={{color:"#195951",fontWeight:700}} href={external} target="_blank" rel="noreferrer">Google 지도에서 보기</a>)</div>
    <div style={{flex:1,minHeight:0}}>{children}</div>
  </div>;
  return <div style={{position:"relative",width:"100%",height:"100%"}}>

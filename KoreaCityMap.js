@@ -506,7 +506,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
         }}
       >
         <Text style={{ fontSize: 11, color: theme.gray, fontWeight: "600" }}>
-          끌어서 이동 · 두 손가락이나 휠로 확대
+          끌어서 이동, 두 손가락이나 휠로 확대
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <TossPressable
@@ -551,7 +551,7 @@ function InteractiveMapViewport({ height, isFull, suppressClickRef, hoverTooltip
             <Text style={{ fontSize: 14, fontWeight: "700", color: theme.ink }}>−</Text>
           </TossPressable>
           <TossPressable
-            accessibilityLabel="지도 위치·배율 초기화"
+            accessibilityLabel="지도 위치와 배율 초기화"
             hitSlop={6}
             onPress={resetCenter}
             hoverBg="#F4E9D3"
@@ -829,7 +829,7 @@ export default function KoreaCityMap({
     const text =
       hoveredCity.province === hoveredCity.city
         ? hoveredCity.city
-        : `${hoveredCity.province} · ${hoveredCity.city}`;
+        : `${hoveredCity.province} ${hoveredCity.city}`;
     return {
       text,
       statusColor: isVisited ? theme.green : isPlanned ? theme.coral : theme.surface,
@@ -1078,12 +1078,12 @@ export default function KoreaCityMap({
             <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>
               {selectedCity.province === selectedCity.city
                 ? selectedCity.city
-                : `${selectedCity.province} · ${selectedCity.city}`}
+                : `${selectedCity.province} ${selectedCity.city}`}
             </Text>
             <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
               {(() => {
                 const { visited = 0, planned = 0 } = selectedTripInfo || {};
-                return [visited ? `방문 ${visited}회` : "미방문", planned ? `예정 ${planned}건` : ""].filter(Boolean).join(" · ");
+                return [visited ? `방문 ${visited}회` : "미방문", planned ? `예정 ${planned}건` : ""].filter(Boolean).join(", ");
               })()}
             </Text>
           </View>
@@ -1101,7 +1101,7 @@ export default function KoreaCityMap({
         {provinceCities.length > 1 && !isEditingSelected && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
-              {choosingCity ? "방문한 시·군을 선택해 주세요" : "시·군별 기록"}
+              {choosingCity ? "방문한 시/군을 선택해 주세요" : "시/군별 기록"}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator key={province + (selectedId || "")}
               contentContainerStyle={{gap: 5,paddingBottom:5}}>
@@ -1195,7 +1195,7 @@ export default function KoreaCityMap({
                       >
                         {[tr.basic?.travelDate ? tr.basic.travelDate.replaceAll("-", ".") : "날짜 미정", dur, `일정 ${itemCount}곳`]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .join(" / ")}
                       </Text>
                     </View>
                     <Icon name="chevron-right" size={15} color="#806F5C" />
@@ -1216,7 +1216,7 @@ export default function KoreaCityMap({
               >
                 <View style={{gap: 4}}>
                   <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}>
-                    {!selectedId ? v.city + " · " : ""}{formatVisitRange(v) || "날짜 미기록"}
+                    {!selectedId ? v.city + " / " : ""}{formatVisitRange(v) || "날짜 미기록"}
                   </Text>
                   {Array.isArray(v.spots) && v.spots.length > 0 && (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
@@ -1492,7 +1492,7 @@ export default function KoreaCityMap({
           }}
         >
           <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
-            {zoomProv} 시·군 목록 ({sortedZoomCities.length}곳)
+            {zoomProv} 시/군 목록 ({sortedZoomCities.length}곳)
           </Text>
           <Icon
             name={showCityList ? "chevron-up" : "chevron-down"}
@@ -1504,8 +1504,8 @@ export default function KoreaCityMap({
         {showCityList && (
           <View style={{ gap: 10 }}>
           <TextInput
-            accessibilityLabel="권역 시·군 검색"
-            placeholder="시·군 이름 검색"
+            accessibilityLabel="권역 시/군 검색"
+            placeholder="시/군 이름 검색"
             placeholderTextColor={theme.gray}
             value={searchText}
             onChangeText={(text) => setCitySearch({ region: zoomProv, text })}
@@ -1617,7 +1617,7 @@ export default function KoreaCityMap({
             대한민국 여행 지도
           </Text>
           <Text style={{ fontSize: 12, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-            {summary.visited} / {summary.total}개 시·군 ({summary.pct}%)
+            {summary.visited} / {summary.total}개 시/군 ({summary.pct}%)
           </Text>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1723,7 +1723,7 @@ export default function KoreaCityMap({
                   대한민국 여행 지도
                 </Text>
                 <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
-                  총 {summary.total}개 시·군 중 {summary.visited}곳 방문 ({summary.pct}%) · 예정 {summary.planned}곳
+                  총 {summary.total}개 시/군 중 {summary.visited}곳 방문 ({summary.pct}%), 예정 {summary.planned}곳
                 </Text>
               </View>
               {zoomProv !== "전국" && (
