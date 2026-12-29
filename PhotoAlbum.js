@@ -14,12 +14,14 @@ const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
 const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
+  const Frame = onOpen ? TossPressable : View;
   return (
-    <TossPressable
-      accessibilityLabel={label + (selected === undefined ? " 크게 보기" : " 선택")}
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      onPress={() => onOpen(id)}
-      scaleTo={0.97}
+    <Frame
+      {...(onOpen ? {
+        accessibilityLabel: label + (selected === undefined ? " 크게 보기" : " 선택"),
+        accessibilityState: selected === undefined ? undefined : { selected },
+        onPress: () => onOpen(id), scaleTo: 0.97,
+      } : { accessible: true, accessibilityRole: "image", accessibilityLabel: label })}
       style={{ width: size, height: size, borderRadius: 6, overflow: "hidden", backgroundColor: theme.line, alignItems: "center", justifyContent: "center" }}
     >
       {url ? <Image source={{ uri: url }} resizeMode="cover" style={{ width: size, height: size }} />
@@ -36,7 +38,7 @@ const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onO
           <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#FFFFFF" }}>{badge}</Text>
         </View>
       )}
-    </TossPressable>
+    </Frame>
   );
 });
 
@@ -161,7 +163,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
               <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <TossButton title="취소" onPress={() => setPanel("")} style={{ flex: 1 }} />
-                <TossButton danger title="삭제하기" onPress={() => { setPanel(""); onRemove(photo.id); }} style={{ flex: 1 }} />
+                <TossButton danger title="삭제하기" onPress={() => { setPanel(""); onRemove([photo.id]); }} style={{ flex: 1 }} />
               </View>
             </PageIn> : <>
               {panel === "info" && <PageIn trigger="info" style={{ gap: 12 }}>
@@ -189,39 +191,45 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   );
 }
 
-function BatchPlaces({ trip, groups, owner, canDownload, onAssign, onClose }) {
+function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onRemove, onClose }) {
   const { width, height } = useWindowDimensions();
   const [ids, setIds] = useState(() => new Set());
-  const [picking, setPicking] = useState(false);
+  const [action, setAction] = useState("");
+  const deleting = action === "delete";
   const panelWidth = Math.min(width - 24, 540), columns = panelWidth >= 440 ? 5 : 3;
   const size = Math.floor((panelWidth - 28 - GAP * (columns - 1)) / columns);
+  const reviewIds = deleting ? ids : null;
   const rows = useMemo(() => groups.flatMap(group => {
+    const photos = reviewIds ? group.photos.filter(p => reviewIds.has(p.id)) : group.photos;
+    if (!photos.length) return [];
     const result = [{ key: group.key, group }];
-    for (let i = 0; i < group.photos.length; i += columns) {
-      result.push({ key: group.key + ":" + i, group, start: i, photos: group.photos.slice(i, i + columns) });
+    for (let i = 0; i < photos.length; i += columns) {
+      result.push({ key: group.key + ":" + i, group, start: i, photos: photos.slice(i, i + columns) });
     }
     return result;
-  }), [groups, columns]);
+  }), [groups, columns, reviewIds]);
   const chosen = groups.flatMap(g => g.photos.filter(p => ids.has(p.id)));
   const toggle = React.useCallback((id) => setIds(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   }), []);
-  const showPlaces = picking && chosen.length > 0;
-  if (picking && !chosen.length) setPicking(false);
-  const back = showPlaces ? () => setPicking(false) : onClose;
+  const showPlaces = action === "place" && chosen.length > 0;
+  if (action && !chosen.length) setAction("");
+  const back = action ? () => setAction("") : onClose;
   const day = chosen.length ? photoDay(trip, chosen[0]) : 0;
   return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
     panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
     <View style={{ display: showPlaces ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontSize: 17, fontWeight: "700", color: theme.ink }}>장소를 지정할 사진</Text>
-        <TossButton small title="취소" onPress={onClose} />
+        <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>{deleting ? `사진 ${chosen.length}장을 삭제할까요?` : chosen.length ? `${chosen.length}장 선택` : "사진 선택"}</Text>
+        <TossButton small title="취소" onPress={back} />
       </View>
-      <FlatList data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item }) => {
+      {deleting && <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>}
+      <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item }) => {
         const { group, photos, start } = item;
         if (!photos) {
+          if (deleting) return <Text style={{ color: theme.ink, fontWeight: "700", paddingVertical: 10 }}>{group.label}</Text>;
           const all = group.photos.every(p => ids.has(p.id));
           const action = all ? "전체 해제" : "전체 선택";
           return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -238,10 +246,18 @@ function BatchPlaces({ trip, groups, owner, canDownload, onAssign, onClose }) {
         }
         return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>
           {photos.map((p, i) => <Tile key={p.id} id={p.id} label={`${group.label} 사진 ${start + i + 1}`} size={size}
-            badge={owner === ALL_PHOTOS ? photoOwner(p) : ""} canDownload={canDownload} selected={ids.has(p.id)} onOpen={toggle} />)}
+            badge={owner === ALL_PHOTOS ? photoOwner(p) : ""} canDownload={canDownload}
+            selected={deleting ? undefined : ids.has(p.id)} onOpen={deleting ? undefined : toggle} />)}
         </View>;
       }} />
-      <TossButton solid disabled={!chosen.length} title={chosen.length ? `${chosen.length}장 장소 지정` : "장소 지정"} icon="map-pin" onPress={() => setPicking(true)} />
+      {deleting ? <View key="confirm" style={{ flexDirection: "row", gap: 8 }}>
+        <TossButton small title="다시 선택" onPress={back} style={{ flex: 1 }} />
+        <TossButton small danger title={`${chosen.length}장 삭제하기`} style={{ flex: 1.3 }}
+          onPress={() => { onRemove(chosen.map(p => p.id)); onClose(); }} />
+      </View> : <View key="actions" style={{ flexDirection: "row", gap: 8 }}>
+        <TossButton small danger disabled={!chosen.length} title="삭제" style={{ flex: 1 }} onPress={() => setAction("delete")} />
+        <TossButton small solid disabled={!chosen.length} title="장소 지정" style={{ flex: 1.4 }} icon="map-pin" onPress={() => setAction("place")} />
+      </View>}
     </View>
     {showPlaces && <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen}
       day={chosen.every(p => photoDay(trip, p) === day) ? day : 0}
@@ -285,10 +301,11 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       {!groups.length && empty}
       {groups.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <SegmentedControl style={{ flex: 1 }} options={["모아보기", "경로"]} value={mode} onChange={setMode} />
-        <TossButton small title="여러 장 선택" onPress={() => { setNotice(""); setBatch(true); }} />
+        <TossButton small title="선택" onPress={() => { setNotice(""); setBatch(true); }} />
       </View>}
       {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
-      {batch && groups.length > 0 && <BatchPlaces {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
+      {batch && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
+        onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
         onAssign={(ids, stop, name) => {
           onAssign(ids, stop);
           setNotice(`사진 ${ids.length}장 · ${name}`);

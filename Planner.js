@@ -978,12 +978,13 @@ function Planner() {
       setPhotoJob(null);
     }
   };
-  const removePhoto = id => {
-    patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
-    removePhotos([id]).catch(() => {});
+  const removeTripPhotos = ids => {
+    const selected = new Set(ids);
+    patch(x => ({ photos: tripPhotos(x).filter(p => !selected.has(p.id)) }));
+    removePhotos(ids).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removePhoto}
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removeTripPhotos}
     onAssign={(ids, stop) => patch(x => ({ photos: assignPhotoPlace(tripPhotos(x), ids, stop) }))}
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>
     {places.length === 0 ? <View style={{backgroundColor:theme.surface,...cardShadow,borderRadius:15,padding:18,alignItems:"center",paddingVertical:42,gap:10}}>
