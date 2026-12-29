@@ -170,9 +170,35 @@ function SignText({ text, k, style }) {
   </View>;
 }
 
+// 뒤에서 본 차. 바퀴가 닿는 바닥이 (0, 0)이다.
+function CarBack() {
+  return <G {...stroke} strokeWidth={2.4}>
+    <Ellipse cx={0} cy={0} rx={40} ry={4} fill={ink} opacity={.25} stroke="none"/>
+    <Path d="M-32 -14h15V0h-15ZM17 -14h15V0H17Z" fill={ink}/>
+    <Path d="M-9 -69v-4H9v4" fill="none"/>
+    <Rect x={-20} y={-69} width={40} height={13} rx={3} fill={yellow}/>
+    <Path d="M-11 -69v13M11 -69v13"/>
+    <Path d="M-36 -10V-30Q-35 -36 -31 -38L-25 -54Q-23 -58 -18 -58H18Q23 -58 25 -54L31 -38Q35 -36 36 -30V-10Z" fill="#55B7A1"/>
+    <Path d="M-24 -38L-19 -51Q-18 -53 -16 -53H16Q18 -53 19 -51L24 -38Z" fill={sky}/>
+    <Rect x={-34} y={-31} width={11} height={9} rx={2} fill={red}/>
+    <Rect x={23} y={-31} width={11} height={9} rx={2} fill={red}/>
+    <Rect x={-13} y={-27} width={26} height={9} rx={2} fill={cream}/>
+    <Rect x={-38} y={-14} width={76} height={7} rx={3} fill={cream}/>
+  </G>;
+}
+
+// 소실점(y 62)에서 멀어질수록 1/거리로 작아진다. 바닥 기울기(76)가 차 높이보다 커서 차가 표지판을 가리지 않는다.
+const DRIVE = Array.from({ length: 25 }, (_, i) => {
+  const t = i / 24, size = 1 / (1 / .95 + (1 / .36 - 1 / .95) * (1 - (1 - t) ** 1.6));
+  const enter = 80 * (1 - Math.min(1, t / .3)) ** 3;
+  // 80 높이 그림의 가운데를 기준으로 줄어든다.
+  return { t, size, y: 62 + 76 * size + enter - 36 * size };
+});
+
 function RoadScene({ trip, small }) {
   const { kind, sign } = roadScene(trip);
-  const height = small ? 84 : 96, k = height / 96;
+  const ferry = kind === "ferry";
+  const height = ferry ? (small ? 84 : 96) : small ? 108 : 120, k = height / (ferry ? 96 : 128);
   const { width: screen } = useWindowDimensions();
   const web = Platform.OS === "web";
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
@@ -184,9 +210,7 @@ function RoadScene({ trip, small }) {
   }, [progress, web]);
   const step = (inputRange, outputRange, easing) => progress.interpolate({ inputRange, outputRange, easing, extrapolate: "clamp" });
   // 네이티브 드라이버는 %를 보간하지 못해 화면 폭만큼 왼쪽에서 출발한다.
-  const offLeft = web ? "-100%" : -screen;
-  const ferry = kind === "ferry";
-  const enter = step([0, ferry ? 1 : .42], [offLeft, web ? "0%" : 0], Easing.out(Easing.cubic));
+  const enter = step([0, 1], [web ? "-100%" : -screen, web ? "0%" : 0], Easing.out(Easing.cubic));
   const frame = { height, overflow: "hidden", backgroundColor: sky, borderTopLeftRadius: 9, borderTopRightRadius: 9, borderBottomWidth: 1.7, borderColor: ink };
 
   if (ferry) return <View pointerEvents="none" aria-hidden style={frame}>
@@ -226,50 +250,56 @@ function RoadScene({ trip, small }) {
     </Backdrop>
   </View>;
 
-  // 톨게이트: 뒤 기둥 → 차 → 차단기 → 요금소와 지붕 순서로 겹쳐 차가 통과해 보이게 한다.
-  const gate = { width: 160*k, height, viewBox: "0 0 160 96", style: fromCenter(-80*k, 0) };
+  // 톨게이트: 차 뒤에서 바라본 하이패스 차로 하나. 차가 멀어지며 지붕 아래로 들어간다.
+  const times = DRIVE.map(d => d.t);
   return <View pointerEvents="none" aria-hidden style={frame}>
-    <Backdrop>
-      {cloud}
-      <Path d="M0 74V62Q70 34 150 68Q205 36 275 74Z M330 74Q400 32 480 66Q550 40 640 62V74Z" fill={c.mint}/>
-      <Path d="M120 74Q170 54 235 74Z M365 74Q430 50 505 74Z" fill="#55B7A1"/>
-      <Path d="M0 74H640V100H0Z" fill="#CBBB9E"/>
-      <Path d="M0 85H640" stroke={cream} strokeWidth={3} strokeDasharray="15 8"/>
-    </Backdrop>
-    <Svg {...gate}>
-      <G {...stroke} strokeWidth={1.6} fill={cream}>
-        <Rect x={28} y={40} width={8} height={36}/>
-        <Rect x={124} y={40} width={8} height={36}/>
-      </G>
-    </Svg>
-    <Animated.View style={[layer, { transform: [{ translateX: enter }] }]}>
-      <Animated.View style={[layer, { transform: [{ translateX: step([.6, 1], [0, 142*k], Easing.inOut(Easing.quad)) }] }]}>
-        <Svg width={60*k} height={60*k*74/102} viewBox="2 54 102 74" style={fromCenter(-76*k, 46.6*k)}><Car/></Svg>
-      </Animated.View>
-    </Animated.View>
-    {/* 회전축이 가운데에 오도록 팔 길이의 두 배 폭을 쓴다. */}
-    <Animated.View style={[fromCenter(-17*k, 68*k), { width: 68*k, height: 8*k, transform: [{ rotate: step([.44, .6], ["0deg", "80deg"], Easing.inOut(Easing.quad)) }] }]}>
-      <Svg width={68*k} height={8*k} viewBox="0 0 68 8">
-        <Rect x={1} y={1.5} width={35} height={5} rx={2} fill={cream}/>
-        <Path d="M4 1.5h6v5H4zM16 1.5h6v5h-6zM28 1.5h6v5h-6z" fill={red}/>
-        <Rect x={1} y={1.5} width={35} height={5} rx={2} fill="none" {...stroke} strokeWidth={1.3}/>
-      </Svg>
-    </Animated.View>
-    <Svg {...gate}>
+    <Svg width="100%" height="100%" viewBox="0 0 640 128" preserveAspectRatio="xMidYMid slice" style={layer}>
       <G {...stroke} strokeWidth={1.6}>
-        <Rect x={105} y={42} width={6} height={12} fill={cream}/>
-        <Rect x={96} y={55} width={22} height={38} rx={2} fill={cream}/>
-        <Rect x={93} y={52} width={28} height={6} rx={2} fill={yellow}/>
-        <Rect x={101} y={62} width={13} height={12} rx={2} fill={sea}/>
-        <Path d="M96 83H118" fill="none"/>
-        <Circle cx={97} cy={72} r={3.5} fill={yellow}/>
-        <Rect x={8} y={31} width={144} height={12} rx={3} fill={green}/>
-        <Path d="M13 38H147" stroke={cream}/>
-        <Rect x={24} y={4} width={112} height={27} rx={4} fill={green}/>
-        <Rect x={27} y={7} width={106} height={21} rx={2} fill="none" stroke={cream} strokeWidth={1}/>
+        <Path d="M170 30Q170 22 180 23Q185 12 197 20Q210 17 211 30Z M448 40Q449 33 457 34Q463 26 471 33Q480 32 481 40Z" fill={cream}/>
+        <Path d="M-5 80Q80 38 175 72Q250 42 320 72Q400 40 470 70Q560 38 645 76V84H-5Z" fill={c.mint}/>
+        <Path d="M-5 80H645V133H-5Z" fill="#8CCBA6"/>
+        <Path d="M301 80H339L398 133H242Z" fill="#CBBB9E"/>
+        <Path d="M306 82L254 130M334 82L386 130" stroke={cream} strokeWidth={2.4} fill="none"/>
       </G>
     </Svg>
-    <SignText text={sign} k={k} style={{...fromCenter(-53*k, 6.5*k),width:106*k,height:22*k}}/>
+    <Animated.View style={[fromCenter(-42*k, -40*k), { width: 84*k, height: 80*k, transform: [
+      { translateY: step(times, DRIVE.map(d => d.y*k)) }, { scale: step(times, DRIVE.map(d => d.size)) }] }]}>
+      <Svg width="100%" height="100%" viewBox="-42 -76 84 80"><CarBack/></Svg>
+    </Animated.View>
+    <Svg width={200*k} height={height} viewBox="0 0 200 128" style={fromCenter(-100*k, 0)}>
+      <G {...stroke} strokeWidth={1.6}>
+        {[44,156].map(x=><G key={x}>
+          <Rect x={x-6} y={42} width={12} height={62} fill={cream}/>
+          <Path d={`M${x-11} 98h22l4 12h-30Z`} fill="#E9DDC2"/>
+          <Path d={`M${x-8} 101l4 7M${x} 101v7M${x+8} 101l-4 7`} stroke="#E9A93A" strokeWidth={2.4}/>
+        </G>)}
+        <Path d="M18 41L27 30H173L182 41Z" fill={green}/>
+        <Rect x={18} y={41} width={164} height={5} fill={cream}/>
+        <Rect x={44} y={4} width={112} height={26} rx={4} fill={green}/>
+        <Rect x={47} y={7} width={106} height={20} rx={2} fill="none" stroke={cream} strokeWidth={1}/>
+        <Rect x={66} y={45} width={68} height={17} rx={3} fill="#2468B8"/>
+      </G>
+    </Svg>
+    <Animated.View style={[fromCenter(-33*k, 46*k), { width: 66*k, height: 15*k, borderRadius: 2*k, backgroundColor: "#2F9BFF", opacity: step([.3, .4, .75, .9], [0, 1, 1, 0]) }]}/>
+    <View style={[fromCenter(-34*k, 45*k), center, { width: 68*k, height: 17*k }]}>
+      <Text style={{fontSize:11.5*k,lineHeight:16*k,fontWeight:"800",color:"#FFFFFF"}}>하이패스</Text>
+    </View>
+    <SignText text={sign} k={k} style={{...fromCenter(-53*k, 6*k),width:106*k,height:22*k}}/>
+  </View>;
+}
+
+// 국내 여행 카드 오른쪽의 통행권. 배로 가는 곳은 승선권으로 적는다.
+function TollTicket({ from, to, ferry, small }) {
+  const place = text => <Text numberOfLines={1} style={{...display,fontSize:text.length<=3?16:text.length<=4?14:11,lineHeight:21,letterSpacing:0,maxWidth:"100%"}}>{text}</Text>;
+  return <View style={{alignSelf:"stretch",width:small?62:74,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>
+    <View style={{...center,backgroundColor:c.mint,borderBottomWidth:1.2,borderColor:ink,paddingVertical:3}}>
+      <Text style={{fontSize:11,lineHeight:15,fontWeight:"800",color:ink}}>{ferry?"승선권":"통행권"}</Text>
+    </View>
+    <View style={{...center,flex:1,paddingHorizontal:4,paddingVertical:5}}>
+      {place(from)}
+      <Svg width={12} height={16} viewBox="0 0 12 16" aria-hidden><Path d="M6 1V14M2 10L6 14L10 10" fill="none" {...stroke} stroke={c.greenDark}/></Svg>
+      {place(to)}
+    </View>
   </View>;
 }
 
@@ -278,6 +308,8 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
   const book=small?70:89;
   // 국내 여행은 접힌 지도 대신 상단 도로 장면에 차를 싣고 카드 폭을 모두 쓴다.
   const road=!!trip&&!flight;
+  const from=road?String(trip.basic?.departure||"").trim():"";
+  const scene=from?roadScene(trip):null;
   return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,...(!road&&{paddingLeft:book-6,marginLeft:5}),marginVertical:6}}>
     <View style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
       {road ? <RoadScene key={trip.id} trip={trip} small={small}/> : <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
@@ -297,7 +329,7 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
             <AppIcon name="chevron-right" size={13} color={ink}/>
           </View>}
         </View>
-        <View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>
+        {scene ? <TollTicket from={from} to={scene.sign} ferry={scene.kind==="ferry"} small={small}/> : <View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>}
       </View>
     </View>
     {!road&&<View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}>
