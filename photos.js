@@ -362,7 +362,12 @@ function planDailyBatch(items, existingEntries = {}, maxDate = "") {
 function albumStart(trip) {
   const start = trip.basic?.travelDate || "";
   if (dated(start)) return start;
-  return tripPhotos(trip).map(p => dateOf(p.takenAt)).filter(Boolean).sort()[0] || "";
+  let earliest = "";
+  for (const photo of tripPhotos(trip)) {
+    const date = dateOf(photo.takenAt);
+    if (date && (!earliest || date < earliest)) earliest = date;
+  }
+  return earliest;
 }
 // 0은 날짜 미정. 직접 고른 일차가 없으면 촬영일로 계산하므로 여행 날짜를 바꿔도 따라간다.
 function photoDay(trip, photo, start = albumStart(trip)) {
@@ -401,6 +406,26 @@ function groupPhotos(trip, owner = ALL_PHOTOS, view = "all", start = albumStart(
     photos: photos.sort((a, b) => order(a).localeCompare(order(b)) || (a.addedAt || 0) - (b.addedAt || 0) || a.id.localeCompare(b.id)),
   }));
 }
+// 화면에 보이는 그룹의 일차를 재사용한다. 직접 지정한 값과 자동 분류 결과는 구분한다.
+function photoSelection(groups, ids) {
+  const chosen = [];
+  let day = 0, assigned;
+  for (const group of groups) {
+    for (const p of group.photos) {
+      if (!ids.has(p.id)) continue;
+      if (!chosen.length) {
+        day = group.day;
+        assigned = p.day;
+      } else {
+        if (day !== group.day) day = 0;
+        if (assigned !== p.day) assigned = null;
+      }
+      chosen.push(p);
+    }
+  }
+  return { chosen, day, assigned };
+}
+
 // 일차 고르기에 보여 줄 칸과 장수. 비어 있는 일차도 바로 담을 수 있게 보여 준다.
 function dayViews(trip, owner = ALL_PHOTOS) {
   const start = albumStart(trip), counts = new Map(), photos = photosOf(trip, owner);
@@ -488,4 +513,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};
+module.exports = {albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};

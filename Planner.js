@@ -335,12 +335,15 @@ function Planner() {
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
-  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing || dailyEditing);
   const [photoJob, setPhotoJob] = useState(null);
+  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing || dailyEditing,!!photoJob);
   const [retryBatch, setRetryBatch] = useState(null);
   const importing = useRef(false);
   const busyPhotos = !!photoJob;
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
+  const all = data?.destinations || [];
+  const t = all.find(x => x.id === data?.selectedId) || all[0];
+  const photoDays = React.useMemo(() => t && mode === "사진" ? dayViews(t, photoView) : [], [t, mode, photoView]);
   const [photoDayView, setPhotoDayView] = useState("all");
   const [photoWait, setPhotoWait] = useState("idle");
   const [uploads, setUploads] = useState(NO_UPLOADS);
@@ -532,8 +535,6 @@ function Planner() {
   }}>
         {notice ? <Text style={txt(15, "600", theme.inkSub)}>{notice}</Text> : <ActivityIndicator size="large" color={theme.green} />}
       </View>;
-  const all = data.destinations;
-  const t = all.find(x => x.id === data.selectedId) || all[0];
   const b = t.basic;
   const days = t.days;
   const safeDay = Math.min(day, days.length - 1);
@@ -928,7 +929,6 @@ function Planner() {
     ? placeGroups
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
-  const photoDays = dayViews(t, photoView);
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
   const addPhotos = async (owner, retry = null) => {
     if (importing.current || photoWait !== "idle") return;
@@ -985,9 +985,9 @@ function Planner() {
   };
 
   const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} canDownload={photosOnline} onRemove={removeTripPhotos}
-    onDay={(ids, day) => {
+    onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
-      if (albumDay !== "all") setPhotoDayView(day ?? "all");
+      if (allVisible && albumDay !== "all") setPhotoDayView(day ?? "all");
     }}
     onAssign={(ids, stop) => patch(x => ({ photos: assignPhotoPlace(tripPhotos(x), ids, stop) }))}
     onChange={(id, values) => patch(x => ({ photos: tripPhotos(x).map(p => p.id === id ? { ...p, ...values } : p) }))} /> : mode === "장소" ? <View style={{gap:14}}>

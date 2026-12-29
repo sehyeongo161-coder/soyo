@@ -135,9 +135,9 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch }) 
   const count = batch?.length;
   const mixed = batch?.some(p => p.stop !== photo.stop);
   const gps = batch ? batch.find(p => valid(p.gps))?.gps : photo.gps;
-  const choices = useMemo(() => photoPlaces(trip, day).map(place => ({
+  const choices = useMemo(() => photoPlaces(trip, day, photo.stop).map(place => ({
     ...place, km: valid(gps) && place.p ? distanceKm(gps, place.p) : Infinity,
-  })).sort((a, b) => a.km - b.km), [trip, day, gps]);
+  })).sort((a, b) => a.km - b.km), [trip, day, gps, photo.stop]);
   const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

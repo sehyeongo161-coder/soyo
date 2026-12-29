@@ -27,11 +27,25 @@ function nearest(places, gps, today) {
   return best;
 }
 
-function photoPlaces(trip, day) {
+// 구형 사진의 일정 번호는 날짜를 옮겨도 유지한다. 복구본에서 중복된 번호는 당일만 신뢰한다.
+function uniqueItems(items) {
+  const index = new Map();
+  for (const item of items) {
+    if (item.id) index.set(item.id, index.has(item.id) ? null : item);
+  }
+  return index;
+}
+
+function photoPlaces(trip, day, stop) {
   const choices = savedPlaces(trip).filter(x => typeof x.name === "string" && x.name.trim())
     .map(x => ({ key: "saved:" + x.savedPlaceKey, name: x.name.trim(), address: x.address, p: valid(x.position) ? x.position : null }));
   const known = new Map(choices.map(x => [x.key, x]));
-  for (const item of stopItems(trip, day)) {
+  const items = stopItems(trip, day);
+  if (stop && !known.has(stop) && !items.some(x => x.id === stop)) {
+    const picked = uniqueItems(trip.days.flatMap((_, i) => stopItems(trip, i + 1))).get(stop);
+    if (picked) items.push(picked);
+  }
+  for (const item of items) {
     const linked = known.get(itemKey(item));
     if (linked) (linked.itemIds ||= []).push(item.id);
     else choices.push({ key: item.id, name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null });
@@ -48,22 +62,19 @@ function assignPhotoDay(trip, ids, day) {
   const photos = Array.isArray(trip.photos) ? trip.photos : [];
   if (day !== undefined && (!Number.isInteger(day) || day < 0 || day > trip.days.length)) return photos;
   const selected = new Set(ids);
-  // 예전에 일정 번호로 지정한 장소도 일차를 옮긴 뒤 계속 찾을 수 있게 한다.
-  const linked = new Map(trip.days.flatMap(d => d.items.filter(x => x.savedPlaceKey).map(x => [x.id, itemKey(x)])));
   return photos.map(photo => {
     if (!selected.has(photo.id) || photo.day === day) return photo;
     const next = { ...photo, day };
-    if (linked.has(photo.stop)) next.stop = linked.get(photo.stop);
     if (day === undefined) delete next.day;
     return next;
   });
 }
 
-function placeOf(trip, photo, items, saved, legacy, today, byKey) {
+function placeOf(trip, photo, items, saved, legacy, today, byKey, byId) {
   const manual = byKey.get(photo.stop);
   if (manual) return { ...manual, guess: false };
   const fromItem = (item, guess) => ({ key: itemKey(item), name: item.place.trim(), p: locationOf(trip, item) || null, guess });
-  const picked = items.find(x => x.id === photo.stop);
+  const picked = photo.stop && (items.find(x => x.id === photo.stop) || byId.get(photo.stop));
   if (picked) return fromItem(picked, false);
   if (valid(photo.gps)) {
     const near = nearest(saved, photo.gps, today) || nearest(legacy, photo.gps, today);
@@ -81,7 +92,9 @@ function photoRoute(trip, owner, view) {
   const saved = choices.filter(x => x.p);
   const linked = new Set(saved.map(x => x.key));
   // 저장 장소와 연결되기 전의 일정도 지원한다.
-  const legacy = trip.days.flatMap((_, i) => stopItems(trip, i + 1))
+  const allItems = trip.days.flatMap((_, i) => stopItems(trip, i + 1));
+  const byId = uniqueItems(allItems);
+  const legacy = allItems
     .map(x => ({ key: itemKey(x), name: x.place.trim(), p: locationOf(trip, x) }))
     .filter(x => x.p && !linked.has(x.key));
   return groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
@@ -89,7 +102,7 @@ function photoRoute(trip, owner, view) {
     const items = stopItems(trip, day);
     const today = new Set(items.map(itemKey));
     for (const photo of photos) {
-      const place = placeOf(trip, photo, items, saved, legacy, today, byKey);
+      const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
       if (!place) { unplaced.push(photo); continue; }
       const time = Date.parse(photo.takenAt);
       const gps = valid(photo.gps) ? photo.gps : null;

@@ -19,7 +19,7 @@ const msgFor=error=>{
  if(error?.code==="permission-denied")return "공동 저장 권한을 확인해야 해요. 이 기기의 여행은 그대로 보존돼요.";
  return "동기화하지 못했어요. 이 기기의 여행은 저장되어 있어요. 인터넷 연결을 확인해 주세요.";
 };
-export function useCloudSync(data,applyCloud,isEditing,formOpen) {
+export function useCloudSync(data,applyCloud,isEditing,formOpen,importing=false) {
  const [ready,R]=useState(false),[status,S]=useState({kind:"idle",text:"공유한 여행을 확인하고 있어요."});
  const [access,setAccess]=useState(supported?"checking":"open"),signedInRef=useRef(false);
  const db=useRef(null),baseline=useRef(null),latest=useRef(data),apply=useRef(applyCloud),editing=useRef(isEditing),working=useRef(false),mounted=useRef(true),pending=useRef(null),queuedAction=useRef(null);
@@ -235,19 +235,24 @@ export function useCloudSync(data,applyCloud,isEditing,formOpen) {
  },[connected,sync]);
  // 입력이 연달아 들어오면 짧게 묶고, 편집 화면에서 보류한 변경도 닫자마자 확인한다.
  const deferred=useRef(false);
+ // 로컬 저장은 그대로 두고 여러 장을 담는 동안에만 공동 기록 쓰기를 묶는다.
+ const importDeadline=useRef(0);
  useEffect(()=>{
   if(!connected)return;
+  if(!importing)importDeadline.current=0;
   if(formOpen){deferred.current=true;return;}
+  if(importing&&!importDeadline.current)importDeadline.current=Date.now()+5000;
   const timer=setTimeout(()=>{
+   importDeadline.current=0;
    const force=deferred.current;
    deferred.current=false;
    if(!force&&baseline.current){
     try{if(syncPayload(data)===baseline.current.payload)return;}catch{}
    }
    sync();
-  },100);
+  },importing?Math.max(0,importDeadline.current-Date.now()):100);
   return()=>clearTimeout(timer);
- },[connected,data,formOpen,sync]);
+ },[connected,data,formOpen,importing,sync]);
  // 실패한 쓰기는 새 변경 알림이 없어도 다시 보낸다.
  useEffect(()=>{
   if(!connected||status.blocked||!["check","error"].includes(status.kind))return;

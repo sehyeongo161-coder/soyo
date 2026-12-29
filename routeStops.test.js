@@ -4,14 +4,15 @@ const { repairState } = require("./backup");
 const { assignPhotoPlace } = require("./routeStops");
 test("선택한 사진의 일차만 바꾸고 GPS와 지정 장소를 유지하며 자동 분류로 복귀한다", () => {
   const { assignPhotoDay } = require("./routeStops");
-  const t = nearby([shot("a", "09:00", { gps: A, stop: "i1", owner: "세현" }),
+  const t = nearby([shot("a", "09:00", { gps: B, stop: "i1", owner: "세현" }),
     shot("b", "10:00", { stop: "saved:places:b", day: 0 }), shot("c", "11:00")]);
   const original = t.photos;
   const ids = ["a", "b", "deleted"];
   t.photos = assignPhotoDay(t, ids, 2);
   assert.equal(original[0].day, undefined);
   assert.equal(t.photos[2], original[2]);
-  assert.deepEqual(t.photos[0], { ...original[0], day: 2, stop: "saved:places:a" });
+  assert.deepEqual(t.photos[0], { ...original[0], day: 2 });
+  assert.equal(photoPlaces(t, 2, "i1").find(x => x.itemIds?.includes("i1")).name, "사성암");
   assert.deepEqual(names(photoRoute(t, "전체", 2)[0]), [["사성암", ["a"], false], ["작은 카페", ["b"], false]]);
   assert.equal(assignPhotoDay(t, ids, 3), t.photos);
   t.photos = assignPhotoDay(t, ids, 0);
@@ -50,6 +51,40 @@ test("photos become stops in the order they were taken", () => {
   assert.deepEqual(names(day), [["사성암", ["a", "b"], false], ["화엄사", ["c"], false], ["", ["d"], false], ["", ["e"], false], ["사성암", ["f"], false]]);
   assert.equal(day.stops[0].km, null);
   assert.ok(Math.abs(day.stops[1].km - distanceKm([35.1801, 127.4801], B)) < 0.001);
+});
+
+test("구형 일정 번호가 겹치면 같은 일차에서만 찾는다", () => {
+  const t = trip([shot("a", "09:00", { stop: "i1" }), shot("b", "10:00", { stop: "i1", day: 0 })]);
+  t.days[1].items.push(item("i1", "10:00", "다른 곳", B));
+  assert.equal(photoRoute(t, "전체", 1)[0].stops[0].name, "사성암");
+  assert.equal(photoRoute(t, "전체", 0)[0].unplaced.length, 1);
+  assert.deepEqual(photoPlaces(t, 0, "i1"), []);
+});
+
+test("다중 선택은 보이는 사진만 집계하고 자동 일차와 수동 지정을 구별한다", () => {
+  const { groupPhotos, photoSelection } = require("./photos");
+  const t = trip([shot("a", "09:00"), shot("b", "10:00", { day: 1 }), shot("c", "11:00", { day: 2 })]);
+  t.basic = {};
+  const ids = new Set(["a", "b", "c", "deleted"]);
+  assert.deepEqual(photoSelection(groupPhotos(t, "전체", 1), ids), { chosen: t.photos.slice(0, 2), day: 1, assigned: null });
+  assert.equal(photoSelection(groupPhotos(t), ids).day, 0);
+  assert.equal(photoSelection(groupPhotos(t), new Set(["a"])).assigned, undefined);
+});
+
+test("시작일 없는 앨범에서 300장 선택 시 촬영일을 다시 읽지 않는다", () => {
+  const { groupPhotos, photoSelection, albumStart } = require("./photos");
+  let reads = 0;
+  const t = trip(Array.from({ length: 300 }, (_, i) => ({
+    id: String(i), addedAt: i + 1, get takenAt() { reads++; return i ? "2026-05-01T09:00:00" : "2026-05-05T09:00:00"; },
+  })));
+  t.basic = {};
+  assert.equal(albumStart(t), "2026-05-01");
+  const groups = groupPhotos(t);
+  reads = 0;
+  const selected = photoSelection(groups, new Set(t.photos.map(p => p.id)));
+  assert.equal(selected.chosen.length, 300);
+  assert.equal(selected.day, 0);
+  assert.equal(reads, 0);
 });
 
 const north = m => [A[0] + m / 111195, A[1]];

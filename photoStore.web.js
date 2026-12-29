@@ -115,7 +115,6 @@ export function pickPhotos(onState, multiple = true) {
     };
     const back = () => {
       if (document.visibilityState === "hidden" || poll || settled) return;
-      clearPicking();
       returnedAt = Date.now();
       poll = setInterval(check, 500);
     };

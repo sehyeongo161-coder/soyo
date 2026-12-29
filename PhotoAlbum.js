@@ -6,7 +6,7 @@ import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
 const { photoPlaces } = require("./routeStops");
-const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, groupPhotos, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
 const GAP = 3;
@@ -109,8 +109,9 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [visible, at, photos.length, width, panel]);
-  const day = photoDay(trip, photo), owner = photoOwner(photo);
-  const selectedPlace = panel === "info" && photo.stop && photoPlaces(trip, day).find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
+  const startDate = useMemo(() => albumStart(trip), [trip]);
+  const day = photoDay(trip, photo, startDate), owner = photoOwner(photo);
+  const selectedPlace = panel === "info" && photo.stop && photoPlaces(trip, day, photo.stop).find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
@@ -168,7 +169,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
             </PageIn> : <>
               {panel === "info" && <PageIn trigger="info" style={{ gap: 12 }}>
                 <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
-                <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value)} hintOf={(value) => dayLabel(trip, value) + "로 옮기기"}
+                <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value, startDate)} hintOf={(value) => dayLabel(trip, value, startDate) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
                 {!!selectedPlace && <Text numberOfLines={1} style={white(14)}>{selectedPlace.name}</Text>}
                 <TossButton small title="장소 변경" icon="map-pin" onPress={() => setPanel("place")} />
@@ -177,7 +178,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
                 <TossPressable accessibilityLabel="사진 주인·날짜·장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
                   <Icon name="calendar" size={16} color="#FFFFFF" />
-                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day), time].filter(Boolean).join(" · ")}</Text>
+                  <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day, startDate), time].filter(Boolean).join(" · ")}</Text>
                   <Icon name={panel === "info" ? "chevron-down" : "chevron-up"} size={14} color="#FFFFFF" />
                 </TossPressable>
                 <RoundButton label="사진 저장" icon="download-outline" disabled={saving} onPress={save} />
@@ -208,7 +209,8 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
     }
     return result;
   }), [groups, columns, reviewIds]);
-  const chosen = groups.flatMap(g => g.photos.filter(p => ids.has(p.id)));
+  const { chosen, day, assigned } = useMemo(() => photoSelection(groups, ids), [groups, ids]);
+  const startDate = useMemo(() => albumStart(trip), [trip]);
   const toggle = React.useCallback((id) => setIds(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -218,7 +220,6 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
   const showDays = action === "day" && chosen.length > 0;
   if (action && !chosen.length) setAction("");
   const back = action ? () => setAction("") : onClose;
-  const day = chosen.length ? photoDay(trip, chosen[0]) : 0;
   return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
     panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
     <View style={{ display: showPlaces || showDays ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
@@ -263,15 +264,15 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
     </View>
     {showDays && <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장 날짜 변경</Text>
+        <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장 날짜 변경</Text>
         <TossButton small title="취소" onPress={back} />
       </View>
       <ScrollView style={{ maxHeight: height * 0.56 }}>
         {[...trip.days.map((_, i) => i + 1), 0, undefined].map(value => {
-          const title = value === undefined ? "자동으로 분류" : dayLabel(trip, value);
-          const active = chosen.every(p => p.day === value);
+          const title = value === undefined ? "자동으로 분류" : dayLabel(trip, value, startDate);
+          const active = assigned === value;
           return <TossPressable key={value ?? "auto"} accessibilityLabel={title} accessibilityState={{ selected: active }}
-            onPress={() => { onDay(chosen.map(p => p.id), value, title); onClose(); }}
+            onPress={() => { if (!active) onDay(chosen.map(p => p.id), value, title); onClose(); }}
             style={{ flexDirection: "row", alignItems: "center", minHeight: 50, paddingHorizontal: 12, borderRadius: 10,
               backgroundColor: active ? theme.greenSoft : theme.surface }}>
             <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: theme.ink }}>{title}</Text>
@@ -281,7 +282,7 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
       </ScrollView>
     </View>}
     {showPlaces && <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen}
-      day={chosen.every(p => photoDay(trip, p) === day) ? day : 0}
+      day={day}
       onCancel={back} onPick={(stop, name) => { onAssign(chosen.map(p => p.id), stop, name); onClose(); }} />}
   </Sheet>;
 }
@@ -326,7 +327,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       </View>}
       {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
       {batch && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
-        onDay={(ids, day, title) => { onDay(ids, day); setNotice(`사진 ${ids.length}장 · ${title}`); }}
+        onDay={(ids, day, title) => { onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0)); setNotice(`사진 ${ids.length}장 · ${title}`); }}
         onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
         onAssign={(ids, stop, name) => {
           onAssign(ids, stop);
