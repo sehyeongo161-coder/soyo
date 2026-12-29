@@ -269,7 +269,7 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
           {!!entry.note && <Text style={{ fontSize: 16, lineHeight: 24, color: c.ink }}>{entry.note}</Text>}
         </View>
         <Comments photo={id} who={owner || "미분류"} list={commentsOf({ photoComments: comments }, id)}
-          tools={{ ...tools, setFocused, album: true }} preview />
+          tools={{ ...tools, setFocused }} preview />
       </View>
     </ScrollView>
   </SafeAreaView>;
@@ -313,68 +313,80 @@ const commentTime = at => {
 
 const NEED_AUTHOR = "누가 쓰는지 세현·장금 중에 먼저 골라 주세요.";
 
-// 키보드가 올라온 뒤에도 목록에서 실제로 보이는 부분의 중앙에 맞춘다.
+// 이미 보이는 입력칸은 그대로 두고, 키보드에 가려진 만큼만 이동한다.
 function useReplyScroll() {
   const scroll = useRef(null), offset = useRef(0);
   const [request, setFocused] = useState(null);
   const { height } = useWindowDimensions();
+  const extra = request?.extra || 0;
   useLayoutEffect(() => {
     const focused = request?.ref;
     if (!focused) return;
     const input = focused.current, list = scroll.current;
     if (!input || !list) return;
-    let frame, disposed = false;
+    let frame, timer, disposed = false;
     const viewport = WEB ? window.visualViewport : null;
-    const center = () => {
+    const reveal = () => {
       if (frame != null) cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const move = (top, bottom, middle, y) => {
+        const move = (top, bottom, fieldTop, fieldBottom, y) => {
           if (disposed || focused.current !== input || bottom <= top) return;
-          const delta = middle - (top + bottom) / 2;
-          if (Math.abs(delta) > 1) list.scrollTo({ y: Math.max(0, y + delta), animated: !reducedMotion() });
+          const delta = fieldBottom > bottom - 14 ? fieldBottom - bottom + 14
+            : fieldTop < top + 10 ? fieldTop - top - 10 : 0;
+          if (Math.abs(delta) > 2) list.scrollTo({ y: Math.max(0, y + delta), animated: !reducedMotion() });
         };
         if (WEB) {
           if (document.activeElement !== input) return;
           const box = list.getBoundingClientRect(), field = input.getBoundingClientRect();
           const top = viewport?.offsetTop || 0;
-          move(Math.max(box.top, top), Math.min(box.bottom, top + (viewport?.height || window.innerHeight)),
-            field.top + field.height / 2, list.scrollTop);
+          const bottom = Math.min(box.bottom, top + (viewport?.height || window.innerHeight));
+          const needed = Math.max(0, Math.ceil(box.bottom - bottom - 70));
+          if (needed !== extra) {
+            setFocused(current => current === request ? { ...current, extra: needed } : current);
+            return;
+          }
+          move(Math.max(box.top, top), bottom, field.top, field.bottom, list.scrollTop);
         } else {
           if (!input.isFocused()) return;
           list.getNativeScrollRef()?.measureInWindow((x, top, w, h) => {
             if (disposed) return;
             input.measureInWindow((left, y, width, size) =>
-              move(top, Math.min(top + h, Keyboard.metrics()?.screenY ?? height), y + size / 2, offset.current));
+              move(top, Math.min(top + h, Keyboard.metrics()?.screenY ?? height), y, y + size, offset.current));
           });
         }
       });
     };
-    center();
-    viewport?.addEventListener("resize", center);
-    viewport?.addEventListener("scroll", center);
-    const keyboard = !WEB && Keyboard.addListener("keyboardDidShow", center);
+    // 키보드가 움직이는 동안 연속으로 오는 크기 변경은 마지막에 한 번만 반영한다.
+    const settle = () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      timer = setTimeout(reveal, 90);
+    };
+    reveal();
+    viewport?.addEventListener("resize", settle);
+    const keyboard = !WEB && Keyboard.addListener("keyboardDidShow", reveal);
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
-      viewport?.removeEventListener("resize", center);
-      viewport?.removeEventListener("scroll", center);
+      clearTimeout(timer);
+      viewport?.removeEventListener("resize", settle);
       if (keyboard) keyboard.remove();
     };
-  }, [request, height]);
-  // 모바일 웹에서는 키보드가 보이는 높이만 줄이고 목록 자체의 높이는 유지할 수 있다.
-  const space = request && WEB ? window.innerHeight - (window.visualViewport?.height ?? height) / 2 : height / 2;
+  }, [request, height, extra]);
   return {
     setFocused,
     scrollProps: {
       ref: scroll,
       ...(!WEB && { onScroll: e => { offset.current = e.nativeEvent.contentOffset.y; }, scrollEventThrottle: 16 }),
-      contentContainerStyle: { padding: 16, paddingBottom: request ? Math.max(70, space) : 70 },
+      // 키보드를 닫을 때만 남은 여백을 짧게 줄여 목록 끝이 갑자기 당겨지지 않게 한다.
+      contentContainerStyle: { padding: 16, paddingBottom: 70 + extra,
+        ...(!extra && !reducedMotion() && webTransition("padding-bottom", TIME.press)) },
     },
   };
 }
 
 // 댓글과 답글이 함께 쓰는 입력칸. target이 있으면 그 댓글의 답글이다.
-function CommentInput({ photo, who, target, focusReply, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd, setFocused, album } }) {
+function CommentInput({ photo, who, target, focusReply, onClose, tools: { author, chooseAuthor, drafts, getLatest, onAdd, setFocused } }) {
   const kind = target ? "답글" : "댓글", draftKey = target ? photo + "/reply" : photo;
   // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 글이 남도록 화면 전체의 보관함에도 적어 둔다.
   const [text, setText] = useState(() => drafts.get(draftKey)?.text || "");
@@ -387,25 +399,24 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
   const alert = author && error === NEED_AUTHOR ? "" : error;
   // 아이폰은 누른 순간에 바로 옮겨야 키보드가 열린다.
   useLayoutEffect(() => {
-    if (!target && !album) return;
     if (target && focusReply) {
-      inputRef.current?.focus();
-      setFocused({ ref: inputRef });
+      if (WEB) inputRef.current?.focus({ preventScroll: true });
+      else inputRef.current?.focus();
+      setFocused(current => current?.ref === inputRef ? current : { ref: inputRef, extra: current?.extra });
     }
     return () => {
       clearTimeout(blurTimer.current);
       setFocused(current => current?.ref === inputRef ? null : current);
     };
-  }, [target, focusReply, setFocused, album]);
+  }, [target, focusReply, setFocused]);
 
   const focus = () => {
     clearTimeout(blurTimer.current);
     setEditing(true);
-    if (target || album) setFocused({ ref: inputRef });
+    setFocused(current => current?.ref === inputRef ? current : { ref: inputRef, extra: current?.extra });
   };
   const blur = () => {
     setEditing(false);
-    if (!album) return;
     // 바로 여백을 없애면 전송 버튼이 손가락에서 벗어날 수 있다.
     blurTimer.current = setTimeout(() => {
       setFocused(current => current?.ref === inputRef ? null : current);
@@ -430,40 +441,40 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
     onClose?.();
   };
 
-  return <View style={{ gap: 5 }}>
-    <View style={{ ...row, gap: 4, minHeight: 44 }}>
+  return <View style={target ? { gap: 2, marginLeft: 12, paddingLeft: 10, borderLeftWidth: 2, borderColor: c.line } : { gap: 5 }}>
+    <View style={{ ...row, gap: 4, minHeight: target ? 38 : 44 }}>
       <View style={{ ...row, gap: 0, backgroundColor: c.surfaceTint, borderRadius: 20, padding: 3 }}>
         {PHOTO_OWNERS.map(name => {
           const active = author === name;
           return <TossPressable key={name} accessibilityLabel={`${who} ${kind} 작성자 ${name}`} accessibilityState={{ selected: active }}
             hitSlop={{ top: 6, bottom: 6 }} onPress={() => { chooseAuthor(name); setError(""); }}
-            style={{ ...center, minWidth: 46, minHeight: 32, paddingHorizontal: 8, borderRadius: 16, backgroundColor: active ? c.gold : "transparent" }}>
+            style={{ ...center, minWidth: target ? 40 : 46, minHeight: target ? 28 : 32, paddingHorizontal: 6, borderRadius: 16, backgroundColor: active ? c.gold : "transparent" }}>
             <Text style={label(13, active ? c.ink : c.inkSub)}>{name}</Text>
           </TossPressable>;
         })}
       </View>
       <View style={{ ...row, gap: 4, flex: 1, minWidth: 0, paddingLeft: 5 }}>
         {!!target && <Icon name="return-down-forward" size={15} color={c.greenDark} />}
-        <Text numberOfLines={1} style={{ ...label(13, target ? c.greenDark : c.inkSub), flexShrink: 1 }}>{target ? target.by + "에게 답글" : author ? "" : "누가 쓰나요?"}</Text>
+        <Text numberOfLines={1} style={{ ...label(target ? 12 : 13, target ? c.greenDark : c.inkSub), flexShrink: 1 }}>{target ? target.by + "에게 답글" : author ? "" : "누가 쓰나요?"}</Text>
       </View>
       {!!target && <TossPressable accessibilityLabel={who + " 답글 취소"} onPress={onClose} style={{ ...tapArea, borderRadius: 22, marginRight: -6 }} pressBg={c.surfaceTint}>
         <Icon name="close" size={18} color={c.inkSub} />
       </TossPressable>}
     </View>
-    <View style={{ ...row, gap: 0, paddingHorizontal: 3, paddingVertical: 2, borderRadius: 25,
+    <View style={{ ...row, gap: 0, paddingHorizontal: 3, paddingVertical: target ? 0 : 2, borderRadius: 25,
       borderWidth: 1.5, borderColor: editing ? c.green : c.line, backgroundColor: c.surface,
       ...webTransition("border-color", TIME.press) }}>
       <TextInput ref={inputRef} accessibilityLabel={`${who} ${kind}`} placeholder={kind + " 남기기"} placeholderTextColor={c.gray}
         onFocus={focus} onBlur={blur}
         selectionColor={c.green} returnKeyType="send"
         value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
-        style={{ flex: 1, minWidth: 0, minHeight: 44, backgroundColor: "transparent", paddingLeft: 12, paddingRight: 6,
-          color: c.ink, fontSize: inputSize(15), ...(WEB ? { outlineStyle: "none", caretColor: c.greenDark } : {}) }} />
-      <TossPressable accessibilityLabel={kind + " 남기기"} disabled={!ready} onPress={submit} scaleTo={0.92}
-        style={{ ...center, width: 44, height: 44, borderRadius: 22 }}>
-        <View style={{ ...center, width: 36, height: 36, borderRadius: 18, backgroundColor: ready ? c.greenDark : c.inputBg,
+        style={{ flex: 1, minWidth: 0, minHeight: target ? 40 : 44, backgroundColor: "transparent", paddingLeft: 12, paddingRight: 6,
+          color: c.ink, fontSize: inputSize(target ? 14 : 15), ...(WEB ? { outlineStyle: "none", caretColor: c.greenDark } : {}) }} />
+      <TossPressable accessibilityLabel={kind + " 남기기"} disabled={!ready} onPress={submit} scaleTo={0.98}
+        style={{ ...center, width: target ? 40 : 44, height: target ? 40 : 44, borderRadius: 22 }}>
+        <View style={{ ...center, width: target ? 30 : 36, height: target ? 30 : 36, borderRadius: 18, backgroundColor: ready ? c.greenDark : c.inputBg,
           ...webTransition("background-color", TIME.press) }}>
-          <Icon name="arrow-up" size={21} color={ready ? c.surface : c.gray} />
+          <Icon name="arrow-up" size={target ? 17 : 21} color={ready ? c.surface : c.gray} />
         </View>
       </TossPressable>
     </View>
@@ -498,7 +509,7 @@ function Comments({ photo, who, list, tools, preview = false }) {
 
   const line = comment => {
     const name = `${who} 댓글 ${order.indexOf(comment) + 1}`, selected = target?.id === comment.id, confirming = confirmId === comment.id;
-    return <PageIn key={comment.id} trigger={comment.id} skipFirst={firstIds.has(comment.id)} style={{ gap: 2 }}>
+    return <PageIn key={comment.id} trigger={comment.id} fadeOnly skipFirst={firstIds.has(comment.id)} style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         {/* 댓글을 누르면 바로 답글을 쓴다. 삭제는 잘못 눌리지 않게 밖에 둔다. */}
         <TossPressable accessibilityLabel={`${name}에 답글: ${comment.by}, ${comment.text}`} accessibilityState={{ selected }} disabled={confirming}
@@ -523,7 +534,7 @@ function Comments({ photo, who, list, tools, preview = false }) {
   };
 
   return <View role="group" aria-label={who + " 댓글"} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 10, gap: 8 }}>
-    <View style={{ ...row, flexWrap: "wrap" }}>
+    <View style={{ ...row, flexWrap: "wrap", minHeight: preview && list.length > 2 ? 44 : 0 }}>
       <Text style={label(13, c.greenDark)}>{list.length ? `댓글 ${list.length}` : "댓글"}</Text>
       {preview && list.length > 2 && !target ? <TossPressable accessibilityLabel={compact ? "댓글 모두 보기" : "댓글 접기"}
         accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
@@ -539,7 +550,7 @@ function Comments({ photo, who, list, tools, preview = false }) {
         <CommentInput key={id} {...{ photo, who, target, focusReply, tools }} onClose={() => replyTo(null)} />
       </PageIn>}
     </View>)}
-    {!target && <CommentInput {...{ photo, who, tools }} />}
+    <CommentInput key="comment-input" {...{ photo, who, tools }} />
   </View>;
 }
 
