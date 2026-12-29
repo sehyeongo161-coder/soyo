@@ -129,6 +129,28 @@ function EmptyAlbum() {
   </View>;
 }
 
+function AlbumComments({ list }) {
+  const [expanded, setExpanded] = useState(false);
+  const threads = expanded ? groupComments(list) : previewThreads(list);
+  const line = (comment, reply) => <Text key={comment.id}
+    style={{ fontSize: 13, lineHeight: 19, color: c.ink, ...(WEB ? { overflowWrap: "anywhere" } : {}) }}>
+    <Text style={label(13, c.greenDark)}>{reply ? "↳ " : ""}{comment.by}</Text>{"  "}{comment.text}
+  </Text>;
+  return <View style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 7, gap: 5 }}>
+    {threads.map(({ id, root, replies, hiddenBy }) => <View key={id} style={{ gap: 4 }}>
+      {root ? line(root, false) : <Text style={label(12, c.inkSub)}>{hiddenBy ? hiddenBy + "에게 답글" : "삭제된 댓글"}</Text>}
+      {replies.map(reply => line(reply, true))}
+    </View>)}
+    {list.length > 2 && <TossPressable accessibilityState={{ expanded }}
+      accessibilityLabel={expanded ? "앨범 댓글 접기" : `댓글 ${list.length}개 모두 보기`}
+      onPress={() => setExpanded(value => !value)}
+      style={{ ...row, gap: 3, minHeight: 40, marginBottom: -6 }}>
+      <Text style={{ ...label(12, c.greenDark), flexShrink: 1 }}>{expanded ? "댓글 접기" : `댓글 ${list.length}개 모두 보기`}</Text>
+      <Icon name={expanded ? "chevron-up" : "chevron-down"} size={14} color={c.greenDark} />
+    </TossPressable>}
+  </View>;
+}
+
 function Album({ photos, view, canDownload, open, comments, tools }) {
   const [selected, setSelected] = useState("");
   const index = photos.findIndex(p => photoId(p.entry) === selected);
@@ -154,31 +176,28 @@ function Album({ photos, view, canDownload, open, comments, tools }) {
         const dayText = `${Number(day.slice(-2))}일`;
         const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
         const id = photoId(entry);
-        const count = commentsOf({ photoComments: comments }, id).length;
-        const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, count && `댓글 ${count}개`, "사진 보기"].filter(Boolean).join(" ");
-        return <TossPressable key={key} accessibilityLabel={a11yLabel}
-          style={{ width: "50%", padding: 6, paddingTop: 10 }} onPress={() => setSelected(id)}>
+        const list = commentsOf({ photoComments: comments }, id);
+        const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, list.length && `댓글 ${list.length}개`, entry.note, "사진 보기"].filter(Boolean).join(" ");
+        return <View key={key} style={{ width: "50%", padding: 6, paddingTop: 10 }}>
           <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
-            <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
-              <Picture id={entry.id} canDownload={canDownload}/>
-              {count > 0 && <View pointerEvents="none" style={{ ...row, gap: 4, position: "absolute", bottom: 6, right: 6,
-                backgroundColor: "rgba(30,35,31,0.78)", borderRadius: 14, paddingHorizontal: 8, paddingVertical: 4 }}>
-                <Icon name="chatbubble-outline" size={14} color="white" />
-                <Text style={label(12, "white")}>{count}</Text>
+            <TossPressable accessibilityLabel={a11yLabel} style={{ gap: 7 }} onPress={() => setSelected(id)}>
+              <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+                <Picture id={entry.id} canDownload={canDownload}/>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Text style={label(13, c.greenDark)}>{dayText}</Text>
+                {view === ALL_PHOTOS && <Text style={label(12, c.inkSub)}>{ownerTag}</Text>}
+              </View>
+              {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                <PlaceIcon size={11} color={c.inkSub} />
+                <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
               </View>}
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              <Text style={label(13, c.greenDark)}>{dayText}</Text>
-              {view === ALL_PHOTOS && <Text style={label(12, c.inkSub)}>{ownerTag}</Text>}
-            </View>
-            {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-              <PlaceIcon size={11} color={c.inkSub} />
-              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
-            </View>}
-            {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
+              {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
+            </TossPressable>
+            {list.length > 0 && <AlbumComments key={id} list={list} />}
             <Tape owner={owner}/>
           </View>
-        </TossPressable>;
+        </View>;
       })}
     </View>
     {index >= 0 && <Modal visible transparent accessibilityLabel="하루 한 장 사진과 댓글" animationType={reducedMotion() ? "none" : "fade"} onRequestClose={() => setSelected("")}>
