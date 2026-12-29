@@ -363,6 +363,24 @@ function savedPlaceDays(trip, candidate) {
     day.items.some(x => x.savedPlaceKey === candidate.savedPlaceKey) ? [i + 1] : []
   );
 }
+// 선택 후 다른 기기에서 일정에 추가한 장소도 삭제하지 않는다.
+function removeSelectedPlaces(trip, keys) {
+  const removable = new Set(keys);
+  for (const day of trip.days) for (const item of day.items) removable.delete(item.savedPlaceKey);
+  const candidates = { ...trip.candidates };
+  for (const [group, list] of Object.entries(candidates)) {
+    if (!Array.isArray(list)) continue;
+    const kept = list.filter(p => !p || !removable.has(group + ":" + p.id));
+    if (kept.length !== list.length) candidates[group] = kept;
+  }
+  return { candidates };
+}
+function removeSelectedItems(trip, day, ids) {
+  const selected = new Set(ids);
+  return { days: trip.days.map((d, i) => i === day
+    ? { ...d, items: d.items.filter(item => !selected.has(item.id)) }
+    : d) };
+}
 function sortItemsByTime(items) {
   const parseMin = (t) => {
     const m = String(t || "").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
@@ -441,4 +459,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

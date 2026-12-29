@@ -116,6 +116,27 @@ test("municipality search is local, whitespace tolerant and restricted to the se
 });
 
 const { savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, appendItineraryItem } = require("./model");
+test("일정 여러 개 삭제는 해당 일차에만 적용하고 저장 장소와 다른 기록을 유지한다", () => {
+  const { removeSelectedItems, syncScheduledPlaces } = require("./model");
+  const trip = syncScheduledPlaces({ ...create("구례", "구례", 2), candidates: {}, days: [
+    { memo: "유지", items: ["a", "b", "c", "d"].map(id => ({ id, place: id })) },
+    { items: [{ id: "other", place: "다음 날" }] },
+  ] });
+  const result = syncScheduledPlaces({ ...trip, ...removeSelectedItems(trip, 0, ["a", "c", "other", "gone"]) });
+  assert.deepEqual(result.days[0].items.map(x => x.id), ["b", "d"]);
+  assert.equal(result.days[0].memo, "유지");
+  assert.equal(result.days[1], trip.days[1]);
+  assert.deepEqual(savedPlaces(result), savedPlaces(trip));
+  assert.equal(trip.days[0].items.length, 4);
+});
+test("장소 여러 곳 삭제는 분류별 키를 구분하고 새로 일정에 연결된 장소를 보호한다", () => {
+  const { removeSelectedPlaces } = require("./model");
+  const trip = { days: [{ items: [] }, { items: [{ savedPlaceKey: "places:b" }] }],
+    candidates: { places: [{ id: "a" }, { id: "b" }], cafes: [{ id: "a" }, { id: "c" }], note: "유지" } };
+  const { candidates } = removeSelectedPlaces(trip, ["places:a", "places:b", "cafes:c", "places:gone"]);
+  assert.deepEqual(candidates, { places: [{ id: "b" }], cafes: [{ id: "a" }], note: "유지" });
+  assert.equal(trip.candidates.places.length, 2);
+});
 test("save a place without selecting a day, persist it, then add to a chosen day", () => {
   const trip = create("도쿄", "일본", 3);
   const first = { place: "도쿄 타워", type: "관광", memo: "야경", address: "Tokyo", position: [35.6586,139.7454], source: "google", sourceLink: "https://maps.google.com/", manualPlace: false };

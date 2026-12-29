@@ -48,7 +48,8 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider,
-  savedPlaces, candidateFields, placeChanges, scheduleItem, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, duplicatePlace
+  savedPlaces, candidateFields, placeChanges, scheduleItem, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, syncStatePlaces, duplicatePlace,
+  removeSelectedPlaces, removeSelectedItems
 } = require("./model");
 const {
   tint, valid
@@ -199,6 +200,86 @@ function AnimatedFormModal({
       ...floatShadow
     }}>{children}</Sheet>;
 }
+function SelectForRemoval({ trip, day, category, records, onRemove }) {
+  const [selected, select] = useState(null);
+  const [review, setReview] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const places = day === undefined;
+  const unit = places ? "곳" : "개";
+  const title = places ? (category === "전체" ? "저장한 장소" : category + " 장소") : (day + 1) + "일차 일정";
+  const close = () => { select(null); setReview(false); };
+  const back = review ? () => setReview(false) : close;
+  const rows = selected ? records.map((x, index) => {
+    const days = places ? savedPlaceDays(trip, x) : [];
+    return {
+      key: places ? x.savedPlaceKey : x.id,
+      name: places ? x.name : x.place,
+      type: x.type,
+      detail: places ? [x.type, x.address || x.memo].filter(Boolean).join(" · ")
+        : [index + 1 + "번째", x.time || "시간 미정", x.memo].filter(Boolean).join(" · "),
+      locked: days.length ? days.map(n => n + "일차").join(", ") + " 일정에 포함" : "",
+    };
+  }) : [];
+  const available = rows.filter(r => !r.locked);
+  const chosen = available.filter(r => selected.has(r.key));
+  const all = chosen.length > 0 && chosen.length === available.length;
+  const confirm = review && chosen.length > 0;
+  const count = chosen.length + unit;
+  const toggle = key => select(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  if (!records.length) return null;
+  return <>
+    <TossPressable accessibilityLabel={places ? "장소 여러 개 선택" : "일정 여러 개 선택"} onPress={() => select(new Set())}
+      hoverBg={theme.greenSoftHover} style={{ ...row, gap: 4, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: theme.greenSoft }}>
+      <Icon name="check-square" size={14} color={theme.greenDark} />
+      <Text style={txt(12,"700",theme.greenDark)}>선택</Text>
+    </TossPressable>
+    <Sheet visible={!!selected} onClose={back} onDismiss={back} dismissLabel="선택 화면 돌아가기"
+      panelStyle={{ width: Math.min(480, width - 24), maxHeight: height * 0.88, padding: 16, gap: 12, backgroundColor: theme.surface, borderRadius: 18 }}>
+      <View style={space}>
+        <Text style={{ ...bold, flex: 1 }}>{confirm ? `${title} ${count}${places ? "을" : "를"} 삭제할까요?` : title + " 선택"}</Text>
+        {!confirm && !!available.length && <TossPressable accessibilityLabel={all ? "전체 해제" : "전체 선택"}
+          style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
+          onPress={() => select(new Set(all ? [] : available.map(r => r.key)))}>
+          <Text style={txt(14,"700",theme.greenDark)}>{all ? "전체 해제" : "전체 선택"}</Text>
+        </TossPressable>}
+      </View>
+      {confirm ? <Text style={muted}>{places ? "연결된 사진은 남고, 사진의 장소는 자동으로 다시 찾아요." : "저장한 장소는 그대로 남아요."}</Text>
+        : rows.length > available.length && <Text style={muted}>일정에 있는 장소는 일정에서 먼저 빼 주세요.</Text>}
+      <ScrollView key={confirm ? "review" : "pick"} style={{ flexShrink: 1 }} nestedScrollEnabled>
+        {(confirm ? chosen : rows).map(r => {
+          const checked = !r.locked && selected.has(r.key);
+          const content = <>
+            <CategoryBadge type={r.type} size={30} radius={10} />
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text numberOfLines={2} style={txt(15,"700",r.locked ? theme.gray : theme.ink)}>{r.name}</Text>
+              <Text numberOfLines={2} style={muted}>{r.locked || r.detail}</Text>
+            </View>
+          </>;
+          const style = { ...row, gap: 10, padding: 10, minHeight: 60, marginBottom: 4, borderRadius: 12 };
+          return confirm || r.locked ? <View key={r.key} style={style}>{content}</View> :
+            <TossPressable key={r.key} accessibilityRole="checkbox" accessibilityState={{ checked }}
+              accessibilityLabel={[r.name, r.detail].filter(Boolean).join(" · ")} onPress={() => toggle(r.key)}
+              style={{ ...style, backgroundColor: checked ? theme.greenSoft : theme.surface }}>
+              {content}
+              <Icon name={checked ? "check-circle" : "circle"} size={22} color={checked ? theme.greenDark : theme.gray} />
+            </TossPressable>;
+        })}
+      </ScrollView>
+      <View style={{ ...row, gap: 8 }}>
+        <TossButton small title={confirm ? "다시 선택" : "취소"} onPress={back} style={{ flex: 1 }} />
+        {!confirm ? <TossButton key="review" small danger disabled={!chosen.length} title={chosen.length ? count + " 삭제" : "선택 삭제"}
+          style={{ flex: 1.3 }} onPress={() => setReview(true)} /> :
+          <TossButton key="remove" small danger title="삭제하기" style={{ flex: 1.3 }}
+            onPress={() => { onRemove(chosen.map(r => r.key)); close(); }} />}
+      </View>
+    </Sheet>
+  </>;
+}
+
 function Planner() {
   const {
     width
@@ -1168,7 +1249,11 @@ function Planner() {
       {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 휴대폰이 사진을 준비하고 있어요. 오래 걸리면 몇 장씩 나눠서 다시 선택해 주세요." : "사진을 고르고 나면 휴대폰이 준비해서 넘겨줘요. 여러 장이면 1분 넘게 걸릴 수 있으니 화면을 켜 두세요."}</Text>}
       <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
-    </View> : mode === "장소" ? <Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text> : mode === "준비물" ? <View style={space}>
+    </View> : mode === "장소" ? <View style={space}>
+      <Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text>
+      <SelectForRemoval key={t.id + activePlaceCategory} trip={t} category={activePlaceCategory} records={visiblePlaceGroups.flatMap(g => g.items)}
+        onRemove={keys => { patch(x => removeSelectedPlaces(x, keys)); if (keys.includes(focus?.candidateId)) focusOn(null); }} />
+    </View> : mode === "준비물" ? <View style={space}>
       <View style={{flex:1, maxWidth:210, gap:5}}>
         <Text style={txt(13,"600",theme.inkSub)}>{packed} / {t.checklist.length}개 챙겼어요</Text>
         {t.checklist.length > 0 && <ProgressBar ratio={packed / t.checklist.length} height={5} trackColor={theme.line}/>}
@@ -1181,7 +1266,9 @@ function Planner() {
     </View> : dayPicker}
     {mode === "일정" && <View style={{ ...space, flexWrap: "wrap" }}>
       <Text style={txt(12,"500",theme.inkSub)}>{items.length ? `일정 ${items.length}곳 · 지도 ${items.filter(x=>locationOf(t,x)).length}곳` : ""}</Text>
-      <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:4,flexWrap:"wrap"}}>
+        <SelectForRemoval key={t.id + ":" + safeDay} trip={t} day={safeDay} records={items}
+          onRemove={ids => { patch(x => removeSelectedItems(x, safeDay, ids)); if (ids.includes(focus?.id)) focusOn(null); }} />
         {items.length > 1 && sortItemsByTime(items).some((it, idx) => it !== items[idx]) && (
           <TossPressable
             accessibilityLabel="일정 시간순 정렬"
