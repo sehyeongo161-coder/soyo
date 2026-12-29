@@ -371,3 +371,16 @@ test("existing duplicates allow memo edits while new duplicate locations are blo
   assert.equal(changes.days,undefined);
   assert.equal(changes.candidates.places[0].memo,"새 메모");
 });
+
+test("대표 여행 장면은 지명 표지판의 톨게이트이고 섬은 뱃길이다", () => {
+  const { roadScene } = require("./model");
+  const gate = (sign) => ({ kind: "tollgate", sign });
+  assert.deepEqual(roadScene({ name: "가족 여행", province: "경기", municipality: "수원시" }), gate("수원"));
+  assert.deepEqual(roadScene({ name: "구례", province: "전남" }), gate("구례"));
+  assert.deepEqual(roadScene({ name: "가족 여행", province: "전남" }), gate("전남"));
+  assert.deepEqual(roadScene({ name: "대구", province: "대구" }), gate("대구"));
+  assert.deepEqual(roadScene({ name: "우리 동네", province: "기타" }), gate("우리 동네"));
+  assert.deepEqual(roadScene({ name: "우리 동네", province: "" }), gate("우리 동네"));
+  assert.deepEqual(roadScene({ name: "서귀포", province: "제주", municipality: "서귀포시" }), { kind: "ferry", sign: "제주" });
+  assert.deepEqual(roadScene({ name: "울릉", province: "경북" }), { kind: "ferry", sign: "울릉" });
+});

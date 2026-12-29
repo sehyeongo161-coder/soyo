@@ -177,6 +177,16 @@ function resolveTripMunicipality(values) {
   return options.length ? inferMunicipality(values.name, values.province) : "";
 }
 
+// 국내 대표 여행 카드의 장면: 톨게이트 또는 뱃길, 표지판에 적을 지명
+function roadScene(trip) {
+  const province = String(trip?.province || "").trim();
+  const municipality = resolveTripMunicipality(trip || {});
+  if (province === "제주") return { kind: "ferry", sign: "제주" };
+  if (municipality === "울릉군") return { kind: "ferry", sign: "울릉" };
+  const area = municipality ? areaBaseName(municipality) : province !== "기타" ? province : "";
+  return { kind: "tollgate", sign: area || String(trip?.name || "").trim() };
+}
+
 function dated(date) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) return false;
   const d = new Date(date + "T00:00:00Z");
@@ -460,4 +470,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
