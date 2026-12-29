@@ -5,12 +5,11 @@ import {
   Platform,
   ScrollView,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { CategoryBadge } from "./CategoryIcon";
-import { AppIcon as Icon, TossButton, TossPressable, floatShadow, theme, useWebKeyboardInset } from "./ui";
+import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInset } from "./ui";
 import { reducedMotion, Sheet } from "./motion";
 
 const { placeSearchProvider } = require("./model");
@@ -587,27 +586,14 @@ export default function PlaceInfoPopup({
 
               {editingMemo ? (
                 <View style={{ gap: 10 }}>
-                  <TextInput
+                  <Field
                     accessibilityLabel="장소 메모 입력"
                     value={memoDraft}
                     onChangeText={setMemoDraft}
                     placeholder="영업시간, 예약 번호, 먹고 싶은 메뉴"
-                    placeholderTextColor={theme.gray}
                     multiline
                     autoFocus
-                    textAlignVertical="top"
-                    style={{
-                      minHeight: 82,
-                      paddingHorizontal: 12,
-                      paddingVertical: 10,
-                      borderRadius: 12,
-                      backgroundColor: "#FFFFFF",
-                      borderWidth: 1,
-                      borderColor: "#CFE7D2",
-                      fontSize: Platform.OS === "web" ? 16 : 13.5,
-                      lineHeight: 20,
-                      color: theme.ink,
-                    }}
+                    style={{ minHeight: 82 }}
                   />
                   <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
                     <TossPressable

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, View, Text, TextInput, ScrollView, FlatList, Platform } from "react-native";
-import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, ProgressBar, SegmentedControl, AppIcon as Icon } from "./ui";
+import { Animated, View, Text, ScrollView, FlatList, Platform } from "react-native";
+import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, ProgressBar, SegmentedControl, Field, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
 import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
@@ -406,15 +406,9 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
           </TossPressable>
         </View>
         {!keyboardInset && <Text style={muted}>선택한 여행이 두 사람의 홈에 표시돼요.</Text>}
-        <View style={{ ...row, gap: 8, backgroundColor: theme.inputBg, paddingHorizontal: 12, borderRadius: 12 }}>
-          <Icon name="search" size={17} color={theme.inkSub}/>
-          <TextInput accessibilityLabel="대표 여행 검색" value={search} onChangeText={setSearch}
-            placeholder="여행지, 지역으로 찾기" placeholderTextColor={theme.gray} autoCorrect={false}
-            style={{ flex: 1, minWidth: 0, fontSize: 16, minHeight: 46, color: theme.ink, backgroundColor: theme.inputBg }}/>
-          {!!search && <TossPressable accessibilityLabel="대표 여행 검색 지우기" onPress={() => setSearch("")} hitSlop={10}>
-            <Icon name="close-circle" size={19} color={theme.inkSub}/>
-          </TossPressable>}
-        </View>
+        <Field icon="search" accessibilityLabel="대표 여행 검색" value={search} onChangeText={setSearch}
+          placeholder="여행지, 지역으로 찾기" autoCorrect={false}
+          onClear={() => setSearch("")} clearLabel="대표 여행 검색 지우기" />
         <FlatList data={matches} extraData={featuredTripId} key={q ? "filtered" : "all"}
           keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }}
           ListEmptyComponent={<Text style={{ ...muted, paddingVertical: 24, textAlign: "center" }}>검색한 여행이 없어요.</Text>}
@@ -706,27 +700,13 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
               skipFirst={trips.length >= 6}
               style={isTablet ? { flex: 1, maxWidth: 300 } : undefined}
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  backgroundColor: theme.surface,
-                  borderRadius: 14,
-                  paddingHorizontal: 14,
-                  ...cardShadow,
-                }}
-              >
-                <Icon name="search" size={16} color={theme.gray} />
-                <TextInput
-                  value={query}
-                  onChangeText={Q}
-                  accessibilityLabel="여행 검색"
-                  placeholder="여행지, 지역으로 찾기"
-                  placeholderTextColor={theme.gray}
-                  style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: Platform.OS === "web" ? 16 : 13.5, color: theme.ink }}
-                />
-                {(!!query || (searchOpen && trips.length < 6)) && (
+              <Field
+                icon="search"
+                value={query}
+                onChangeText={Q}
+                accessibilityLabel="여행 검색"
+                placeholder="여행지, 지역으로 찾기"
+                right={(!!query || (searchOpen && trips.length < 6)) ? (
                   <TossPressable
                     scaleTo={0.92}
                     onPress={() => {
@@ -734,12 +714,12 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                       setSearchOpen(false);
                     }}
                     accessibilityLabel="검색 닫기"
-                    hitSlop={8}
+                    style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}
                   >
-                    <Icon name="x" size={15} color={theme.gray} />
+                    <Icon name="x" size={17} color={theme.inkSub} />
                   </TossPressable>
-                )}
-              </View>
+                ) : null}
+              />
             </PageIn>
           )}
 
@@ -1296,22 +1276,14 @@ export function ExpensePanel({
                   <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>
                     {(currency.rateUnit || 1).toLocaleString("ko-KR")} {currency.code} =
                   </Text>
-                  <TextInput
+                  <Field
+                    small
                     value={rateDraft}
                     onChangeText={setRateDraft}
                     keyboardType="decimal-pad"
                     placeholder="원"
-                    placeholderTextColor={theme.gray}
-                    style={{
-                      flex: 1,
-                      minHeight: 36,
-                      backgroundColor: theme.surface,
-                      borderRadius: 9,
-                      paddingHorizontal: 10,
-                      fontSize: Platform.OS === "web" ? 16 : 13,
-                      color: theme.ink,
-                      fontVariant: ["tabular-nums"],
-                    }}
+                    boxStyle={{ flex: 1 }}
+                    style={{ fontVariant: ["tabular-nums"] }}
                   />
                   <Text style={{ fontSize: 12, fontWeight: "600", color: theme.inkSub }}>원</Text>
                   <TossButton small solid title="저장" onPress={saveCustomRate} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 9 }} />
@@ -1774,17 +1746,6 @@ export function TripForm({ values, onChange, areas, edit = false }) {
   };
 
   const labelStyle = { fontSize: 14, fontWeight: "700", color: theme.inkSub };
-  const inputStyle = {
-    fontSize: 16,
-    minHeight: 48,
-    fontWeight: "600",
-    color: theme.ink,
-    backgroundColor: theme.inputBg,
-    borderRadius: 16,
-    paddingHorizontal: 15,
-    paddingVertical: 13,
-  };
-
   const detailSummary = [
     `${peopleCount}명`,
     values.departure ? `${values.departure} 출발` : null,
@@ -1915,37 +1876,18 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 backgroundColor: theme.surface,
                 overflow: "hidden",
               }}>
-                <View style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  margin: 10,
-                  paddingHorizontal: 12,
-                  backgroundColor: theme.inputBg,
-                  borderRadius: 12,
-                  minHeight: 48,
-                }}>
-                  <Icon name="search" size={17} color={theme.gray} />
-                  <TextInput
-                    accessibilityLabel={values.province + " 시/군 검색"}
-                    value={cityQuery}
-                    onChangeText={setCityQuery}
-                    placeholder="예: 전주, 여수, 수원"
-                    placeholderTextColor={theme.gray}
-                    autoCorrect={false}
-                    returnKeyType="search"
-                    style={{ flex: 1, minWidth: 0, minHeight: 48, fontSize: 16, color: theme.ink }}
-                  />
-                  {!!cityQuery && (
-                    <TossPressable
-                      accessibilityLabel="시/군 검색어 지우기"
-                      onPress={() => setCityQuery("")}
-                      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Icon name="x" size={17} color={theme.gray} />
-                    </TossPressable>
-                  )}
-                </View>
+                <Field
+                  icon="search"
+                  accessibilityLabel={values.province + " 시/군 검색"}
+                  value={cityQuery}
+                  onChangeText={setCityQuery}
+                  placeholder="예: 전주, 여수, 수원"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  onClear={() => setCityQuery("")}
+                  clearLabel="시/군 검색어 지우기"
+                  boxStyle={{ margin: 10 }}
+                />
                 <ScrollView
                   nestedScrollEnabled
                   keyboardShouldPersistTaps="handled"
@@ -1998,13 +1940,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
           </View>
         )}
         <Text style={labelStyle}>{isOverseas ? "어느 도시로 떠나나요?" : "여행 이름"}</Text>
-        <TextInput
+        <Field
           accessibilityLabel="여행지"
           value={String(values.name ?? "")}
           onChangeText={(v) => setField({ name: v })}
           placeholder={isOverseas ? "예: 도쿄, 오사카, 방콕, 파리" : "예: 강릉, 여수, 경주"}
-          placeholderTextColor={theme.gray}
-          style={inputStyle}
         />
         {isOverseas && (
           <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "600" }}>
@@ -2265,13 +2205,11 @@ export function TripForm({ values, onChange, areas, edit = false }) {
 
               <View style={{ flex: 1.3, gap: 7 }}>
                 <Text style={labelStyle}>출발지</Text>
-                <TextInput
+                <Field
                   accessibilityLabel="출발지"
                   value={String(values.departure ?? "")}
                   onChangeText={(v) => setField({ departure: v })}
                   placeholder="예: 전주, 서울"
-                  placeholderTextColor={theme.gray}
-                  style={inputStyle}
                 />
               </View>
             </View>
@@ -2312,7 +2250,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                   })}
                 </View>
               </View>
-              <TextInput
+              <Field
                 accessibilityLabel="예산 (원)"
                 value={String(values.budget ?? "")}
                 onChangeText={(v) =>
@@ -2320,8 +2258,6 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 }
                 keyboardType="number-pad"
                 placeholder="0"
-                placeholderTextColor={theme.gray}
-                style={inputStyle}
               />
             </View>
 

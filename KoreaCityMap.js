@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Image, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
+import { View, Image, Text, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, Field, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import { usePhotoUrl } from "./PhotoAlbum";
 import { MotionPop, Sheet } from "./motion";
@@ -1323,19 +1323,11 @@ export default function KoreaCityMap({
                 setEditingVisit((cur) => (cur ? { ...cur, date, endDate } : cur))
               }
             />
-            <TextInput
+            <Field
+              small
               value={editingVisit.spotsText}
               onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, spotsText: v } : cur))}
               placeholder="다녀온 곳을 쉼표로 구분해 주세요"
-              placeholderTextColor={theme.gray}
-              style={{
-                backgroundColor: theme.surface,
-                borderRadius: 10,
-                paddingHorizontal: 12,
-                minHeight: 40,
-                fontSize: Platform.OS === "web" ? 16 : 13,
-                color: theme.ink,
-              }}
             />
             {!!String(editingVisit.spotsText || "").trim() && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -1362,19 +1354,11 @@ export default function KoreaCityMap({
                   ))}
               </View>
             )}
-            <TextInput
+            <Field
+              small
               value={editingVisit.note}
               onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v } : cur))}
               placeholder="메모 (선택)"
-              placeholderTextColor={theme.gray}
-              style={{
-                backgroundColor: theme.surface,
-                borderRadius: 10,
-                paddingHorizontal: 12,
-                minHeight: 40,
-                fontSize: Platform.OS === "web" ? 16 : 13,
-                color: theme.ink,
-              }}
             />
             {!!editingVisit.error && <Text accessibilityRole="alert" style={{color:theme.danger,fontSize:12}}>{editingVisit.error}</Text>}
             <View style={{ flexDirection: "row", gap: 8 }}>
@@ -1503,13 +1487,13 @@ export default function KoreaCityMap({
 
         {showCityList && (
           <View style={{ gap: 10 }}>
-          <TextInput
+          <Field
+            small
+            icon="search"
             accessibilityLabel="권역 시/군 검색"
             placeholder="시/군 이름 검색"
-            placeholderTextColor={theme.gray}
             value={searchText}
             onChangeText={(text) => setCitySearch({ region: zoomProv, text })}
-            style={{ minHeight: 40, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: theme.line, borderRadius: 10, fontSize: Platform.OS === "web" ? 16 : 14, color: theme.ink, backgroundColor: theme.surface }}
           />
           {!filteredCities.length && <Text style={{ color: theme.gray }}>검색 결과가 없어요</Text>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>

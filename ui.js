@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -126,8 +127,6 @@ export function injectWebStyles() {
       font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     }
     [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="checkbox"]:focus-visible, [role="radio"]:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
-    #soyo-password-field:focus-within { outline: 2px solid ${theme.greenDark}; outline-offset: 2px; }
-    #soyo-password-field input:focus { outline: none; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -200,6 +199,34 @@ export function TossPressable({
         {transform:[{scale:Platform.OS==="web"?(pressed&&!reducedMotion()?scaleTo:1):scale}]},webTransition("transform, background-color",pressed?85:TIME.press),Platform.OS==="web"?{cursor:disabled?"default":"pointer"}:null]}>
       {children}
     </AnimatedPressable>
+  );
+}
+
+// 앱의 모든 입력칸. 초점은 테두리 색으로 보여 준다.
+export function Field({ icon, left, right, onClear, clearLabel, small, boxStyle, style, ref, multiline, value, onFocus, onBlur, ...props }) {
+  const [focused, setFocused] = useState(false);
+  const clear = !!onClear && !!value;
+  const lead = left || (icon ? <AppIcon name={icon} size={17} color={theme.gray} /> : null);
+  const size = small ? 40 : 44;
+  return (
+    <View style={[{ flexDirection: "row", alignItems: multiline ? "flex-start" : "center", paddingHorizontal: 3, paddingVertical: small ? 0 : 2,
+      borderRadius: multiline ? 20 : 25, borderWidth: 1.5, borderColor: focused ? theme.green : theme.line, backgroundColor: theme.surface },
+      webTransition("border-color", TIME.press), boxStyle]}>
+      {!!lead && <View style={{ paddingLeft: 12, flexShrink: 0, ...(multiline ? { paddingTop: 12 } : null) }}>{lead}</View>}
+      <TextInput ref={ref} value={value} multiline={multiline} placeholderTextColor={theme.gray} selectionColor={theme.green}
+        onFocus={e => { setFocused(true); onFocus?.(e); }} onBlur={e => { setFocused(false); onBlur?.(e); }}
+        {...props}
+        style={[{ flex: 1, minWidth: 0, minHeight: size, backgroundColor: "transparent", paddingLeft: lead ? 8 : 12, paddingRight: right || clear ? 6 : 12,
+          color: theme.ink, fontSize: Platform.OS === "web" ? 16 : 15 },
+          multiline ? { paddingVertical: 10, lineHeight: 22, textAlignVertical: "top" } : null,
+          style,
+          Platform.OS === "web" ? { outlineStyle: "none", caretColor: theme.greenDark } : null]} />
+      {right}
+      {clear && <TossPressable accessibilityLabel={clearLabel} onPress={onClear}
+        style={{ width: size, height: size, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
+        <AppIcon name="x" size={17} color={theme.inkSub} />
+      </TossPressable>}
+    </View>
   );
 }
 

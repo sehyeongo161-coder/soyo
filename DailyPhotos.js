@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Image, Keyboard, Modal, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Keyboard, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { Strip, display } from "./TravelArt";
-import { theme as c, cardShadow, CategoryStrip, AppIcon as Icon, TossButton, TossPressable, SegmentedControl } from "./ui";
+import { theme as c, cardShadow, CategoryStrip, AppIcon as Icon, TossButton, TossPressable, SegmentedControl, Field } from "./ui";
+import { RoundButton } from "./PhotoAlbum";
 import { KeepWhileClosing, PageIn, Sheet, TIME, reducedMotion, webTransition } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoEditorModal from "./PhotoEditorModal";
@@ -76,14 +77,16 @@ function PlaceIcon({ size, color }) {
   </View>;
 }
 
-function Picture({ id, canDownload, large }) {
+// dark는 검은 사진 보기 화면에서 안내가 읽히게 한다.
+function Picture({ id, canDownload, large, dark }) {
   const { url, missing } = usePhotoUrl(id, large ? "full" : "thumb", canDownload);
   if (!url) {
-    if (!missing) return <ActivityIndicator size="small" color={c.gray} />;
+    const tone = dark ? "#FFFFFF" : c.gray;
+    if (!missing) return <ActivityIndicator size="small" color={tone} />;
     if (large) {
       return <View style={{ ...center, gap: 6, paddingHorizontal: 12 }}>
-        <Icon name="cloud-offline-outline" size={24} color={c.gray} />
-        <Text style={{ ...label(12, c.gray), textAlign: "center" }}>
+        <Icon name="cloud-offline-outline" size={24} color={tone} />
+        <Text style={{ ...label(12, tone), textAlign: "center" }}>
           사진을 불러오지 못했어요. 연결을 확인해 주세요.
         </Text>
       </View>;
@@ -197,7 +200,7 @@ function AlbumPolaroid({ dayText, owner, entry, view, canDownload, comments, til
   </View>;
 }
 
-function Album({ groups, photos, view, canDownload, open, comments, tools }) {
+function Album({ groups, photos, view, canDownload, open, comments, tools, getLatest, onChange }) {
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState("");
   const index = photos.findIndex(p => photoId(p.entry) === selected);
@@ -283,14 +286,18 @@ function Album({ groups, photos, view, canDownload, open, comments, tools }) {
       </View>;
     })}
     {index >= 0 && <Modal visible transparent accessibilityLabel="하루 한 장 사진과 댓글" animationType={reducedMotion() ? "none" : "fade"} onRequestClose={() => setSelected("")}>
-      <AlbumDetail {...{ photos, index, canDownload, comments, tools, open, setSelected }} />
+      <AlbumDetail {...{ photos, index, canDownload, comments, tools, open, setSelected, getLatest, onChange }} />
     </Modal>}
   </View>;
 }
 
-function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSelected }) {
-  const { day, owner, entry } = photos[index];
+function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSelected, getLatest, onChange }) {
+  const { day, owner, entry, key: slotKey } = photos[index];
   const id = photoId(entry);
+  const [viewing, setViewing] = useState("");
+  if (viewing && viewing !== entry.id) setViewing("");
+  const viewerOpen = viewing === entry.id;
+  const swipedAt = useRef(0);
   const { setFocused, scrollProps } = useReplyScroll();
   const { height, width } = useWindowDimensions();
   const start = useRef(null);
@@ -299,7 +306,7 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
     if (next) setSelected(photoId(next.entry));
   }, [photos, index, setSelected]);
   useEffect(() => {
-    if (!WEB) return;
+    if (!WEB || viewerOpen) return;
     const onKey = event => {
       if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
           event.target.closest?.("input,textarea,[contenteditable=true]")) return;
@@ -310,7 +317,7 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go]);
+  }, [go, viewerOpen]);
   const arrow = step => {
     const prev = step < 0, disabled = !photos[index + step];
     const name = prev ? "이전 사진" : "다음 사진";
@@ -347,6 +354,11 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
             const zoomed = WEB && window.visualViewport?.scale > 1;
             start.current = !zoomed && e.touches.length === 1 ? { x: touch.pageX, y: touch.pageY } : null;
           }}
+          // 네이티브는 밀어도 누름이 함께 올 수 있어, 움직인 직후의 누름은 무시한다.
+          onTouchMove={({ nativeEvent: e }) => {
+            const from = start.current, touch = e.touches[0];
+            if (e.touches.length > 1 || (from && touch && Math.hypot(touch.pageX - from.x, touch.pageY - from.y) > 10)) swipedAt.current = Date.now();
+          }}
           onTouchCancel={() => { start.current = null; }}
           onTouchEnd={({ nativeEvent: e }) => {
             const from = start.current;
@@ -356,7 +368,10 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
             const dx = touch.pageX - from.x, dy = touch.pageY - from.y;
             if (Math.abs(dx) > Math.max(45, Math.abs(dy) * 1.5)) go(dx < 0 ? 1 : -1);
           }}>
-          <Picture id={entry.id} large canDownload={canDownload} />
+          <TossPressable accessibilityLabel="사진 크게 보기" scaleTo={1} style={{ ...center, width: "100%", height: "100%" }}
+            onPress={() => { if (Date.now() - swipedAt.current > 500) setViewing(entry.id); }}>
+            <Picture id={entry.id} large canDownload={canDownload} />
+          </TossPressable>
         </View>
         <View style={{ gap: 7 }}>
           <View style={{ ...row, flexWrap: "wrap" }}>
@@ -373,6 +388,7 @@ function AlbumDetail({ photos, index, canDownload, comments, tools, open, setSel
           tools={{ ...tools, setFocused }} preview />
       </View>
     </ScrollView>
+    {(WEB || viewerOpen) && <KeepWhileClosing visible={viewerOpen}>{viewerOpen ? <PhotoViewer visible key={entry.id} {...{ owner, slotKey, entry, canDownload, getLatest, onChange }} date={day} onClose={() => setViewing("")} /> : null}</KeepWhileClosing>}
   </SafeAreaView>;
 }
 
@@ -500,7 +516,6 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
   const kind = target ? "답글" : "댓글", draftKey = target ? photo + "/reply" : photo;
   // 동기화로 사진이 다른 카드로 옮겨져도 쓰던 글이 남도록 화면 전체의 보관함에도 적어 둔다.
   const [text, setText] = useState(() => drafts.get(draftKey)?.text || "");
-  const [editing, setEditing] = useState(false);
   const ready = !!text.trim();
   const [error, setError] = useState("");
   const inputRef = useRef(null);
@@ -524,11 +539,9 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
 
   const focus = () => {
     clearTimeout(blurTimer.current);
-    setEditing(true);
     setFocused(current => current?.ref === inputRef ? current : { ref: inputRef, extra: current?.extra });
   };
   const blur = () => {
-    setEditing(false);
     // 바로 여백을 없애면 전송 버튼이 손가락에서 벗어날 수 있다.
     blurTimer.current = setTimeout(() => {
       setFocused(current => current?.ref === inputRef ? null : current);
@@ -573,23 +586,17 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
         <Icon name="close" size={18} color={c.inkSub} />
       </TossPressable>}
     </View>
-    <View style={{ ...row, gap: 0, paddingHorizontal: 3, paddingVertical: target ? 0 : 2, borderRadius: 25,
-      borderWidth: 1.5, borderColor: editing ? c.green : c.line, backgroundColor: c.surface,
-      ...webTransition("border-color", TIME.press) }}>
-      <TextInput ref={inputRef} accessibilityLabel={`${who} ${kind}`} placeholder={kind + " 남기기"} placeholderTextColor={c.gray}
-        onFocus={focus} onBlur={blur}
-        selectionColor={c.green} returnKeyType="send"
-        value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
-        style={{ flex: 1, minWidth: 0, minHeight: target ? 40 : 44, backgroundColor: "transparent", paddingLeft: 12, paddingRight: 6,
-          color: c.ink, fontSize: inputSize(target ? 14 : 15), ...(WEB ? { outlineStyle: "none", caretColor: c.greenDark } : {}) }} />
-      <TossPressable accessibilityLabel={kind + " 남기기"} disabled={!ready} onPress={submit} scaleTo={0.98}
+    <Field ref={inputRef} small={!!target} accessibilityLabel={`${who} ${kind}`} placeholder={kind + " 남기기"}
+      onFocus={focus} onBlur={blur} returnKeyType="send"
+      value={text} onChangeText={type} onSubmitEditing={submit} maxLength={200}
+      style={{ fontSize: inputSize(target ? 14 : 15) }}
+      right={<TossPressable accessibilityLabel={kind + " 남기기"} disabled={!ready} onPress={submit} scaleTo={0.98}
         style={{ ...center, width: target ? 40 : 44, height: target ? 40 : 44, borderRadius: 22 }}>
         <View style={{ ...center, width: target ? 30 : 36, height: target ? 30 : 36, borderRadius: 18, backgroundColor: ready ? c.greenDark : c.inputBg,
           ...webTransition("background-color", TIME.press) }}>
           <Icon name="arrow-up" size={target ? 17 : 21} color={ready ? c.surface : c.gray} />
         </View>
-      </TossPressable>
-    </View>
+      </TossPressable>} />
     {!!alert && <PageIn trigger={alert}><Text accessibilityRole="alert" style={label(13, c.danger)}>{alert}</Text></PageIn>}
   </View>;
 }
@@ -666,13 +673,84 @@ function Comments({ photo, who, list, tools, preview = false }) {
   </View>;
 }
 
+const sameEntry = (a, b) =>
+  (a?.id || "") === (b?.id || "") &&
+  (a?.note || "") === (b?.note || "") &&
+  (a?.place || "") === (b?.place || "");
+
+// 보고 있던 기록이 그대로일 때만 지운다. 그사이 바뀌었으면 false.
+function deleteDaily(key, entry, getLatest, onChange) {
+  if (!sameEntry(getLatest().dailyPhotos?.[key], entry)) return false;
+  onChange({ [key]: null }, (cur) => sameEntry(cur?.[key], entry));
+  removePhotos([entry.id]).catch(() => {});
+  return true;
+}
+
+function PhotoViewer({ visible, date, owner, slotKey, entry, canDownload, getLatest, onChange, onClose }) {
+  const [confirm, setConfirm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const saveToDevice = async () => {
+    setSaving(true);
+    setMessage("");
+    try {
+      await savePhoto(entry.id, `하루한장-${date}${owner ? "-" + owner : ""}.jpg`, canDownload, dailyTakenAt(date, entry));
+    } catch (failure) {
+      if (mountedRef.current) setMessage(failure?.message === "tap-again" ? "사진을 불러왔어요. 사진 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.");
+    } finally {
+      if (mountedRef.current) setSaving(false);
+    }
+  };
+  const remove = () => {
+    if (deleteDaily(slotKey, entry, getLatest, onChange)) return onClose();
+    setConfirm(false);
+    setMessage("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
+  };
+
+  return <Modal visible={visible} transparent accessibilityLabel="사진 크게 보기" animationType={!WEB && reducedMotion() ? "none" : "fade"}
+    onRequestClose={confirm ? () => setConfirm(false) : onClose}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
+      <View style={{ flex: 1 }}>
+        <View style={{ ...center, position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Picture id={entry.id} large dark canDownload={canDownload} />
+        </View>
+        <RoundButton label="사진 닫기" icon="x" onPress={onClose} style={{ position: "absolute", top: 12, left: 12, backgroundColor: "rgba(0,0,0,0.45)" }} />
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, alignItems: "center" }}>
+          <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
+            {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={{ ...label(13, "#FFFFFF"), textAlign: "center" }}>{message}</Text></PageIn>}
+            {confirm ? <PageIn trigger="delete" style={{ gap: 12 }}>
+              <Text style={{ ...label(14, "#FFFFFF"), lineHeight: 21 }}>이 사진과 메모를 지울까요?</Text>
+              <View style={row}>
+                <TossButton style={{ flex: 1 }} title="취소" onPress={() => setConfirm(false)} />
+                <TossButton style={{ flex: 1 }} danger title="삭제" onPress={remove} />
+              </View>
+            </PageIn> : <View style={{ ...row, justifyContent: "center", gap: 20 }}>
+              <RoundButton label={saving ? "저장하는 중…" : "사진 저장"} icon="download-outline" disabled={saving} onPress={saveToDevice} />
+              <RoundButton label="사진 삭제" icon="trash-outline" onPress={() => { setMessage(""); setConfirm(true); }} />
+            </View>}
+          </View>
+        </View>
+      </View>
+    </SafeAreaView>
+  </Modal>;
+}
+
 function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today, drafts, comments, commentTools }) {
   const [note, setNote] = useState(() => drafts.get(photoId(entry))?.note ?? (entry?.note || ""));
   const [place, setPlace] = useState(() => drafts.get(photoId(entry))?.place ?? (entry?.place || ""));
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [expanded, setExpanded] = useState(false);
   if (entry && expanded) setExpanded(false);
-  const [confirm, setConfirm] = useState(false);
+  const [viewing, setViewing] = useState("");
+  // 동기화로 사진이 바뀌거나 사라지면 보기 화면을 닫아 다른 사진을 건드리지 않게 한다.
+  if (viewing && viewing !== entry?.id) setViewing("");
+  const viewerOpen = !!entry && viewing === entry.id;
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
@@ -720,7 +798,6 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     const nextPlace = entry?.place || "";
     const nextPhoto = entry?.editOf || nextId;
     if (prev.id === nextId && prev.photo === nextPhoto && prev.note === nextNote && prev.place === nextPlace) return;
-    if (prev.id !== nextId) setConfirm(false);
     const draft = drafts.get(nextPhoto);
     if (!prev.id || prev.id === nextId || (nextId && prev.photo === nextPhoto)) {
       if (note === prev.note) setNote(draft?.note ?? nextNote);
@@ -738,24 +815,6 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     const cleanNote = nextNote.trim().slice(0, 100);
     const cleanPlace = nextPlace.trim().slice(0, 60);
     return { id: base.id, note: cleanNote, ...(cleanPlace ? { place: cleanPlace } : {}), ...(base.editOf ? { editOf: base.editOf } : {}) };
-  };
-
-  const sameEntry = (a, b) =>
-    (a?.id || "") === (b?.id || "") &&
-    (a?.note || "") === (b?.note || "") &&
-    (a?.place || "") === (b?.place || "");
-
-  const [saving, setSaving] = useState(false);
-  const saveToDevice = async () => {
-    setSaving(true);
-    setError("");
-    try {
-      await savePhoto(entry.id, `하루한장-${date}${owner ? "-" + owner : ""}.jpg`, canDownload, dailyTakenAt(date, entry));
-    } catch (failure) {
-      if (mountedRef.current) setError(failure?.message === "tap-again" ? "사진을 불러왔어요. 사진 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.");
-    } finally {
-      if (mountedRef.current) setSaving(false);
-    }
   };
 
   const pickForEdit = async () => {
@@ -857,17 +916,6 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
     onChange({ [key]: next }, (cur) => sameEntry(cur?.[key], entry));
   };
 
-  const deleteEntry = () => {
-    if (!entry || locked || pendingPhoto) return;
-    if (!sameEntry(getLatest().dailyPhotos?.[key], entry)) {
-      setConfirm(false);
-      setError("그사이 기록이 바뀌었어요. 다시 확인해 주세요.");
-      return;
-    }
-    onChange({ [key]: null }, (cur) => sameEntry(cur?.[key], entry));
-    removePhotos([entry.id]).catch(() => {});
-  };
-
   const assign = name => {
     if (assigningRef.current || locked || pendingPhoto || !entry) return;
     const target = dailyKey(date, name), latest = getLatest().dailyPhotos || {};
@@ -904,90 +952,67 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
         accessibilityState={{ expanded: true }} style={tapArea} onPress={() => { setError(""); setExpanded(false); }}>
         <Icon name="chevron-up" size={18} color={c.inkSub} />
       </TossPressable>}
-      {entry && !pendingPhoto && !locked && !confirm && <TossPressable accessibilityLabel={`${m}월 ${d}일 ${ownerTitle(owner)} 삭제`}
-        onPress={() => setConfirm(true)} style={tapArea}>
-        <Text style={label(13, c.inkSub)}>삭제</Text>
-      </TossPressable>}
     </View>
     {(WEB || pendingPhoto) && <KeepWhileClosing visible={!!pendingPhoto}><PhotoEditorModal visible={!!pendingPhoto} file={pendingPhoto?.file}
       action={pendingPhoto?.editingSaved ? "저장" : pendingPhoto?.baseEntry ? "교체" : "첨부"}
       onCancel={() => setPendingPhoto(null)} onDone={attachPhoto} /></KeepWhileClosing>}
     {entry ? (
-      <View style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+      <TossPressable accessibilityLabel="사진 크게 보기" scaleTo={1} disabled={locked || !!pendingPhoto} onPress={() => setViewing(entry.id)}
+        style={{ ...center, aspectRatio: 1.2, width: "100%", borderRadius: 2, overflow: "hidden", backgroundColor: c.surfaceTint }}>
         <Picture id={entry.id} large canDownload={canDownload} />
-        {!confirm && !pendingPhoto && busy !== "pick" && <TossPressable
-          accessibilityLabel={saving ? "저장하는 중…" : "사진 저장"} disabled={locked || saving} onPress={saveToDevice}
-          hoverBg="rgba(0,0,0,0.68)" style={{ ...center, position: "absolute", top: 8, right: 8,
-            width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,0.52)" }}>
-          {saving ? <ActivityIndicator color="#FFFFFF" /> : <Icon name="download-outline" size={21} color="#FFFFFF" />}
-        </TossPressable>}
-      </View>
+      </TossPressable>
     ) : null}
-    {confirm ? <PageIn trigger="confirm" style={{ gap: 10 }}>
-      <Text style={{ fontSize: 14, fontWeight: "600", color: c.ink, lineHeight: 20 }}>
-        이 사진과 메모를 지울까요?
-      </Text>
+    {(WEB || viewerOpen) && <KeepWhileClosing visible={viewerOpen}>{viewerOpen ? <PhotoViewer visible key={entry.id} {...{ date, owner, slotKey: key, entry, canDownload, getLatest, onChange }} onClose={() => setViewing("")} /> : null}</KeepWhileClosing>}
+    <Field
+      left={<PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />}
+      accessibilityLabel={(owner ? owner + " " : "") + "장소"}
+      placeholder="장소"
+      value={place}
+      editable={!busy}
+      onChangeText={setPlace}
+      maxLength={60}
+    />
+    <Field accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry || pendingPhoto ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"}
+      value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline style={{ minHeight: 56 }} />
+    {dirty && <PageIn trigger="save"><TossButton solid disabled={locked} title="저장" onPress={saveEntry} /></PageIn>}
+    {entry ? (
       <View style={row}>
-        <TossButton style={{ flex: 1 }} title="취소" onPress={() => setConfirm(false)} />
-        <TossButton style={{ flex: 1 }} danger title="삭제" onPress={deleteEntry} />
+        <TossButton style={{ flex: 1 }} small icon="edit-2" disabled={locked || !!pendingPhoto} onPress={editSavedPhoto}
+          title={busy === "load" ? "불러오는 중…" : "사진 편집"} />
+        <TossButton style={{ flex: 1 }} small icon="camera" disabled={locked} onPress={pickForEdit}
+          title="사진 바꾸기" />
       </View>
-    </PageIn> : <>
-      <View style={{ ...row, backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, paddingHorizontal: 8, paddingVertical: 6 }}>
-        <PlaceIcon size={15} color={place.trim() ? c.greenDark : c.gray} />
-        <TextInput
-          accessibilityLabel={(owner ? owner + " " : "") + "장소"}
-          placeholder="장소"
-          placeholderTextColor={c.gray}
-          value={place}
-          editable={!busy}
-          onChangeText={setPlace}
-          maxLength={60}
-          style={{ flex: 1, minWidth: 0, color: c.ink, fontSize: inputSize(14), fontWeight: "600", minHeight: 32, paddingVertical: 2 }}
-        />
-      </View>
-      <TextInput accessibilityLabel={(owner ? owner + " " : "") + "하루 메모"} placeholder={entry || pendingPhoto ? "이날 기억에 남는 일은?" : "이날 기억에 남는 일은? (사진과 함께 저장돼요)"} placeholderTextColor={c.gray}
-        value={note} editable={!busy} onChangeText={setNote} maxLength={100} multiline
-        style={{ backgroundColor: "#FFFEF9", borderBottomWidth: 1, borderColor: c.line, padding: 8, minHeight: 56, color: c.ink, fontSize: inputSize(15), lineHeight: 22 }} />
-      {dirty && <PageIn trigger="save"><TossButton solid disabled={locked} title="저장" onPress={saveEntry} /></PageIn>}
-      {entry ? (
-        <View style={row}>
-          <TossButton style={{ flex: 1 }} small icon="edit-2" disabled={locked || !!pendingPhoto} onPress={editSavedPhoto}
-            title={busy === "load" ? "불러오는 중…" : "사진 편집"} />
-          <TossButton style={{ flex: 1 }} small icon="camera" disabled={locked} onPress={pickForEdit}
-            title="사진 바꾸기" />
-        </View>
-      ) : (
-        <TossButton icon="camera" solid disabled={locked} onPress={pickForEdit}
-          title={owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
-      )}
-      {entry && (!owner || owner === TOGETHER_OWNER) && !pendingPhoto && <View style={row}>
-        {(owner ? PHOTO_OWNERS : DAILY_OWNERS).map(name => {
-          const occupied = taken.includes(name);
-          const buttonTitle = occupied
-            ? `${name} 있음`
-            : name === TOGETHER_OWNER
-              ? "둘이 함께로"
-              : `${name} 사진으로`;
-          return <TossButton key={name} small style={{ flex: 1 }}
-            title={buttonTitle}
-            disabled={locked || occupied}
-            onPress={() => assign(name)} />;
-        })}
-      </View>}
-      {canConvertTogether && entry && !pendingPhoto && !locked && (
-        <TossPressable
-          accessibilityLabel="둘이 함께로 바꾸기"
-          onPress={() => assign(TOGETHER_OWNER)}
-          hoverBg={c.greenSoft}
-          style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", paddingHorizontal: 10, minHeight: 40, borderRadius: 8, backgroundColor: c.surfaceTint }}
-        >
-          <Text style={label(12, c.greenDark)}>둘이 함께로 바꾸기</Text>
-        </TossPressable>
-      )}
-      {!!error && <PageIn trigger={error}><Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text></PageIn>}
-      {entry && !pendingPhoto && <Comments key={photoId(entry)} photo={photoId(entry)} who={owner || "미분류"}
-        list={commentsOf({ photoComments: comments }, photoId(entry))} tools={commentTools} />}
-    </>}
+    ) : (
+      <TossButton icon="camera" solid disabled={locked} onPress={pickForEdit}
+        title={owner === TOGETHER_OWNER ? "둘이 함께 한 장 남기기" : today ? "오늘의 한 장 남기기" : "사진 한 장 남기기"} />
+    )}
+    {entry && (!owner || owner === TOGETHER_OWNER) && !pendingPhoto && <View style={row}>
+      {(owner ? PHOTO_OWNERS : DAILY_OWNERS).map(name => {
+        const occupied = taken.includes(name);
+        const buttonTitle = occupied
+          ? `${name} 있음`
+          : name === TOGETHER_OWNER
+            ? "둘이 함께로"
+            : `${name} 사진으로`;
+        return <TossButton key={name} small style={{ flex: 1 }}
+          title={buttonTitle}
+          disabled={locked || occupied}
+          onPress={() => assign(name)} />;
+      })}
+    </View>}
+    {canConvertTogether && entry && !pendingPhoto && !locked && (
+      <TossPressable
+        accessibilityLabel="둘이 함께로 바꾸기"
+        onPress={() => assign(TOGETHER_OWNER)}
+        hoverBg={c.greenSoft}
+        style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", paddingHorizontal: 10, minHeight: 40, borderRadius: 8, backgroundColor: c.surfaceTint }}
+      >
+        <Text style={label(12, c.greenDark)}>둘이 함께로 바꾸기</Text>
+      </TossPressable>
+    )}
+    {!!error && <PageIn trigger={error}><Text accessibilityRole="alert" style={label(13, c.danger)}>{error}</Text></PageIn>}
+    {entry && !pendingPhoto && <Comments key={photoId(entry)} photo={photoId(entry)} who={owner || "미분류"}
+      list={commentsOf({ photoComments: comments }, photoId(entry))} tools={commentTools} />}
   </PageIn>;
 }
 
@@ -1662,19 +1687,16 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
                           {item.dateSource === "exif" ? "촬영일" : item.dateSource === "file" ? "파일 날짜" : item.dateSource === "manual" ? "직접 선택" : "오늘"}
                         </Text>
                       </View>
-                      <View style={{ ...row, gap: 4 }}>
-                        <PlaceIcon size={12} color={item.place.trim() ? c.greenDark : c.gray} />
-                        <TextInput
-                          accessibilityLabel={name + " 장소"}
-                          value={item.place}
-                          editable={batchBusy !== "save"}
-                          onChangeText={val => updateBatchItem(item.uid, { place: val, placeEdited: true })}
-                          placeholder={item.locating ? "장소 찾는 중…" : "장소"}
-                          placeholderTextColor={c.gray}
-                          maxLength={60}
-                          style={{ flex: 1, minWidth: 0, minHeight: 36, fontSize: inputSize(12.5), fontWeight: "600", color: c.ink, paddingVertical: 2 }}
-                        />
-                      </View>
+                      <Field
+                        small
+                        left={<PlaceIcon size={12} color={item.place.trim() ? c.greenDark : c.gray} />}
+                        accessibilityLabel={name + " 장소"}
+                        value={item.place}
+                        editable={batchBusy !== "save"}
+                        onChangeText={val => updateBatchItem(item.uid, { place: val, placeEdited: true })}
+                        placeholder={item.locating ? "장소 찾는 중…" : "장소"}
+                        maxLength={60}
+                      />
                     </View>
                     <TossPressable
                       accessibilityLabel={name + " 제외"}
@@ -1687,17 +1709,15 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
                     </TossPressable>
                   </View>
 
-                  <TextInput
+                  <Field
                     accessibilityLabel={name + " 설명"}
                     value={item.note}
                     editable={batchBusy !== "save"}
                     onChangeText={note => updateBatchItem(item.uid, { note })}
                     placeholder="이날 기억에 남는 일은?"
-                    placeholderTextColor={c.gray}
                     multiline
                     maxLength={100}
-                    style={{ backgroundColor: c.surface, borderRadius: 8, padding: 10, minHeight: 64,
-                      color: c.ink, fontSize: inputSize(14), lineHeight: 22, textAlignVertical: "top" }}
+                    style={{ minHeight: 64 }}
                   />
                   <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
                     <View style={{ flexDirection: "row", gap: 4 }}>
@@ -1833,7 +1853,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           </View>
         </PageIn>}
       </View>
-      {recap && <PageIn trigger={prefix + view}><Album {...{ groups, photos, view, canDownload, open, comments }} tools={commentTools}/></PageIn>}
+      {recap && <PageIn trigger={prefix + view}><Album {...{ groups, photos, view, canDownload, open, comments, getLatest, onChange }} tools={commentTools}/></PageIn>}
       {!!conflictMsg && <PageIn trigger={conflictMsg}><Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text></PageIn>}
       {!recap && <PageIn trigger={date} skipFirst={recap === null} style={{ gap: 18 }}>{owners.flatMap(owner => {
         // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.

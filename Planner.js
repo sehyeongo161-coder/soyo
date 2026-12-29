@@ -17,12 +17,12 @@ import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { View, Text, Pressable, ScrollView, TextInput, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
@@ -1673,20 +1673,13 @@ function Planner() {
                       </Pressable>}
                     </View>
                     {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google 지도 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
-                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 14, backgroundColor: "#F9EED7" }}>
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 25, borderWidth: 1.5, borderColor: theme.line, backgroundColor: theme.surface }}>
                 <Icon name="search" size={20} color="#195951" /><View style={{ flex: 1, gap: 4 }}>
                   <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google 지도에서 장소 검색" : "네이버에서 장소 검색")}</Text>
                   {!!form.values.address && <Text style={txt(12,"500",theme.inkSub)}>{form.values.address}</Text>}
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? () => { const msg = form.save(form.values); if (msg) E(msg); else F(null); } : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
-                ...txt(Platform.OS === "web" ? 16 : 15, "500", theme.ink),
-                borderRadius: 14,
-                backgroundColor: theme.inputBg,
-                paddingHorizontal: 14,
-                paddingVertical: 13,
-                minHeight: type === "multi" ? 105 : 48
-              }} />}
+              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <Field accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? () => { const msg = form.save(form.values); if (msg) E(msg); else F(null); } : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={type === "multi" ? { minHeight: 105 } : undefined} />}
                     {type === "place" && form.manualPlace && valid(form.initial.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
                     {k === "amount" && (() => {
                       const cur = tripCurrency(t);

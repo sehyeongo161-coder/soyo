@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { G, Path } from "react-native-svg";
-import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, AppIcon as Icon } from "./ui";
+import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, Field, AppIcon as Icon } from "./ui";
 import { Strip, display } from "./TravelArt";
 import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
@@ -206,15 +206,9 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
         <Text style={text(14, theme.greenDark)}>취소</Text>
       </TossPressable>
     </View>
-    <View style={{ flexDirection: "row", backgroundColor: theme.surfaceTint, borderRadius: 12, alignItems: "center", paddingLeft: 12 }}>
-      <TextInput accessibilityLabel="장소명, 주소, 메모 검색" placeholder="장소명, 주소, 메모 검색" placeholderTextColor={theme.gray}
-        value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
-        style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, color: theme.ink }} />
-      {!!query && <TossPressable accessibilityLabel="검색어 지우기" onPress={() => setQuery("")}
-        style={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}>
-        <Icon name="x" size={17} color={theme.inkSub} />
-      </TossPressable>}
-    </View>
+    <Field icon="search" accessibilityLabel="장소명, 주소, 메모 검색" placeholder="장소명, 주소, 메모 검색"
+      value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
+      onClear={() => setQuery("")} clearLabel="검색어 지우기" />
     {showBatchHint && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " (위치가 있는 첫 사진 기준 거리)" : ""}</Text>}
     {showTypes && <CategoryStrip gap={6}>
       {["전체", ...categories].map(type => <TossPressable key={type} accessibilityLabel={type + " 장소 보기"}

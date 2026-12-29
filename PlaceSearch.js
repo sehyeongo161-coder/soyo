@@ -2,14 +2,13 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
-  TextInput,
   ScrollView,
   Platform,
   Linking,
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
-import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
 import { PageIn, Sheet, TabIndicator, TIME, webTransition } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
@@ -272,55 +271,25 @@ export default function PlaceSearch({
             </View>
           )}
 
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-            <TextInput
-              accessibilityLabel="장소 검색어"
-              placeholder={tab === "검색" ? providerLabel + "에서 장소 찾기" : "이름, 주소, 메모로 찾기"}
-              placeholderTextColor={theme.gray}
-              value={tab === "검색" ? query : savedQuery}
-              onChangeText={tab === "검색" ? edit : setSavedQuery}
-              onSubmitEditing={tab === "검색" ? search : undefined}
-              returnKeyType="search"
-              maxLength={100}
-              autoCorrect={false}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                backgroundColor: theme.inputBg,
-                paddingHorizontal: 14,
-                paddingVertical: 13,
-                borderRadius: 14,
-                minHeight: 48,
-                fontSize: 16,
-                color: theme.ink,
-              }}
-            />
-            {tab === "검색" && (
-              <TossPressable
-                accessibilityLabel="장소 검색"
-                disabled={loading}
-                onPress={search}
-                hoverBg="#113E3B"
-                style={{
-                  backgroundColor: theme.greenDark,
-                  borderRadius: 14,
-                  paddingHorizontal: 18,
-                  minHeight: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  opacity: loading ? 0.6 : 1,
-                }}
-              >
-                {loading ? (
-                  <ActivityIndicator color="white" size="small" />
-                ) : (
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: "white" }}>
-                    검색
-                  </Text>
-                )}
+          <Field
+            icon={tab === "검색" ? undefined : "search"}
+            accessibilityLabel="장소 검색어"
+            placeholder={tab === "검색" ? providerLabel + "에서 장소 찾기" : "이름, 주소, 메모로 찾기"}
+            value={tab === "검색" ? query : savedQuery}
+            onChangeText={tab === "검색" ? edit : setSavedQuery}
+            onSubmitEditing={tab === "검색" ? search : undefined}
+            returnKeyType="search"
+            maxLength={100}
+            autoCorrect={false}
+            right={tab === "검색" ? (
+              <TossPressable accessibilityLabel="장소 검색" disabled={loading} onPress={search}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.greenDark, alignItems: "center", justifyContent: "center", opacity: loading ? 0.6 : 1 }}>
+                  {loading ? <ActivityIndicator color="white" size="small" /> : <Icon name="search" size={19} color={theme.surface} />}
+                </View>
               </TossPressable>
-            )}
-          </View>
+            ) : null}
+          />
 
           {tab === "검색" && !!error && (
             <PageIn trigger={error}>

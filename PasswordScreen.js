@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { Suitcase } from "./TravelArt";
 import { PageIn } from "./motion";
-import { Pressable, View, Text, TextInput, ScrollView, useWindowDimensions } from "react-native";
-import { AppIcon, TossButton, theme, cardShadow, useWebKeyboardInsets } from "./ui";
+import { Pressable, View, Text, ScrollView, useWindowDimensions } from "react-native";
+import { AppIcon, Field, TossButton, theme, cardShadow, useWebKeyboardInsets } from "./ui";
 const { signInMessage } = require("./syncLogic");
 const loginBrand = "소요(逍遙)";
 
@@ -51,46 +51,37 @@ export default function PasswordScreen({ login }) {
         {!minimal && <Text style={{ fontSize: 14, lineHeight: 21, color: theme.inkSub, textAlign: "center" }}>
           둘이 쓰는 비밀번호를 입력해 주세요.
         </Text>}
-        <View
-          nativeID="soyo-password-field"
-          style={{ flexDirection: "row", alignItems: "center", backgroundColor: theme.inputBg, borderRadius: 14 }}
-        >
-          <TextInput
-            accessibilityLabel="우리 여행 비밀번호"
-            secureTextEntry={!visible}
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            autoComplete="current-password"
-            editable={!busy}
-            value={password}
-            onChangeText={value => {
-              setPassword(value);
-              setMessage("");
-            }}
-            onSubmitEditing={submit}
-            placeholder="비밀번호"
-            placeholderTextColor={theme.gray}
-            style={{
-              flex: 1, minWidth: 0, minHeight: 52, paddingLeft: 16, paddingRight: 6,
-              fontSize: 16, color: theme.ink, backgroundColor: theme.inputBg, borderRadius: 14,
-            }}
-          />
-          <Pressable
+        <Field
+          accessibilityLabel="우리 여행 비밀번호"
+          secureTextEntry={!visible}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          autoComplete="current-password"
+          editable={!busy}
+          value={password}
+          onChangeText={value => {
+            setPassword(value);
+            setMessage("");
+          }}
+          onSubmitEditing={submit}
+          placeholder="비밀번호"
+          style={{ minHeight: 48 }}
+          right={<Pressable
             accessibilityRole="button"
             accessibilityLabel={visible ? "비밀번호 숨기기" : "비밀번호 보기"}
             disabled={busy}
             onMouseDown={event => event.preventDefault()}
             onPress={() => setVisible(value => !value)}
             style={({ pressed }) => ({
-              width: 48, height: 48, alignItems: "center", justifyContent: "center",
-              borderRadius: 14, backgroundColor: pressed ? theme.greenSoft : "transparent",
+              width: 44, height: 44, alignItems: "center", justifyContent: "center",
+              borderRadius: 22, backgroundColor: pressed ? theme.greenSoft : "transparent",
             })}
           >
             <AppIcon name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={theme.greenDark} />
-          </Pressable>
-        </View>
+          </Pressable>}
+        />
         <TossButton solid disabled={busy} title={busy ? "확인 중…" : "들어가기"} onPress={submit} />
         {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={{ fontSize: 13, lineHeight: 20, color: theme.danger, textAlign: "center" }}>{message}</Text></PageIn>}
       </View>

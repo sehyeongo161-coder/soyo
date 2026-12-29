@@ -75,7 +75,7 @@ function Page({ id, label, width, height, canDownload }) {
   );
 }
 
-function RoundButton({ label, icon, onPress, disabled, style }) {
+export function RoundButton({ label, icon, onPress, disabled, style }) {
   return (
     <TossPressable accessibilityLabel={label} onPress={onPress} disabled={disabled} hoverBg="rgba(255,255,255,0.22)" scaleTo={0.92}
       style={[{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", opacity: disabled ? 0.3 : 1 }, style]}>
