@@ -127,7 +127,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   }, [visible, at, photos.length, width, panel]);
   const startDate = useMemo(() => albumStart(trip), [trip]);
   const day = photoDay(trip, photo, startDate), owner = photoOwner(photo);
-  const selectedPlace = panel === "info" && assignedPhotoPlace(trip, day, photo.stop);
+  const selectedPlace = useMemo(() => assignedPhotoPlace(trip, day, photo.stop), [trip, day, photo.stop]);
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
@@ -140,7 +140,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     setSaving(false);
   };
   return (
-    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={panel === "place" ? () => setPanel("info") : onClose}>
+    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={panel ? () => setPanel("") : onClose}>
       <View style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
         <FlatList
           key={width}
@@ -176,7 +176,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
           <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
             {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={white(13)}>{message}</Text></PageIn>}
             {panel === "place" ? <PhotoPlacePicker bottom key={photo.id} trip={trip} photo={photo} day={day}
-              onCancel={() => setPanel("info")} onPick={stop => change({ stop })} /> :
+              onCancel={() => setPanel("")} onPick={stop => change({ stop })} /> :
             panel === "delete" ? <PageIn trigger="delete" style={{ gap: 12 }}>
               <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -188,11 +188,36 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
                 <ChipRow prevLabel="이전 사람" nextLabel="다음 사람" values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
                 <ChipRow prevLabel="이전 날짜" nextLabel="다음 날짜" values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value, startDate)} hintOf={(value) => dayLabel(trip, value, startDate) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
-                {!!selectedPlace && <Text numberOfLines={1} style={white(14)}>{selectedPlace.name}</Text>}
-                <TossButton small title="장소 변경" icon="map-pin" onPress={() => setPanel("place")} />
               </PageIn>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TossPressable accessibilityLabel="사진 주인, 날짜, 장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
+                <TossPressable
+                  accessibilityLabel={selectedPlace ? `장소 변경 (현재 ${selectedPlace.name})` : "장소 지정"}
+                  onPress={() => setPanel("place")}
+                  hoverBg="rgba(255,255,255,0.22)"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    minHeight: 40,
+                    maxWidth: "100%",
+                    paddingHorizontal: 13,
+                    borderRadius: 99,
+                    backgroundColor: selectedPlace ? "rgba(156,222,202,0.22)" : "rgba(255,255,255,0.14)",
+                    borderWidth: 1,
+                    borderColor: selectedPlace ? "rgba(156,222,202,0.55)" : "rgba(255,255,255,0.24)",
+                  }}
+                >
+                  <Icon name="map-pin" size={16} color="#FFFFFF" />
+                  <Text numberOfLines={1} style={{ ...white(13.5, "700"), flexShrink: 1 }}>
+                    {selectedPlace ? selectedPlace.name : "장소 지정"}
+                  </Text>
+                  {!!selectedPlace && (
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: "rgba(255,255,255,0.8)" }}>변경</Text>
+                  )}
+                </TossPressable>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TossPressable accessibilityLabel="사진 주인, 날짜 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
                   style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 12, paddingHorizontal: 6 }}>
                   <Icon name="calendar" size={16} color="#FFFFFF" />
                   <Text numberOfLines={1} style={{ ...white(14, "700"), flexShrink: 1 }}>{[owner, dayLabel(trip, day, startDate), time].filter(Boolean).join(" / ")}</Text>
