@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
-import { theme, outline, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
-import { display } from "./TravelArt";
+import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { Strip, display } from "./TravelArt";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
@@ -266,7 +266,24 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
   ]), [sections]);
   const index = list.findIndex(x => x.photo.id === openId);
   const roadWidth = Math.min(width, 520);
-  return <View style={{ gap: 26 }}>
+  const totalStops = sections.reduce((sum, s) => sum + s.stops.length, 0);
+  const totalKm = sections.reduce((sum, s) => sum + s.stops.reduce((d, st) => d + (st.km || 0), 0), 0);
+  const recapSummary = [
+    sections.length ? `${sections.length}일 기록` : "",
+    totalStops ? `${totalStops}곳 발자취` : "",
+    list.length ? `사진 ${list.length}장` : "",
+    totalKm >= 0.01 ? `직선 ${distanceText(totalKm)}` : "",
+  ].filter(Boolean).join(" · ");
+  return <View style={{ gap: 22 }}>
+    <View style={{ gap: 10 }}>
+      <Strip title="여행 경로 결산" code="TRIP RECAP" icon="compass" color={theme.gold} />
+      {!!recapSummary && (
+        <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 11, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Icon name="map-pin" size={16} color={theme.greenDark} />
+          <Text style={{ ...text(13, theme.inkSub), flex: 1, fontVariant: ["tabular-nums"] }}>{recapSummary}</Text>
+        </View>
+      )}
+    </View>
     {sections.map(section => {
       const km = section.stops.reduce((sum, s) => sum + (s.km || 0), 0);
       return <View key={section.key} style={{ gap: 6 }}>

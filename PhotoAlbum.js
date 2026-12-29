@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, SegmentedControl, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
+import { theme, outline, cardShadow, CategoryStrip, TossPressable, TossButton, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
@@ -386,14 +386,60 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   );
   // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 20 }}>
+      {(groups.length > 0 || mode === "경로") && (
+        mode === "경로" ? (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <TossPressable
+              accessibilityLabel="모아보기로 돌아가기"
+              onPress={() => setMode("모아보기")}
+              hoverBg={theme.greenSoftHover}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                minHeight: 44,
+                paddingHorizontal: 13,
+                borderRadius: 12,
+                backgroundColor: theme.greenSoft,
+                ...outline,
+              }}
+            >
+              <Icon name="arrow-left" size={17} color={theme.greenDark} />
+              <Text style={{ fontSize: 13.5, fontWeight: "700", color: theme.greenDark }}>모아보기로</Text>
+            </TossPressable>
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <TossPressable
+              accessibilityLabel="여행 경로 결산 보기"
+              onPress={() => { setBatch(false); setMode("경로"); }}
+              hoverBg="#F5CE5E"
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 7,
+                minHeight: 44,
+                paddingHorizontal: 14,
+                borderRadius: 12,
+                backgroundColor: theme.gold,
+                ...cardShadow,
+              }}
+            >
+              <Icon name="compass" size={19} color={theme.ink} />
+              <Text style={{ fontSize: 14, fontWeight: "800", color: theme.ink }}>경로로 보기</Text>
+              <View style={{ backgroundColor: "rgba(57,47,38,0.11)", borderRadius: 99, paddingHorizontal: 7, paddingVertical: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: theme.ink }}>결산</Text>
+              </View>
+              <Icon name="chevron-right" size={15} color={theme.ink} />
+            </TossPressable>
+            <TossButton small title="선택" onPress={() => { setNotice(""); setBatch(true); }} />
+          </View>
+        )
+      )}
       {!groups.length && empty}
-      {groups.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <SegmentedControl style={{ flex: 1 }} options={["모아보기", "경로"]} value={mode} onChange={setMode} />
-        <TossButton small title="선택" onPress={() => { setNotice(""); setBatch(true); }} />
-      </View>}
       {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
-      {batch && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
+      {batch && mode === "모아보기" && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
         onDay={(ids, day, title) => { onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0)); setNotice(`사진 ${ids.length}장 · ${title}`); }}
         onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
         onAssign={(ids, stop, name) => {
