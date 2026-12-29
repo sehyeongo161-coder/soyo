@@ -151,7 +151,7 @@ function AlbumComments({ list }) {
   </View>;
 }
 
-function Album({ photos, view, canDownload, open, comments, tools }) {
+function Album({ groups, photos, view, canDownload, open, comments, tools }) {
   const [selected, setSelected] = useState("");
   const index = photos.findIndex(p => photoId(p.entry) === selected);
   if (selected && index < 0) setSelected("");
@@ -168,38 +168,45 @@ function Album({ photos, view, canDownload, open, comments, tools }) {
       </Text>
     </View>;
   }
-  const days = new Set(photos.map(p => p.day)).size;
   return <View style={{ gap: 12 }}>
-    <Text style={{ ...label(13, c.greenDark), paddingHorizontal: 4 }}>{days}일간 남긴 사진 {photos.length}장</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8 }}>
-      {photos.map(({ day, owner, key, entry }, index) => {
-        const dayText = `${Number(day.slice(-2))}일`;
-        const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
-        const id = photoId(entry);
-        const list = commentsOf({ photoComments: comments }, id);
-        const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, list.length && `댓글 ${list.length}개`, entry.note, "사진 보기"].filter(Boolean).join(" ");
-        return <View key={key} style={{ width: "50%", padding: 6, paddingTop: 10 }}>
-          <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
-            <TossPressable accessibilityLabel={a11yLabel} style={{ gap: 7 }} onPress={() => setSelected(id)}>
-              <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
-                <Picture id={entry.id} canDownload={canDownload}/>
+    <Text style={{ ...label(13, c.greenDark), paddingHorizontal: 4 }}>{groups.length}일간 남긴 사진 {photos.length}장</Text>
+    {groups.map(({ day, items }) => {
+      const [, month, date] = day.split("-").map(Number);
+      const weekday = "일월화수목금토"[new Date(day + "T12:00:00").getDay()];
+      const dayText = `${month}월 ${date}일 ${weekday}요일`;
+      return <View key={day} style={{ gap: 6, marginBottom: 8 }}>
+        <View style={{ ...row, paddingHorizontal: 5 }}>
+          <Text accessibilityRole="header" style={label(16, c.greenDark)}>{dayText}</Text>
+          <View style={{ flex: 1, height: 1, backgroundColor: c.line }} />
+          <Text style={label(12, c.inkSub)}>{items.length}장</Text>
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 8, justifyContent: "center" }}>
+          {items.map(({ owner, key, entry }, index) => {
+            const ownerTag = owner === TOGETHER_OWNER ? "둘이 함께" : (owner || "미분류");
+            const id = photoId(entry);
+            const list = commentsOf({ photoComments: comments }, id);
+            const a11yLabel = [dayText, view === ALL_PHOTOS ? ownerTag : "", entry.place, list.length && `댓글 ${list.length}개`, entry.note, "사진 보기"].filter(Boolean).join(" ");
+            return <View key={key} style={{ width: items.length === 1 ? "100%" : "50%", maxWidth: 340, padding: 6, paddingTop: 10 }}>
+              <View style={{ ...printFrame, transform: [{ rotate: index % 2 ? "1deg" : "-1deg" }] }}>
+                <TossPressable accessibilityLabel={a11yLabel} style={{ gap: 7 }} onPress={() => setSelected(id)}>
+                  <View style={{ ...center, width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: c.surfaceTint }}>
+                    <Picture id={entry.id} canDownload={canDownload}/>
+                  </View>
+                  {view === ALL_PHOTOS && <Text style={label(13, c.greenDark)}>{ownerTag}</Text>}
+                  {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                    <PlaceIcon size={11} color={c.inkSub} />
+                    <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
+                  </View>}
+                  {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
+                </TossPressable>
+                {list.length > 0 && <AlbumComments key={id} list={list} />}
+                <Tape owner={owner}/>
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <Text style={label(13, c.greenDark)}>{dayText}</Text>
-                {view === ALL_PHOTOS && <Text style={label(12, c.inkSub)}>{ownerTag}</Text>}
-              </View>
-              {!!entry.place && <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                <PlaceIcon size={11} color={c.inkSub} />
-                <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: c.inkSub, flexShrink: 1 }}>{entry.place}</Text>
-              </View>}
-              {!!entry.note && <Text numberOfLines={3} style={{ fontSize: 14, lineHeight: 20, color: c.ink }}>{entry.note}</Text>}
-            </TossPressable>
-            {list.length > 0 && <AlbumComments key={id} list={list} />}
-            <Tape owner={owner}/>
-          </View>
-        </View>;
-      })}
-    </View>
+            </View>;
+          })}
+        </View>
+      </View>;
+    })}
     {index >= 0 && <Modal visible transparent accessibilityLabel="하루 한 장 사진과 댓글" animationType={reducedMotion() ? "none" : "fade"} onRequestClose={() => setSelected("")}>
       <AlbumDetail {...{ photos, index, canDownload, comments, tools, open, setSelected }} />
     </Modal>}
@@ -1235,7 +1242,9 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const photosOn = day => [...DAILY_OWNERS, ""]
     .filter(owner => view === ALL_PHOTOS || owner === view)
     .flatMap(owner => inSlot(day, owner).map(p => ({ day, owner, ...p })));
-  const photos = dates.flatMap(photosOn);
+  const days = dates.map(day => ({ day, items: photosOn(day) }));
+  const groups = days.filter(({ items }) => items.length);
+  const photos = groups.flatMap(({ items }) => items);
   const count = owner => photos.filter(p => p.owner === owner).length;
   const summary = !photos.length
     ? "이번 달 첫 사진을 남겨보세요"
@@ -1517,8 +1526,8 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
             {Array.from({ length: start }, (_, i) => <View key={i} style={{ width: "14.2857%" }} />)}
-            {dates.map((day, i) => {
-              const items = photosOn(day), has = items.length > 0, selected = day === date;
+            {days.map(({ day, items }, i) => {
+              const has = items.length > 0, selected = day === date;
               const isTogetherDay = items.some(p => p.owner === TOGETHER_OWNER);
               return <TossPressable key={day} accessibilityLabel={day + (has ? " " + items.map(p => p.owner || "미분류").join(", ") + " 사진 있음" : "")}
                 accessibilityState={{ selected }} disabled={day > today && !has} onPress={() => open(day)} style={{ width: "14.2857%", padding: 1 }}>
@@ -1541,7 +1550,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
           </View>
         </PageIn>}
       </View>
-      {recap && <PageIn trigger={prefix + view}><Album {...{ photos, view, canDownload, open, comments }} tools={commentTools}/></PageIn>}
+      {recap && <PageIn trigger={prefix + view}><Album {...{ groups, photos, view, canDownload, open, comments }} tools={commentTools}/></PageIn>}
       {!!conflictMsg && <PageIn trigger={conflictMsg}><Text accessibilityRole="alert" style={label(13, c.danger)}>{conflictMsg}</Text></PageIn>}
       {!recap && <PageIn trigger={date} skipFirst={recap === null} style={{ gap: 18 }}>{owners.flatMap(owner => {
         // 두 기기가 동시에 올려 한 칸에 두 장이면 카드를 이어서 보여 준다. 비었으면 새로 올릴 카드 하나를 둔다.
