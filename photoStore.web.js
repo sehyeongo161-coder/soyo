@@ -351,22 +351,30 @@ async function fetchJsonWithTimeout(url, ms = 4000) {
     clearTimeout(timer);
   }
 }
-export async function reverseGeocode(gps) {
+// 앨범과 하루 한 장이 동시에 열려도 이 탭의 위치 조회 간격을 지킨다.
+let nextLookup = 0;
+async function waitForLookup() {
+  while (nextLookup > Date.now()) await new Promise(resolve => setTimeout(resolve, nextLookup - Date.now()));
+  nextLookup = Date.now() + 1050;
+}
+export async function reverseGeocode(gps, { detailed = false } = {}) {
   if (!Array.isArray(gps) || gps.length !== 2) return "";
   const [lat, lng] = gps;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "";
+  await waitForLookup();
   const nom = await fetchJsonWithTimeout(
-    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=ko&zoom=16`,
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=ko&zoom=${detailed ? 18 : 16}`,
     4000,
   );
-  const fromNom = formatReversePlace(nom);
+  const fromNom = detailed ? require("./routeStops").routePlaceName(nom, gps) : formatReversePlace(nom);
   if (fromNom) return fromNom;
   const bdc = await fetchJsonWithTimeout(
     `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=ko`,
     4000,
   );
-  return formatReversePlace(bdc);
+  const fallback = formatReversePlace(bdc);
+  return detailed ? { temporary: fallback } : fallback;
 }
 // 하루 한 장의 장소를 자동으로 찾는다: 1) 사진 EXIF GPS → 2) 그날 진행 중인 여행 지역. 기기 위치는 묻지 않는다.
 export async function resolvePhotoPlace({ gps, date, trips }) {

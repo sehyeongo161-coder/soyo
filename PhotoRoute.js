@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Platform, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Image, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
 import { theme, outline, TossPressable, TossButton, AppIcon as Icon } from "./ui";
@@ -7,9 +7,9 @@ import { display } from "./TravelArt";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { photoRoute, distanceText, spotKey } = require("./routeStops");
+const { photoRoute, photoPlaces, distanceKm, distanceText, spotKey } = require("./routeStops");
 const { photoOwner } = require("./photos");
-const { tint } = require("./route");
+const { tint, valid } = require("./route");
 
 const WEB = Platform.OS === "web";
 const ROW = 176, TOP = 78, PRINT = 104;
@@ -25,7 +25,7 @@ const timeOf = photos => {
   return !times.length ? "" : times[0] === times[times.length - 1] ? times[0] : `${times[0]}–${times[times.length - 1]}`;
 };
 
-const NAMES_KEY = "soyo.spot-names.v1";
+const NAMES_KEY = "soyo.spot-names.v2";
 const readNames = () => AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw)).catch(() => null)
   .then(saved => saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
 // 일정에 없는 지점의 이름은 볼 때 찾아 이 기기에만 기억한다. 공동 기록에 나중에 써넣으면 그사이 상대가 지운 사진이 되살아난다.
@@ -48,11 +48,13 @@ function useSpotNames(sections) {
       setNames({ ...known });
       for (const spot of new Set(wanted.split("|"))) {
         if (known[spot]) continue;
-        const name = String(await reverseGeocode(spot.split(",").map(Number)).catch(() => "") || "").slice(0, 60);
+        const result = await reverseGeocode(spot.split(",").map(Number), { detailed: true }).catch(() => "");
         if (!alive) return;
+        const name = typeof result === "string" ? result : result?.temporary;
         if (!name) continue;
+        setNames(prev => ({ ...prev, [spot]: name }));
+        if (typeof result !== "string") continue;
         known[spot] = name;
-        setNames({ ...known });
         await AsyncStorage.setItem(NAMES_KEY, JSON.stringify(known)).catch(() => {});
       }
     })();
@@ -87,7 +89,7 @@ function Road({ stops, width, color, canDownload, onOpen }) {
       const { x, y } = at(i), right = i % 2 === 1, alone = stops.length === 1;
       const count = stop.photos.length, time = timeOf(stop.photos);
       return <React.Fragment key={stop.key}>
-        {i > 0 && stop.km !== null && stop.km >= 0.05 && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y - ROW / 2 - 12, alignItems: "center" }}>
+        {i > 0 && stop.km !== null && stop.km >= 0.01 && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y - ROW / 2 - 12, alignItems: "center" }}>
           <View style={{ backgroundColor: theme.surface, borderWidth: 1.4, borderColor: theme.ink, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3 }}>
             <Text style={text(11.5)}>{distanceText(stop.km)}</Text>
           </View>
@@ -128,20 +130,57 @@ function PopupPhoto({ id, canDownload }) {
   </PageIn>;
 }
 
+export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel }) {
+  const { height } = useWindowDimensions();
+  const choices = useMemo(() => photoPlaces(trip, day).map(place => ({
+    ...place, km: valid(photo.gps) && place.p ? distanceKm(photo.gps, place.p) : Infinity,
+  })).sort((a, b) => a.km - b.km), [trip, day, photo.gps]);
+  const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
+  return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <Text style={text(16)}>사진 장소 선택</Text>
+      <TossPressable accessibilityLabel="장소 선택 취소" onPress={onCancel} style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}>
+        <Text style={text(14, theme.greenDark)}>취소</Text>
+      </TossPressable>
+    </View>
+    <ScrollView style={{ maxHeight: Math.max(100, Math.min(360, height * 0.48)) }} nestedScrollEnabled>
+      {[{ key: "", name: "자동으로 찾기" }, ...choices].map(place => {
+        const active = place.key === (picked?.key || "");
+        const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
+        return <TossPressable key={place.key} accessibilityState={{ selected: active }}
+          accessibilityLabel={[place.name, place.address, distance].filter(Boolean).join(" ")}
+          onPress={() => onPick(place.key || undefined)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, padding: 10, borderRadius: 10,
+            backgroundColor: active ? theme.greenSoft : theme.surface }}>
+          <Icon name={active ? "check-circle" : place.key ? "map-pin" : "locate"} size={18} color={theme.greenDark} />
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <Text style={text(14)}>{place.name}</Text>
+            {!!place.address && <Text style={text(12, theme.inkSub, "500")}>{place.address}</Text>}
+          </View>
+          {!!distance && <Text style={{ ...text(12, theme.inkSub), flexShrink: 0 }}>{distance}</Text>}
+        </TossPressable>;
+      })}
+      {!choices.length && <Text style={{ ...text(13, theme.gray), padding: 10 }}>장소 탭에 저장한 곳이 여기에 표시돼요.</Text>}
+    </ScrollView>
+  </View>;
+}
+
 function Popup(props) {
   return props.list[props.index] ? <PopupBody {...props} /> : null;
 }
 
 // 지점을 누르면 뜨는 사진. 다음을 계속 누르면 경로를 따라 끝까지 볼 수 있다.
-function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpand }) {
+function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpand, trip, onChange }) {
+  const [editing, setEditing] = useState("");
   const { width, height } = useWindowDimensions();
   const { photo, stop, number, section } = list[index];
-  const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(180, height - 330));
+  const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(80, height - 272));
   const arrow = (label, icon, next) => <TossPressable accessibilityLabel={label} disabled={!list[next]} onPress={() => onMove(next)}
     style={{ width: 46, height: 46, borderRadius: 23, ...outline, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center", opacity: list[next] ? 1 : 0.35 }}>
     <Icon name={icon} size={18} color={theme.ink} />
   </TossPressable>;
-  return <Sheet visible={visible} onClose={onClose} onDismiss={onClose} dismissLabel="사진 팝업 바깥 눌러 닫기"
+  const back = editing === photo.id ? () => setEditing("") : onClose;
+  return <Sheet visible={visible} onClose={back} onDismiss={back} dismissLabel={editing === photo.id ? "장소 목록 닫기" : "사진 팝업 바깥 눌러 닫기"}
     panelStyle={{ ...print, width: w, padding: 14, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           {!!stop && <View style={{ width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
@@ -155,6 +194,8 @@ function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpan
             <Icon name="x" size={20} color={theme.ink} />
           </TossPressable>
         </View>
+        {editing === photo.id ? <PhotoPlacePicker trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
+          onPick={value => { setEditing(""); onChange(photo.id, { stop: value }); }} /> : <>
         <View style={{ height: side, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
           <PopupPhoto id={photo.id} canDownload={canDownload} />
         </View>
@@ -163,10 +204,12 @@ function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpan
           <TossButton small title={`크게 보기 · ${index + 1}/${list.length}`} onPress={() => onExpand(photo.id)} style={{ flex: 1 }} />
           {arrow("다음 사진", "chevron-right", index + 1)}
         </View>
+        <TossButton small title={stop ? "장소 변경" : "장소 지정"} icon="map-pin" onPress={() => setEditing(photo.id)} />
+        </>}
   </Sheet>;
 }
 
-export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand }) {
+export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand, onChange }) {
   const route = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
   const names = useSpotNames(route);
   const sections = useMemo(() => route.map(section => ({
@@ -185,14 +228,14 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
       return <View key={section.key} style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 }}>
           <Text style={{ ...display, fontSize: 18 }}>{section.label}</Text>
-          <Text style={{ ...text(12.5, theme.inkSub), flex: 1 }}>{[section.stops.length ? `${section.stops.length}곳` : "", km >= 0.05 ? `직선으로 ${distanceText(km)}` : ""].filter(Boolean).join(" · ")}</Text>
+          <Text style={{ ...text(12.5, theme.inkSub), flex: 1 }}>{[section.stops.length ? `${section.stops.length}곳` : "", km >= 0.01 ? `직선으로 ${distanceText(km)}` : ""].filter(Boolean).join(" · ")}</Text>
         </View>
         {section.stops.length > 0 && <View style={{ width: roadWidth, alignSelf: "center" }}>
           <Road stops={section.stops} width={roadWidth} color={tint(Math.max(0, section.day - 1))} canDownload={canDownload} onOpen={setOpenId} />
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
           <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>
-          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>{section.day ? "사진을 크게 연 뒤 아래 날짜를 누르면 어디서 찍었는지 고를 수 있어요." : "사진을 크게 연 뒤 아래 날짜를 눌러 일차를 먼저 골라 주세요."}</Text>
+          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>사진을 눌러 찍은 장소를 고를 수 있어요.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {section.unplaced.map((photo, i) => <TossPressable key={photo.id} accessibilityLabel={`위치를 모르는 사진 ${i + 1} 보기`} onPress={() => setOpenId(photo.id)}
               style={{ width: 64, height: 64, borderRadius: 4, borderWidth: 1.4, borderColor: theme.ink, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
@@ -202,7 +245,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
         </View>}
       </View>;
     })}
-    {(WEB || index >= 0) && <KeepWhileClosing visible={index >= 0}><Popup visible={index >= 0} list={list} index={index} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
+    {(WEB || index >= 0) && <KeepWhileClosing visible={index >= 0}><Popup visible={index >= 0} list={list} index={index} trip={trip} onChange={onChange} canDownload={canDownload} onMove={i => setOpenId(list[i].photo.id)} onClose={() => setOpenId("")}
       onExpand={id => { setOpenId(""); onExpand(id, list.map(x => x.photo.id)); }} /></KeepWhileClosing>}
   </View>;
 }

@@ -1,7 +1,9 @@
 // 여행 사진을 찍은 순서대로 묶어 경로의 지점을 만든다.
-const { groupPhotos } = require("./photos");
+const { groupPhotos, formatReversePlace } = require("./photos");
 const { locationOf, valid } = require("./route");
-const SAME_PLACE_KM = 0.2, NEAR_ITEM_KM = 0.3;
+const { savedPlaces } = require("./model");
+const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
+const VISIT_GAP = 60 * 60 * 1000;
 
 function distanceKm(a, b) {
   const rad = x => x * Math.PI / 180;
@@ -12,20 +14,41 @@ const distanceText = km => km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)}m
 const clock = value => /^\d{1,2}:\d{2}$/.test(String(value || "").trim()) ? String(value).trim().padStart(5, "0") : "";
 const stopItems = (trip, day) => day ? (trip.days[day - 1]?.items || []).filter(x => x.type !== "이동" && String(x.place || "").trim()) : [];
 
-// 직접 고른 장소 → 사진의 GPS → 일정 시간 순으로 어디서 찍었는지 정한다.
-function placeOf(trip, day, photo) {
-  const items = stopItems(trip, day);
-  const fromItem = (item, guess) => ({ key: "item:" + item.id, name: item.place.trim(), p: locationOf(trip, item) || null, guess });
+const itemKey = item => item.savedPlaceKey ? "saved:" + item.savedPlaceKey : "item:" + item.id;
+// 저장 장소 전체를 한 번만 읽는다. 동률일 때는 당일 일정에 있는 장소를 우선한다.
+function nearest(places, gps, today) {
+  let best, min = NEAR_ITEM_KM;
+  for (const place of places) {
+    const km = distanceKm(place.p, gps);
+    if (km > min || (km === min && best && (!today.has(place.key) || today.has(best.key)))) continue;
+    best = place;
+    min = km;
+  }
+  return best;
+}
+
+function photoPlaces(trip, day) {
+  const choices = savedPlaces(trip).filter(x => typeof x.name === "string" && x.name.trim())
+    .map(x => ({ key: "saved:" + x.savedPlaceKey, name: x.name.trim(), address: x.address, p: valid(x.position) ? x.position : null }));
+  const known = new Map(choices.map(x => [x.key, x]));
+  for (const item of stopItems(trip, day)) {
+    const linked = known.get(itemKey(item));
+    if (linked) (linked.itemIds ||= []).push(item.id);
+    else choices.push({ key: item.id, name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null });
+  }
+  return choices;
+}
+
+function placeOf(trip, photo, items, saved, legacy, today, byKey) {
+  const manual = byKey.get(photo.stop);
+  if (manual) return { ...manual, guess: false };
+  const fromItem = (item, guess) => ({ key: itemKey(item), name: item.place.trim(), p: locationOf(trip, item) || null, guess });
   const picked = items.find(x => x.id === photo.stop);
   if (picked) return fromItem(picked, false);
   if (valid(photo.gps)) {
-    const nearest = list => list.map(item => ({ item, p: locationOf(trip, item) })).filter(x => x.p)
-      .map(x => ({ item: x.item, km: distanceKm(x.p, photo.gps) })).filter(x => x.km <= NEAR_ITEM_KM).sort((a, b) => a.km - b.km)[0]?.item;
-    const near = nearest(items);
-    if (near) return fromItem(near, false);
-    // 일정과 다른 날에 들렀으면 이름만 빌려 온다.
-    const other = nearest(trip.days.flatMap((_, i) => stopItems(trip, i + 1)));
-    return { key: "", name: other?.place.trim() || "", p: photo.gps, guess: false };
+    const near = nearest(saved, photo.gps, today) || nearest(legacy, photo.gps, today);
+    // 이름만 빌리고 거리 계산은 촬영 위치로 한다.
+    return { key: near?.key || "", name: near?.name || "", p: photo.gps, guess: false };
   }
   const taken = String(photo.takenAt || "").slice(11, 16);
   const before = taken ? items.filter(x => clock(x.time) && clock(x.time) <= taken).sort((a, b) => clock(a.time).localeCompare(clock(b.time))).pop() : null;
@@ -33,12 +56,29 @@ function placeOf(trip, day, photo) {
 }
 
 function photoRoute(trip, owner, view) {
+  const choices = photoPlaces(trip, 0);
+  const byKey = new Map(choices.map(x => [x.key, x]));
+  const saved = choices.filter(x => x.p);
+  const linked = new Set(saved.map(x => x.key));
+  // 저장 장소와 연결되기 전의 일정도 지원한다.
+  const legacy = trip.days.flatMap((_, i) => stopItems(trip, i + 1))
+    .map(x => ({ key: itemKey(x), name: x.place.trim(), p: locationOf(trip, x) }))
+    .filter(x => x.p && !linked.has(x.key));
   return groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
     const stops = [], unplaced = [];
+    const items = stopItems(trip, day);
+    const today = new Set(items.map(itemKey));
     for (const photo of photos) {
-      const place = placeOf(trip, day, photo);
+      const place = placeOf(trip, photo, items, saved, legacy, today, byKey);
       if (!place) { unplaced.push(photo); continue; }
-      const same = stop => place.key ? stop.placeKey === place.key : !stop.placeKey && distanceKm(stop.p, place.p) <= SAME_PLACE_KM;
+      const time = Date.parse(photo.takenAt);
+      const gps = valid(photo.gps) ? photo.gps : null;
+      const same = stop => {
+        if (stop.placeKey !== place.key) return false;
+        if (gps && stop.gps && distanceKm(stop.gps, gps) > SAME_PLACE_KM) return false;
+        // 촬영이 한 시간 이상 끊겼으면 같은 좌표도 별도의 방문으로 표시한다.
+        return !(time - stop.lastTime >= VISIT_GAP);
+      };
       // 다시 들른 곳은 새 지점이다. 시각을 모르는 사진만 이미 있는 지점에 넣는다.
       const last = stops[stops.length - 1];
       const stop = photo.takenAt ? (last && same(last) ? last : null) : stops.find(same);
@@ -46,7 +86,10 @@ function photoRoute(trip, owner, view) {
         stop.photos.push(photo);
         stop.name ||= place.name;
         stop.guess &&= place.guess;
-      } else stops.push({ key: key + ":" + stops.length, placeKey: place.key, name: place.name, p: place.p, guess: place.guess, photos: [photo] });
+        stop.gps ||= gps;
+        if (Number.isFinite(time)) stop.lastTime = time;
+      } else stops.push({ key: key + ":" + stops.length, placeKey: place.key, name: place.name, p: place.p,
+        gps, lastTime: time, guess: place.guess, photos: [photo] });
     }
     stops.forEach((stop, i) => {
       const from = stops[i - 1]?.p;
@@ -55,6 +98,27 @@ function photoRoute(trip, owner, view) {
     return { key, day, label, stops, unplaced };
   });
 }
-// 이름을 모르는 지점을 한 번만 묻고 기억할 때 쓰는 번호(약 100m).
-const spotKey = p => p.map(x => x.toFixed(3)).join();
-module.exports = { spotKey, photoRoute, stopItems, distanceKm, distanceText };
+// 업로드 시 보관한 GPS 정밀도와 같게 한다.
+const spotKey = p => p.map(x => x.toFixed(4)).join();
+
+// 역지오코딩이 돌려준 멀리 있는 상호를 촬영 장소로 잘못 붙이지 않는다.
+function landmarkName(data, gps) {
+  if (!data || !valid(gps)) return "";
+  const point = [Number(data.lat), Number(data.lon)];
+  if (!valid(point)) return "";
+  if (distanceKm(point, gps) > NEAR_ITEM_KM) {
+    // 경기장 등 넓은 시설은 대표 지점이 멀어도 시설 범위 안에서 찍을 수 있다.
+    const box = data.boundingbox;
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(x => Number.isFinite(Number(x)))) return "";
+    const [south, north, west, east] = box.map(Number);
+    if (gps[0] < south || gps[0] > north || gps[1] < west || gps[1] > east) return "";
+  }
+  const a = data.address || {};
+  const specific = ["amenity", "building", "shop", "tourism", "leisure", "historic", "office", "craft", "railway", "aeroway"];
+  const candidates = [specific.includes(data.category || data.class) && data.name, ...specific.map(k => a[k])];
+  return candidates.find(x => typeof x === "string" && x.trim() && !/^([0-9-]+|yes)$/i.test(x.trim()))?.trim().slice(0, 60) || "";
+}
+function routePlaceName(data, gps) {
+  return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
+}
+module.exports = { spotKey, photoRoute, photoPlaces, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };

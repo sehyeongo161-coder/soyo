@@ -1,5 +1,5 @@
 const test = require("node:test"), assert = require("node:assert/strict");
-const { photoRoute, distanceKm, distanceText } = require("./routeStops");
+const { photoRoute, photoPlaces, spotKey, landmarkName, distanceKm, distanceText } = require("./routeStops");
 const { repairState } = require("./backup");
 const item = (id, time, place, position, type = "관광") => ({ id, time, place, type, ...(position ? { position } : {}) });
 const A = [35.18, 127.48], B = [35.258, 127.498];
@@ -16,9 +16,61 @@ test("photos become stops in the order they were taken", () => {
     shot("d", "16:00", { gps: [35.3, 127.6] }), shot("e", "16:05", { gps: [35.3005, 127.6] }), shot("f", "18:00", { gps: A }),
   ]), "전체", "all");
   // 가까운 사진은 한 지점이고, 다시 들른 곳은 새 지점이다.
-  assert.deepEqual(names(day), [["사성암", ["a", "b"], false], ["화엄사", ["c"], false], ["", ["d", "e"], false], ["사성암", ["f"], false]]);
+  assert.deepEqual(names(day), [["사성암", ["a", "b"], false], ["화엄사", ["c"], false], ["", ["d"], false], ["", ["e"], false], ["사성암", ["f"], false]]);
   assert.equal(day.stops[0].km, null);
-  assert.ok(Math.abs(day.stops[1].km - distanceKm(A, B)) < 0.001);
+  assert.ok(Math.abs(day.stops[1].km - distanceKm([35.1801, 127.4801], B)) < 0.001);
+});
+
+const north = m => [A[0] + m / 111195, A[1]];
+function nearby(photos) {
+  const t = trip(photos);
+  t.days[0].items[0].savedPlaceKey = "places:a";
+  t.candidates = { places: [
+    { id: "a", name: "사성암", position: A },
+    { id: "b", name: "작은 카페", position: north(24) },
+    { id: "c", name: "손으로 적은 곳" },
+  ] };
+  return t;
+}
+test("가까운 저장 장소 우선, 30m 안이라도 다른 가게는 구분하고 50m 밖이면 자동 연결하지 않는다", () => {
+  const t = nearby([0, 20, 73, 75].map((m, i) => shot(String(i), "11:0" + i, { gps: north(m) })));
+  assert.deepEqual(names(photoRoute(t)[0]), [
+    ["사성암", ["0"], false], ["작은 카페", ["1"], false], ["작은 카페", ["2"], false], ["", ["3"], false],
+  ]);
+  assert.equal(photoPlaces(t, 1).filter(p => p.name === "사성암").length, 1);
+  assert.notEqual(spotKey(north(0)), spotKey(north(31)));
+});
+test("같은 저장 장소라도 최초 좌표에서 30m 초과 또는 직전 사진과 한 시간 차이면 별도 지점", () => {
+  const t = nearby([0, 29, 31, 31].map((m, i) => shot(String(i), ["10:00","10:10","10:20","11:20"][i], { gps: north(-m) })));
+  assert.deepEqual(photoRoute(t)[0].stops.map(s => s.photos.length), [2, 1, 1]);
+});
+test("직접 선택은 GPS와 무관하게 유지되고 자동 전환과 장소 삭제 시 원래 GPS를 쓴다", () => {
+  const t = nearby([shot("x", "08:30", { stop: "saved:places:b", gps: A }), shot("y", "09:00", { stop: "saved:places:c" })]);
+  assert.deepEqual(names(photoRoute(t)[0]), [["작은 카페", ["x"], false], ["손으로 적은 곳", ["y"], false]]);
+  const state = { version: 7, selectedId: "t", destinations: [{ ...t, checklist: [], ledger: {} }] };
+  assert.deepEqual(repairState(state).destinations[0].photos, t.photos);
+  t.photos[0].stop = undefined;
+  assert.equal(photoRoute(t)[0].stops[0].name, "사성암");
+  t.photos[0].stop = "saved:places:b";
+  t.candidates.places.splice(1);
+  assert.equal(photoRoute(t)[0].stops[0].name, "사성암");
+  assert.equal(photoRoute(t)[0].unplaced[0].id, "y");
+});
+test("역지오코딩은 가까운 상호와 건물명만 사용한다", () => {
+  const place = { lat: A[0], lon: A[1], category: "shop", name: "사진관" };
+  assert.equal(landmarkName(place, A), "사진관");
+  assert.equal(landmarkName(place, B), "");
+  assert.equal(landmarkName({ ...place, category: "highway", address: {building: "우리빌딩"} }, A), "우리빌딩");
+  const { routePlaceName } = require("./routeStops");
+  assert.equal(routePlaceName({ ...place, address: { country_code: "kr", city: "서울특별시" } }, B), "서울");
+  assert.equal(routePlaceName({ category: "leisure", name: "주경기장", lat: 37.516, lon: 127.0735,
+    boundingbox: ["37.514", "37.518", "127.072", "127.075"] }, [37.515, 127.0735]), "주경기장");
+});
+test("같은 장소로 직접 지정한 사진도 촬영 거리가 멀면 따로 표시한다", () => {
+  for (const stop of ["i1", "saved:places:b"]) {
+    const t = nearby([shot("x", "10:00", { gps: A, stop }), shot("y", "10:10", { gps: north(80), stop })]);
+    assert.equal(photoRoute(t)[0].stops.length, 2);
+  }
 });
 test("photos without a location fall back to the itinerary time or a chosen place", () => {
   const [day] = photoRoute(trip([shot("early", "08:00"), shot("a", "12:00"), shot("b", "13:30"), shot("n"), shot("m", "", { stop: "i1" }), shot("gone", "", { stop: "deleted" })]), "전체", "all");

@@ -4,8 +4,8 @@ import { theme, cardShadow, TossPressable, TossButton, SegmentedControl, AppIcon
 import { KeepWhileClosing, PageIn, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
-import PhotoRoute from "./PhotoRoute";
-const { stopItems } = require("./routeStops");
+import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
+const { photoPlaces } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, groupPhotos, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -89,7 +89,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     if (next >= 0 && next < photos.length) list.current?.scrollToOffset({ offset: next * width, animated: !reducedMotion() });
   };
   useEffect(() => {
-    if (!WEB || !visible) return;
+    if (!WEB || !visible || panel === "place") return;
     const onKey = (event) => {
       const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
       if (!step) return;
@@ -98,8 +98,9 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, at, photos.length, width]);
+  }, [visible, at, photos.length, width, panel]);
   const day = photoDay(trip, photo), owner = photoOwner(photo);
+  const selectedPlace = panel === "info" && photo.stop && photoPlaces(trip, day).find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
@@ -111,7 +112,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     setSaving(false);
   };
   return (
-    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={panel === "place" ? () => setPanel("info") : onClose}>
       <View style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
         <FlatList
           key={width}
@@ -120,6 +121,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
           keyExtractor={(p) => p.id}
           horizontal
           pagingEnabled
+          scrollEnabled={panel !== "place"}
           showsHorizontalScrollIndicator={false}
           initialScrollIndex={at}
           initialNumToRender={1}
@@ -138,14 +140,16 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
           <Text style={{ ...white(14, "700"), fontVariant: ["tabular-nums"], backgroundColor: "rgba(0,0,0,0.45)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, overflow: "hidden" }}>{at + 1} / {photos.length}</Text>
           <View style={{ width: 44 }} />
         </View>
-        {width >= 700 && photos.length > 1 && <>
+        {panel !== "place" && width >= 700 && photos.length > 1 && <>
           <RoundButton label="이전 사진" icon="chevron-left" disabled={at === 0} onPress={() => go(at - 1)} style={{ position: "absolute", left: 16, top: height / 2 - 22 }} />
           <RoundButton label="다음 사진" icon="chevron-right" disabled={at === photos.length - 1} onPress={() => go(at + 1)} style={{ position: "absolute", right: 16, top: height / 2 - 22 }} />
         </>}
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, alignItems: "center" }}>
           <View style={{ width: "100%", maxWidth: 560, gap: 12 }}>
             {!!message && <PageIn trigger={message}><Text accessibilityRole="alert" style={white(13)}>{message}</Text></PageIn>}
-            {panel === "delete" ? <PageIn trigger="delete" style={{ gap: 12 }}>
+            {panel === "place" ? <PhotoPlacePicker key={photo.id} trip={trip} photo={photo} day={day}
+              onCancel={() => setPanel("info")} onPick={stop => change({ stop })} /> :
+            panel === "delete" ? <PageIn trigger="delete" style={{ gap: 12 }}>
               <Text style={{ ...white(14), lineHeight: 21 }}>이 사진을 지울까요? 함께 쓰는 기기의 사진첩에서도 사라져요.</Text>
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <TossButton title="취소" onPress={() => setPanel("")} style={{ flex: 1 }} />
@@ -156,9 +160,8 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
                 <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
                 <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value)} hintOf={(value) => dayLabel(trip, value) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
-                {stopItems(trip, day).length > 0 && <ChipRow values={["", ...stopItems(trip, day).map((x) => x.id)]} selected={stopItems(trip, day).some((x) => x.id === photo.stop) ? photo.stop : ""}
-                  labelOf={(value) => stopItems(trip, day).find((x) => x.id === value)?.place || "장소 자동"} hintOf={(value) => value ? "찍은 곳을 " + stopItems(trip, day).find((x) => x.id === value)?.place + "로 정하기" : "찍은 곳 자동으로 정하기"}
-                  onPick={(value) => change({ stop: value || undefined })} />}
+                {!!selectedPlace && <Text numberOfLines={1} style={white(14)}>{selectedPlace.name}</Text>}
+                <TossButton small title="장소 변경" icon="map-pin" onPress={() => setPanel("place")} />
               </PageIn>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TossPressable accessibilityLabel="사진 주인·날짜·장소 바꾸기" accessibilityState={{ expanded: panel === "info" }} onPress={() => setPanel(panel === "info" ? "" : "info")} hoverBg="rgba(255,255,255,0.1)"
@@ -204,7 +207,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       {!groups.length && empty}
       {groups.length > 0 && <SegmentedControl options={["모아보기", "경로"]} value={mode} onChange={setMode} />}
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
-      {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload }} onExpand={(id, order) => setViewing({ id, order })} />}
+      {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}
       {mode === "모아보기" && groups.map((group) => (
         <View key={group.key} style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
