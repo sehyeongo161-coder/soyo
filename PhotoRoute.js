@@ -130,26 +130,30 @@ function PopupPhoto({ id, canDownload }) {
   </PageIn>;
 }
 
-export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel }) {
+export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch }) {
   const { height } = useWindowDimensions();
+  const count = batch?.length;
+  const mixed = batch?.some(p => p.stop !== photo.stop);
+  const gps = batch ? batch.find(p => valid(p.gps))?.gps : photo.gps;
   const choices = useMemo(() => photoPlaces(trip, day).map(place => ({
-    ...place, km: valid(photo.gps) && place.p ? distanceKm(photo.gps, place.p) : Infinity,
-  })).sort((a, b) => a.km - b.km), [trip, day, photo.gps]);
+    ...place, km: valid(gps) && place.p ? distanceKm(gps, place.p) : Infinity,
+  })).sort((a, b) => a.km - b.km), [trip, day, gps]);
   const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-      <Text style={text(16)}>사진 장소 선택</Text>
+      <Text style={text(16)}>{count ? `사진 ${count}장 장소 지정` : "사진 장소 선택"}</Text>
       <TossPressable accessibilityLabel="장소 선택 취소" onPress={onCancel} style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}>
         <Text style={text(14, theme.greenDark)}>취소</Text>
       </TossPressable>
     </View>
+    {count > 1 && !!gps && <Text style={text(12, theme.inkSub)}>위치 정보가 있는 첫 사진 기준 거리예요.</Text>}
     <ScrollView style={{ maxHeight: Math.max(100, Math.min(360, height * 0.48)) }} nestedScrollEnabled>
       {[{ key: "", name: "자동으로 찾기" }, ...choices].map(place => {
-        const active = place.key === (picked?.key || "");
+        const active = !mixed && place.key === (picked?.key || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
         return <TossPressable key={place.key} accessibilityState={{ selected: active }}
           accessibilityLabel={[place.name, place.address, distance].filter(Boolean).join(" ")}
-          onPress={() => onPick(place.key || undefined)}
+          onPress={() => onPick(place.key || undefined, place.name)}
           style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, padding: 10, borderRadius: 10,
             backgroundColor: active ? theme.greenSoft : theme.surface }}>
           <Icon name={active ? "check-circle" : place.key ? "map-pin" : "locate"} size={18} color={theme.greenDark} />

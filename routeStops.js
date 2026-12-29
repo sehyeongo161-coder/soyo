@@ -39,6 +39,11 @@ function photoPlaces(trip, day) {
   return choices;
 }
 
+function assignPhotoPlace(photos, ids, stop) {
+  const selected = new Set(ids);
+  return photos.map(p => selected.has(p.id) && p.stop !== stop ? { ...p, stop } : p);
+}
+
 function placeOf(trip, photo, items, saved, legacy, today, byKey) {
   const manual = byKey.get(photo.stop);
   if (manual) return { ...manual, guess: false };
@@ -121,4 +126,4 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-module.exports = { spotKey, photoRoute, photoPlaces, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { spotKey, photoRoute, photoPlaces, assignPhotoPlace, stopItems, distanceKm, distanceText, landmarkName, routePlaceName };

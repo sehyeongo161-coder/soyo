@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, cardShadow, TossPressable, TossButton, SegmentedControl, AppIcon as Icon } from "./ui";
-import { KeepWhileClosing, PageIn, reducedMotion } from "./motion";
+import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
@@ -12,17 +12,25 @@ const WEB = Platform.OS === "web";
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
 
-const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen }) {
+const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
   return (
     <TossPressable
-      accessibilityLabel={label + " 크게 보기"}
+      accessibilityLabel={label + (selected === undefined ? " 크게 보기" : " 선택")}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={() => onOpen(id)}
       scaleTo={0.97}
       style={{ width: size, height: size, borderRadius: 6, overflow: "hidden", backgroundColor: theme.line, alignItems: "center", justifyContent: "center" }}
     >
       {url ? <Image source={{ uri: url }} resizeMode="cover" style={{ width: size, height: size }} />
         : missing ? <Icon name="cloud-offline-outline" size={20} color={theme.gray} /> : null}
+      {selected !== undefined && <View pointerEvents="none" style={{ ...fill, borderRadius: 6, borderWidth: selected ? 3 : 0,
+        borderColor: theme.greenDark, backgroundColor: selected ? "rgba(23,84,76,0.18)" : "transparent" }}>
+        <View style={{ position: "absolute", right: 5, top: 5, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center",
+          backgroundColor: selected ? theme.greenDark : "rgba(0,0,0,0.26)", borderColor: "#fff", borderWidth: 2 }}>
+          {selected && <Icon name="check" size={15} color="#fff" />}
+        </View>
+      </View>}
       {!!badge && (
         <View pointerEvents="none" style={{ position: "absolute", left: 5, bottom: 5, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
           <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#FFFFFF" }}>{badge}</Text>
@@ -181,11 +189,77 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   );
 }
 
-export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove }) {
+function BatchPlaces({ trip, groups, owner, canDownload, onAssign, onClose }) {
+  const { width, height } = useWindowDimensions();
+  const [ids, setIds] = useState(() => new Set());
+  const [picking, setPicking] = useState(false);
+  const panelWidth = Math.min(width - 24, 540), columns = panelWidth >= 440 ? 5 : 3;
+  const size = Math.floor((panelWidth - 28 - GAP * (columns - 1)) / columns);
+  const rows = useMemo(() => groups.flatMap(group => {
+    const result = [{ key: group.key, group }];
+    for (let i = 0; i < group.photos.length; i += columns) {
+      result.push({ key: group.key + ":" + i, group, start: i, photos: group.photos.slice(i, i + columns) });
+    }
+    return result;
+  }), [groups, columns]);
+  const chosen = groups.flatMap(g => g.photos.filter(p => ids.has(p.id)));
+  const toggle = React.useCallback((id) => setIds(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  }), []);
+  const showPlaces = picking && chosen.length > 0;
+  const back = showPlaces ? () => setPicking(false) : onClose;
+  const day = chosen.length ? photoDay(trip, chosen[0]) : 0;
+  return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
+    panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
+    <View style={{ display: showPlaces ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 17, fontWeight: "700", color: theme.ink }}>장소를 지정할 사진</Text>
+        <TossButton small title="취소" onPress={onClose} />
+      </View>
+      <FlatList data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item }) => {
+        const { group, photos, start } = item;
+        if (!photos) {
+          const all = group.photos.every(p => ids.has(p.id));
+          const action = all ? "전체 해제" : "전체 선택";
+          return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ flex: 1, color: theme.ink, fontSize: 14, fontWeight: "700" }}>{group.label}</Text>
+            <TossPressable accessibilityLabel={group.label + " " + action} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
+              onPress={() => setIds(prev => {
+                const next = new Set(prev);
+                for (const p of group.photos) { if (all) next.delete(p.id); else next.add(p.id); }
+                return next;
+              })}>
+              <Text style={{ color: theme.greenDark, fontSize: 13, fontWeight: "700" }}>{action}</Text>
+            </TossPressable>
+          </View>;
+        }
+        return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>
+          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={`${group.label} 사진 ${start + i + 1}`} size={size}
+            badge={owner === ALL_PHOTOS ? photoOwner(p) : ""} canDownload={canDownload} selected={ids.has(p.id)} onOpen={toggle} />)}
+        </View>;
+      }} />
+      <TossButton solid disabled={!chosen.length} title={chosen.length ? `${chosen.length}장 장소 지정` : "장소 지정"} icon="map-pin" onPress={() => setPicking(true)} />
+    </View>
+    {showPlaces && <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen}
+      day={chosen.every(p => photoDay(trip, p) === day) ? day : 0}
+      onCancel={back} onPick={(stop, name) => { onAssign(chosen.map(p => p.id), stop, name); onClose(); }} />}
+  </Sheet>;
+}
+
+export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, onRemove, onAssign }) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
   const [mode, setMode] = useState("모아보기");
+  const [batch, setBatch] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const groups = useMemo(() => groupPhotos(trip, owner, view), [trip, owner, view]);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
@@ -205,7 +279,16 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 24 }}>
       {!groups.length && empty}
-      {groups.length > 0 && <SegmentedControl options={["모아보기", "경로"]} value={mode} onChange={setMode} />}
+      {groups.length > 0 && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <SegmentedControl style={{ flex: 1 }} options={["모아보기", "경로"]} value={mode} onChange={setMode} />
+        <TossButton small title="여러 장 선택" onPress={() => { setNotice(""); setBatch(true); }} />
+      </View>}
+      {!!notice && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
+      {batch && groups.length > 0 && <BatchPlaces {...{ trip, groups, owner, canDownload }} onClose={() => setBatch(false)}
+        onAssign={(ids, stop, name) => {
+          onAssign(ids, stop);
+          setNotice(`사진 ${ids.length}장 · ${name}`);
+        }} />}
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
       {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}
       {mode === "모아보기" && groups.map((group) => (

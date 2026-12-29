@@ -1,6 +1,19 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { photoRoute, photoPlaces, spotKey, landmarkName, distanceKm, distanceText } = require("./routeStops");
 const { repairState } = require("./backup");
+const { assignPhotoPlace } = require("./routeStops");
+
+test("여러 장 장소 지정과 자동 복귀는 선택한 사진의 장소만 바꾼다", () => {
+  const t = nearby([shot("a", "08:00", { gps: A }), shot("b", "08:01"), shot("c", "08:02", { gps: A })]);
+  const original = t.photos;
+  t.photos = assignPhotoPlace(t.photos, ["a", "b", "deleted"], "saved:places:b");
+  assert.equal(t.photos[2], original[2]);
+  assert.equal(t.photos[0].gps, A);
+  assert.deepEqual(names(photoRoute(t)[0]), [["작은 카페", ["a", "b"], false], ["사성암", ["c"], false]]);
+  t.photos = assignPhotoPlace(t.photos, ["a", "b"], undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(t.photos)), original);
+  assert.deepEqual(photoRoute(t)[0].unplaced.map(p => p.id), ["b"]);
+});
 const item = (id, time, place, position, type = "관광") => ({ id, time, place, type, ...(position ? { position } : {}) });
 const A = [35.18, 127.48], B = [35.258, 127.498];
 const trip = photos => ({
