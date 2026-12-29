@@ -441,6 +441,26 @@ function albumGroups(trip, owner, view) {
   });
 }
 
+function ownerSections(photos) {
+  const buckets = new Map();
+  for (const photo of photos) {
+    const who = photoOwner(photo);
+    if (!buckets.has(who)) buckets.set(who, []);
+    buckets.get(who).push(photo);
+  }
+  const sections = [];
+  for (const who of PHOTO_OWNERS) {
+    if (buckets.has(who)) {
+      sections.push({ owner: who, label: who, photos: buckets.get(who) });
+      buckets.delete(who);
+    }
+  }
+  for (const [who, list] of buckets.entries()) {
+    sections.push({ owner: who, label: who || "미분류", photos: list });
+  }
+  return sections;
+}
+
 // 화면에 보이는 그룹의 일차를 재사용한다. 직접 지정한 값과 자동 분류 결과는 구분한다.
 function photoSelection(groups, ids) {
   const chosen = [];
@@ -548,4 +568,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {periodLabel, albumGroups, albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};
+module.exports = {periodLabel, albumGroups, ownerSections, albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};

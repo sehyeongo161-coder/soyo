@@ -106,6 +106,24 @@ test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경�
   assert.deepEqual(groupPhotos(t)[0].photos.map(p => p.id), ["a", "b"]);
 });
 
+test("여행 사진 전체 모아보기는 시간대 안에서 세현·장금·미분류 순으로 나눈다", () => {
+  const { ownerSections } = require("./photos");
+  const list = [
+    shot("j1", "09:00", { owner: "장금" }),
+    shot("s1", "09:05", { owner: "세현" }),
+    shot("u1", "09:10"),
+    shot("j2", "09:15", { owner: "장금" }),
+    shot("s2", "09:20", { owner: "세현" }),
+  ];
+  const sections = ownerSections(list);
+  assert.deepEqual(sections.map(s => [s.label, s.photos.map(p => p.id)]), [
+    ["세현", ["s1", "s2"]],
+    ["장금", ["j1", "j2"]],
+    ["미분류", ["u1"]],
+  ]);
+  assert.deepEqual(ownerSections([shot("j1", "09:00", { owner: "장금" })]).map(s => s.label), ["장금"]);
+});
+
 test("사진 장소 선택은 일차와 무관하게 장소 탭만 표시하고 예전 지정은 유지한다", () => {
   const { assignedPhotoPlace } = require("./routeStops");
   const t = nearby([shot("p", "10:00", { stop: "i2" })]);

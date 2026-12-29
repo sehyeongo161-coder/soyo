@@ -233,24 +233,11 @@ function Album({ groups, photos, view, canDownload, open, comments, tools }) {
       const next = layout[groupIdx + 1];
       return <View key={day}>
         {bundled ? (
-          <View style={{
-            backgroundColor: "#FAF1DC",
-            borderWidth: 1.4,
-            borderStyle: "dashed",
-            borderColor: "#CDB998",
-            borderRadius: 18,
-            padding: 10,
-            paddingTop: 12,
-            paddingBottom: 14,
-            gap: 8,
-          }}>
-            <View style={{ ...row, justifyContent: "space-between", flexWrap: "wrap", paddingHorizontal: 4 }}>
-              <View style={{ ...row, gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: "#D8C6A7", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}>
-                <Icon name="calendar" size={13} color={c.greenDark} />
-                <Text accessibilityRole="header" style={label(13.5, c.greenDark)}>{dayText}</Text>
-              </View>
-              <View style={{ backgroundColor: c.greenSoft, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3 }}>
-                <Text style={label(11.5, c.greenDark)}>같은 날 {items.length}장</Text>
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: "row", justifyContent: rightSide ? "flex-end" : "flex-start", paddingHorizontal: 6 }}>
+              <View style={{ ...row, gap: 5, backgroundColor: c.surface, borderWidth: 1, borderColor: "#D8C6A7", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Icon name="calendar" size={12.5} color={c.greenDark} />
+                <Text accessibilityRole="header" style={label(13, c.greenDark)}>{dayText}</Text>
               </View>
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "center" }}>
@@ -261,9 +248,9 @@ function Album({ groups, photos, view, canDownload, open, comments, tools }) {
                 return <View key={key} style={{
                   width: isLastAlone ? singleWidth : "50%",
                   maxWidth: 320,
-                  padding: 5,
+                  padding: 4,
                   paddingTop: 10,
-                  marginTop: drop ? 18 : isLastAlone ? 6 : 0,
+                  marginTop: drop ? 16 : isLastAlone ? 6 : 0,
                 }}>
                   <AlbumPolaroid {...{ dayText, owner, entry, view, canDownload, comments, tilt }} onOpen={setSelected} />
                 </View>;

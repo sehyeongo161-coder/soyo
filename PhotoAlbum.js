@@ -6,11 +6,27 @@ import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
 const { assignedPhotoPlace } = require("./routeStops");
-const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, periodLabel, albumGroups, photoDay, dayLabel } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, periodLabel, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
 const GAP = 3;
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
+
+function OwnerHeader({ owner, label, count }) {
+  const palette = owner === PHOTO_OWNERS[0]
+    ? { bg: "#DFF3EC", border: "#9CDECA", fg: theme.greenDark }
+    : owner === PHOTO_OWNERS[1]
+      ? { bg: "#FFE8DF", border: "#FFAB97", fg: "#9A3D2C" }
+      : { bg: theme.surfaceTint, border: theme.line, fg: theme.inkSub };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View style={{ backgroundColor: palette.bg, borderWidth: 1, borderColor: palette.border, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 12, fontWeight: "700", color: palette.fg }}>{label}</Text>
+      </View>
+      <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{count}장</Text>
+    </View>
+  );
+}
 
 const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
@@ -210,12 +226,32 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
       if (!subset.length) continue;
       const section = reviewIds ? { ...period, label: periodLabel(subset), photos: subset } : period;
       result.push({ key: period.key, group: section, parent: group.label, single: group.periods.length === 1 });
-      for (let i = 0; i < subset.length; i += columns) {
-        result.push({ key: period.key + ":" + i, group: section, parent: group.label, start: i, photos: subset.slice(i, i + columns) });
+      const splits = owner === ALL_PHOTOS ? ownerSections(subset) : [{ owner, label: "", photos: subset }];
+      for (const split of splits) {
+        if (owner === ALL_PHOTOS) {
+          result.push({
+            key: period.key + "/owner:" + (split.owner || "none"),
+            group: { label: split.label, photos: split.photos },
+            ownerKey: split.owner,
+            parent: group.label + " " + section.label,
+            ownerRow: true,
+            single: splits.length === 1,
+          });
+        }
+        for (let i = 0; i < split.photos.length; i += columns) {
+          result.push({
+            key: period.key + "/" + (split.owner || "all") + ":" + i,
+            group: section,
+            ownerLabel: owner === ALL_PHOTOS ? split.label : "",
+            parent: group.label,
+            start: i,
+            photos: split.photos.slice(i, i + columns),
+          });
+        }
       }
     }
     return result;
-  }), [groups, columns, reviewIds]);
+  }), [groups, columns, reviewIds, owner]);
   const { chosen, day, assigned } = useMemo(() => photoSelection(groups, ids), [groups, ids]);
   const startDate = useMemo(() => albumStart(trip), [trip]);
   const toggle = React.useCallback((id) => setIds(prev => {
@@ -238,8 +274,23 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
       </View>
       {deleting && <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>}
       <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item, index }) => {
-        const { group, photos, start, parent, single } = item;
+        const { group, photos, start, parent, single, ownerRow, ownerKey, ownerLabel } = item;
         if (!photos) {
+          if (ownerRow) {
+            const all = group.photos.every(p => ids.has(p.id));
+            const label = group.photos.length + "장" + (all ? " 해제" : " 선택");
+            return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: single || deleting ? 5 : 0 }}>
+              <OwnerHeader owner={ownerKey} label={group.label} count={group.photos.length} />
+              {!deleting && !single && <TossPressable accessibilityLabel={`${parent} ${group.label} ${label}`} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
+                onPress={() => setIds(prev => {
+                  const next = new Set(prev);
+                  for (const p of group.photos) { if (all) next.delete(p.id); else next.add(p.id); }
+                  return next;
+                })}>
+                <Text style={{ color: theme.greenDark, fontSize: 12.5, fontWeight: "700" }}>{label}</Text>
+              </TossPressable>}
+            </View>;
+          }
           const marginTop = !parent && index > 0 ? 20 : 0;
           const heading = { color: parent ? theme.greenDark : theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700" };
           if (deleting || single) return <Text accessibilityRole="header" style={{ ...heading, marginTop, paddingVertical: 7 }}>{group.label}</Text>;
@@ -258,8 +309,8 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
           </View>;
         }
         return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>
-          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={`${parent} ${group.label} 사진 ${start + i + 1}`} size={size}
-            badge={owner === ALL_PHOTOS ? photoOwner(p) : ""} canDownload={canDownload}
+          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={[parent, group.label, ownerLabel, `사진 ${start + i + 1}`].filter(Boolean).join(" ")} size={size}
+            badge="" canDownload={canDownload}
             selected={deleting ? undefined : ids.has(p.id)} onOpen={deleting ? undefined : toggle} />)}
         </View>;
       }} />
@@ -317,9 +368,14 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
   const columns = width >= 700 ? 5 : width >= 520 ? 4 : 3;
   const size = Math.floor((width - GAP * (columns - 1)) / columns);
-  const currentGroups = useRef(groups);
-  React.useLayoutEffect(() => { currentGroups.current = groups; }, [groups]);
-  const open = React.useCallback(id => setViewing({ id, order: currentGroups.current.flatMap(g => g.photos.map(p => p.id)) }), []);
+  const currentOrder = useRef([]);
+  const displayOrder = useMemo(() => (
+    owner === ALL_PHOTOS
+      ? groups.flatMap(g => g.periods.flatMap(p => ownerSections(p.photos).flatMap(s => s.photos.map(x => x.id))))
+      : groups.flatMap(g => g.photos.map(p => p.id))
+  ), [groups, owner]);
+  React.useLayoutEffect(() => { currentOrder.current = displayOrder; }, [displayOrder]);
+  const open = React.useCallback(id => setViewing({ id, order: currentOrder.current }), []);
 
   const empty = (
     <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 15, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
@@ -347,16 +403,25 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
       {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}
       {mode === "모아보기" && groups.map((group) => (
-        <View key={group.key} style={{ gap: 10 }}>
+        <View key={group.key} style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
             <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
             <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
           </View>
-          {group.periods.map(period => <View key={period.key} style={{ gap: 7 }}>
+          {group.periods.map(period => <View key={period.key} style={{ gap: 8 }}>
             <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-              {period.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} 사진 ${i + 1}`} badge={owner === ALL_PHOTOS ? photoOwner(photo) : ""} size={size} canDownload={canDownload} onOpen={open} />)}
-            </View>
+            {owner === ALL_PHOTOS ? ownerSections(period.photos).map(section => (
+              <View key={section.owner || "none"} style={{ gap: 6 }}>
+                <OwnerHeader owner={section.owner} label={section.label} count={section.photos.length} />
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+                  {section.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} ${section.label} 사진 ${i + 1}`} badge="" size={size} canDownload={canDownload} onOpen={open} />)}
+                </View>
+              </View>
+            )) : (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+                {period.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} 사진 ${i + 1}`} badge="" size={size} canDownload={canDownload} onOpen={open} />)}
+              </View>
+            )}
           </View>)}
         </View>
       ))}
