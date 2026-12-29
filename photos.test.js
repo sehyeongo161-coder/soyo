@@ -788,3 +788,44 @@ test("앨범 미리보기는 최신 두 글을 골라 숨긴 원댓글과 삭제
   assert.deepEqual(previewThreads([]), []);
   assert.deepEqual(list, [reply, root, other]);
 });
+
+const { importTripPhotos } = require("./photos");
+test("여행 사진 18장 중 첫 장은 즉시, 다음은 세 장씩 순서대로 반영", async () => {
+  const files = Array.from({ length: 18 }, (_, i) => ({ id: i }));
+  const batches = [];
+  const result = await importTripPhotos(files, {
+    active: () => true, processFile: async file => file, progress() {}, commit: group => batches.push(group),
+  });
+  assert.deepEqual(batches.map(b => b.length), [1,3,3,3,3,3,2]);
+  assert.deepEqual(batches.flat(), files);
+  assert.deepEqual(result.added, files);
+});
+test("일부 실패와 용량 초과 후에는 실패 및 미처리 사진만 재시도", async () => {
+  const saved = [];
+  const result = await importTripPhotos([1,2,3,4,5], {
+    active: () => true, progress() {}, commit: batch => saved.push(...batch),
+    processFile: async file => {
+      if (file === 2) throw { step: "open" };
+      if (file === 4) throw { name: "QuotaExceededError" };
+      return file;
+    },
+  });
+  assert.deepEqual(saved, [1,3]);
+  assert.deepEqual(result.failed, [2,4,5]);
+  assert.deepEqual(result.failures, ["open","full","full"]);
+});
+test("화면을 떠나면 준비한 사진만 반영하고 사라진 여행은 건드리지 않는다", async () => {
+  let flush, alive = true;
+  const batches = [];
+  await importTripPhotos([1,2,3,4,5], {
+    active: () => alive, progress() {}, commit: group => batches.push(group),
+    listen: fn => { flush = fn; return () => { flush = null; }; },
+    processFile: async file => {
+      if (file === 3) flush();
+      if (file === 4) alive = false;
+      return file;
+    },
+  });
+  assert.equal(flush, null);
+  assert.deepEqual(batches, [[1],[2]]);
+});

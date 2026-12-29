@@ -1,6 +1,6 @@
 import { getApps } from "firebase/app";
 import { getFirestore, doc, getDocFromServer, onSnapshot, runTransaction, writeBatch, serverTimestamp, Bytes } from "firebase/firestore";
-const { readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep, withTakenAt } = require("./photos");
+const { readTakenAt, readExifGps, readPhotoMetadata, formatReversePlace, tripPlaceForDate, photoDateOf, fitSize, removalJob, nextStep, withTakenAt } = require("./photos");
 const { normalizeRotation, rotatedSize, hasPhotoEdit, computeCropPixels } = require("./photoEdit");
 const { makeId } = require("./seed");
 
@@ -191,7 +191,7 @@ async function decode(file, seconds) {
     URL.revokeObjectURL(url);
   }
 }
-// toBlob은 화면이 바쁘면 한 장에 몇 초씩 미뤄져 여러 장을 담을 때 멈춘 것처럼 보인다. toDataURL은 바로 끝난다.
+// 비동기 인코딩이 지연되거나 지원되지 않는 브라우저의 대체 경로.
 function encodeJpeg(canvas, quality) {
   const url = canvas.toDataURL("image/jpeg", quality);
   if (!url.startsWith("data:image/jpeg")) throw Error("encode failed");
@@ -200,7 +200,22 @@ function encodeJpeg(canvas, quality) {
   return bytes.buffer;
 }
 // 다시 그려 저장하므로 원본에 있던 위치 정보는 남지 않는다. 촬영 시각만 저장할 때 다시 넣는다.
-async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
+async function jpegBytes(canvas, quality, batch) {
+  if (batch && !batch.slowEncoder && canvas.toBlob) {
+    try {
+      return await withTimeout(1.2, async () => {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (blob?.type !== "image/jpeg" || !blob.size) throw Error("encode failed");
+        return blob.arrayBuffer();
+      });
+    } catch {
+      // 같은 묶음에서 매 장마다 지연을 반복하지 않는다.
+      batch.slowEncoder = true;
+    }
+  }
+  return encodeJpeg(canvas, quality);
+}
+async function shrink(source, sourceWidth, sourceHeight, edge, limit, batch) {
   let longest = edge;
   for (let tries = 0; tries < 8; tries++) {
     const { width, height } = fitSize(sourceWidth, sourceHeight, longest);
@@ -216,7 +231,7 @@ async function shrink(source, sourceWidth, sourceHeight, edge, limit) {
       pen.imageSmoothingQuality = "high";
       pen.drawImage(source, 0, 0, width, height);
       for (const quality of [0.82, 0.7, 0.55]) {
-        const bytes = encodeJpeg(canvas, quality);
+        const bytes = await jpegBytes(canvas, quality, batch);
         if (bytes.byteLength <= limit) {
           keep = true;
           return { canvas, width, height, bytes };
@@ -299,22 +314,22 @@ export async function createEditedPreview(file, edit) {
   }
 }
 // 파일을 기기에 먼저 저장하고, 여행 데이터에 넣을 사진 정보를 돌려준다.
-export async function addPhoto(file, { readGps = false, edit = null } = {}) {
+export async function addPhoto(file, { readGps = false, edit = null, batch } = {}) {
   const headBuf = await step("read", 60, () => file.slice(0, 524288).arrayBuffer());
-  let takenAt = readTakenAt(headBuf);
-  let gps = readGps ? readExifGps(headBuf) : null;
+  let { takenAt, gps } = readPhotoMetadata(headBuf, readGps);
   // HEIC는 촬영 정보·GPS가 파일 뒤쪽에 있을 수 있다.
-  if ((!takenAt || (readGps && !gps)) && /hei[cf]/i.test(file.type + file.name)) {
+  if (file.size > headBuf.byteLength && (!takenAt || (readGps && !gps)) && /hei[cf]/i.test(file.type + file.name)) {
     const fullBuf = await step("read", 60, () => file.arrayBuffer());
-    if (!takenAt) takenAt = readTakenAt(fullBuf);
-    if (readGps && !gps) gps = readExifGps(fullBuf);
+    const rest = readPhotoMetadata(fullBuf, readGps && !gps, !takenAt);
+    takenAt ||= rest.takenAt;
+    gps ||= rest.gps;
   }
   const image = await step("open", 60, () => decode(file, 58));
   const edited = applyPhotoEditToCanvas(image, edit);
   let full, thumb;
   try {
-    full = await step("shrink", 60, () => shrink(edited.source, edited.width, edited.height, FULL_EDGE, MAX_FULL_BYTES));
-    thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES));
+    full = await step("shrink", 60, () => shrink(edited.source, edited.width, edited.height, FULL_EDGE, MAX_FULL_BYTES, batch));
+    thumb = await step("shrink", 60, () => shrink(full.canvas, full.width, full.height, THUMB_EDGE, MAX_THUMB_BYTES, batch));
   } finally {
     edited.cleanup();
     // 여러 장을 이어서 처리해도 휴대폰 메모리가 넘치지 않게 바로 비운다.
@@ -540,7 +555,8 @@ export function runUploads(getContext, onChange) {
       pending = jobs.filter(waitingPut).length;
       if (pending) onChange({ pending, error });
       for (const job of jobs) {
-        const { ids, shared, canUpload, settled } = getContext();
+        const { ids, shared, canUpload, settled, importing } = getContext();
+        if (importing && job.op === "put") continue;
         const step = nextStep(job, { used: ids.has(job.id), canUpload: shared && canUpload, settled: !shared || (canUpload && settled), now: Date.now() });
         if (step === "wait") continue;
         lastOp = step === "erase" ? "erase" : "upload";

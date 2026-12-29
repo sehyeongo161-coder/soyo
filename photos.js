@@ -111,15 +111,7 @@ const photoIds = state => new Set([
 
 // 사진 파일 앞부분에서 촬영 시각과 GPS 좌표를 읽는다.
 function readTakenAt(buffer) {
-  const view = new DataView(buffer);
-  for (let i = 0; i + 14 < view.byteLength; i++) {
-    if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
-    try {
-      const found = readTiff(view, i + 6);
-      if (found) return found;
-    } catch {}
-  }
-  return "";
+  return readPhotoMetadata(buffer, false).takenAt;
 }
 function readTiff(view, start) {
   const order = view.getUint16(start);
@@ -236,16 +228,19 @@ function readTiffGps(view, start) {
   return [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5];
 }
 function readExifGps(buffer) {
-  if (!buffer || buffer.byteLength < 20) return null;
+  return readPhotoMetadata(buffer, true, false).gps;
+}
+function readPhotoMetadata(buffer, wantGps = true, wantTime = true) {
+  let takenAt = "", gps = null;
+  if (!buffer) return { takenAt, gps };
   const view = new DataView(buffer);
   for (let i = 0; i + 14 < view.byteLength; i++) {
     if (view.getUint8(i) !== 0x45 || view.getUint32(i) !== 0x45786966 || view.getUint16(i + 4) !== 0) continue;
-    try {
-      const found = readTiffGps(view, i + 6);
-      if (found) return found;
-    } catch {}
+    if (wantTime && !takenAt) try { takenAt = readTiff(view, i + 6) || ""; } catch {}
+    if (wantGps && !gps) try { gps = readTiffGps(view, i + 6) || null; } catch {}
+    if ((!wantTime || takenAt) && (!wantGps || gps)) break;
   }
-  return null;
+  return { takenAt, gps };
 }
 
 const KR_PROVINCE_SHORT = {
@@ -415,6 +410,46 @@ function dayViews(trip, owner = ALL_PHOTOS) {
   return views;
 }
 // 새 사진이 목록 아래쪽에 들어가도 어디에 담겼는지 알 수 있게 알려 준다.
+// 큰 원본은 하나씩 연다. 첫 장과 마지막 묶음은 기다리지 않고 앨범에 반영한다.
+async function importTripPhotos(files, { processFile, commit, progress, active, listen }) {
+  const added = [], failed = [], failures = [];
+  let pending = [], timer;
+  const flush = () => {
+    clearTimeout(timer);
+    if (!pending.length || !active()) return;
+    const batch = pending;
+    pending = [];
+    commit(batch);
+    added.push(...batch);
+  };
+  const unsubscribe = listen?.(flush);
+  try {
+    for (let i = 0; i < files.length && active(); i++) {
+      progress(i, added.length);
+      let photo;
+      try {
+        photo = await processFile(files[i]);
+      } catch (error) {
+        if (error?.name === "QuotaExceededError") {
+          failed.push(...files.slice(i));
+          failures.push(...files.slice(i).map(() => "full"));
+          break;
+        }
+        failed.push(files[i]);
+        failures.push(error?.step || "");
+        continue;
+      }
+      if (!active()) break;
+      pending.push(photo);
+      if (!added.length || pending.length === 3) flush();
+      else if (pending.length === 1) timer = setTimeout(flush, 600);
+    }
+  } finally {
+    unsubscribe?.();
+    flush();
+  }
+  return { added, failed, failures };
+}
 function addedMessage(trip, added, failures) {
   const lines = [];
   if (added.length) {
@@ -453,4 +488,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};
+module.exports = {importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};

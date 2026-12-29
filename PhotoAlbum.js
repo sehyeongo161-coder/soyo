@@ -266,7 +266,9 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
   const columns = width >= 700 ? 5 : width >= 520 ? 4 : 3;
   const size = Math.floor((width - GAP * (columns - 1)) / columns);
-  const open = (id) => setViewing({ id, order: groups.flatMap((g) => g.photos.map((p) => p.id)) });
+  const currentGroups = useRef(groups);
+  React.useLayoutEffect(() => { currentGroups.current = groups; }, [groups]);
+  const open = React.useCallback(id => setViewing({ id, order: currentGroups.current.flatMap(g => g.photos.map(p => p.id)) }), []);
 
   const empty = (
     <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 15, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>

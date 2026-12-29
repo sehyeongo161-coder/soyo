@@ -55,6 +55,7 @@ const {
   tint, valid
 } = require("./route");
 const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, addComment, removeComment, pruneComments } = require("./photos");
+const { importTripPhotos } = require("./photos");
 const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
 function mergeTab(base, current, external) {
@@ -334,6 +335,9 @@ function Planner() {
   const commonStored = useRef(null);
   const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing || dailyEditing);
   const [photoJob, setPhotoJob] = useState(null);
+  const [retryBatch, setRetryBatch] = useState(null);
+  const importing = useRef(false);
+  const busyPhotos = !!photoJob;
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const [photoDayView, setPhotoDayView] = useState("all");
   const [photoWait, setPhotoWait] = useState("idle");
@@ -348,9 +352,10 @@ function Planner() {
   const linkedStatus = cloud.status.kind === "linked" ? cloud.status : null;
   const photoKey = data ? [...photoIds(data)].join() : "";
   useEffect(() => {
-    if (!PHOTOS_SUPPORTED || !hasData) return;
+    if (!PHOTOS_SUPPORTED || !hasData || busyPhotos) return;
     const run = async () => { await retryRestores(); runUploads(() => ({
       ...photoCloud.current,
+      importing: importing.current,
       readSharedIds: cloud.readSharedIds,
       // 편집 중이라 보류한 다른 탭의 기록에서 쓰는 사진 파일도 지우지 않는다.
       ids: new Set([...photoIds(latestData.current), ...photoIds(pendingExternal.current?.value)]),
@@ -359,7 +364,7 @@ function Planner() {
     const timer = setInterval(run, 60000);
     window.addEventListener("online", run);
     return () => { clearInterval(timer); window.removeEventListener("online", run); };
-  }, [hasData, photoKey, photosOnline, linkedStatus, cloud.readSharedIds]);
+  }, [hasData, photoKey, photosOnline, linkedStatus, cloud.readSharedIds, busyPhotos]);
   useEffect(() => {
     injectWebStyles();
     (async () => {
@@ -923,42 +928,53 @@ function Planner() {
 
   const photoDays = dayViews(t, photoView);
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
-  const addPhotos = async owner => {
-    const files = await pickPhotos(setPhotoWait);
-    if (!files.length) return;
+  const addPhotos = async (owner, retry = null) => {
+    if (importing.current || photoWait !== "idle") return;
+    const files = retry ? retry.files : await pickPhotos(setPhotoWait);
+    if (!files.length || importing.current) return;
+    const destinationDay = retry ? retry.day : albumDay;
     // 담는 동안 여행이 지워지거나 다른 여행으로 옮겨 갈 수 있어 그때그때 다시 찾는다.
     const findTrip = () => latestData.current.destinations.find(x => x.id === t.id);
-    let tripGone = !findTrip();
+    if (!findTrip()) { N("여행이 삭제되어 사진을 담지 않았어요."); return; }
     const room = MAX_PHOTOS - photoIds(latestData.current).size;
     if (files.length > room) {
       N(room > 0 ? `사진은 모두 합쳐 ${MAX_PHOTOS.toLocaleString("ko-KR")}장까지 담을 수 있어요. 지금은 ${room}장까지 고를 수 있어요.` : `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
       return;
     }
     N("");
-    const added = [], failures = [];
-    for (let i = 0; i < files.length && !tripGone; i++) {
-      setPhotoJob({ done: i, total: files.length });
-      markProgress({ done: i, total: files.length });
-      try {
-        const photo = { ...await addPhoto(files[i], { readGps: true }), owner, ...(albumDay !== "all" && albumDay > 0 ? { day: albumDay } : {}) };
-        // 넣을 여행이 없으면 멈춘다. 방금 저장한 파일은 7일 뒤 스스로 지워진다.
-        if (!findTrip()) { tripGone = true; break; }
-        patch(x => ({ photos: [...tripPhotos(x), photo] }));
-        added.push(photo);
-      } catch (error) {
-        console.warn("photo", error?.step || error?.name, error?.cause || error);
-        // 저장 공간이 없으면 나머지도 담을 수 없다.
-        if (error?.name === "QuotaExceededError") { failures.push(...files.slice(i).map(() => "full")); break; }
-        failures.push(error?.step || "");
-      }
-      // 다음 사진을 열기 전에 화면을 그리고 메모리를 비울 틈을 준다.
-      await new Promise(done => setTimeout(done, 30));
+    importing.current = true;
+    setRetryBatch(null);
+    const batch = {};
+    try {
+      const { added, failures, failed } = await importTripPhotos(files, {
+        active: findTrip,
+        processFile: async file => ({
+          ...await addPhoto(file, { readGps: true, batch }), owner,
+          ...(destinationDay > 0 ? { day: destinationDay } : {}),
+        }),
+        progress: (index, done) => {
+          setPhotoJob({ done: index, total: files.length });
+          markProgress({ done, total: files.length });
+        },
+        commit: photos => patch(x => ({ photos: [...tripPhotos(x), ...photos] })),
+        listen: flush => {
+          document.addEventListener("visibilitychange", flush);
+          window.addEventListener("pagehide", flush);
+          return () => {
+            document.removeEventListener("visibilitychange", flush);
+            window.removeEventListener("pagehide", flush);
+          };
+        },
+      });
+      const target = findTrip();
+      if (!target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
+      if (failed.length) setRetryBatch({ files: failed, tripId: t.id, day: destinationDay, owner });
+      N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
+    } finally {
+      importing.current = false;
+      markProgress(null);
+      setPhotoJob(null);
     }
-    markProgress(null);
-    setPhotoJob(null);
-    const target = findTrip();
-    if (tripGone || !target) { N(`${t.name} 여행이 지워져서 사진을 담지 않았어요.`); return; }
-    N((latestData.current.selectedId === t.id ? "" : `${t.name} 여행 · `) + addedMessage(target, added, failures));
   };
   const removePhoto = id => {
     patch(x => ({ photos: tripPhotos(x).filter(p => p.id !== id) }));
@@ -1246,7 +1262,12 @@ function Planner() {
           <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
         </TossPressable>)}
       </ScrollView>
-      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 휴대폰이 사진을 준비하고 있어요. 오래 걸리면 몇 장씩 나눠서 다시 선택해 주세요." : "사진을 고르고 나면 휴대폰이 준비해서 넘겨줘요. 여러 장이면 1분 넘게 걸릴 수 있으니 화면을 켜 두세요."}</Text>}
+      {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 사진을 기다리고 있어요. iCloud 원본은 시간이 더 걸릴 수 있어요." : "사진을 고른 뒤 체크는 한 번만 눌러 주세요. 휴대폰이 사진을 준비하는 동안 기다려 주세요."}</Text>}
+      {photoJob && <ProgressBar ratio={photoJob.done / photoJob.total} height={5} trackColor={theme.line} />}
+      {retryBatch?.tripId === t.id && !photoJob && photoWait === "idle" && <View style={row}>
+        <TossButton small title={`실패한 ${retryBatch.files.length}장 다시 담기`} onPress={() => addPhotos(retryBatch.owner, retryBatch)} style={{ flex: 1 }} />
+        <TossButton small title="닫기" onPress={() => setRetryBatch(null)} />
+      </View>}
       <Text style={txt(13,"600",theme.inkSub)}>사진 {photosOf(t, photoView).length}장{albumDay !== "all" && albumDay > 0 ? ` · 지금 추가하면 ${albumDay}일차에 담겨요` : ""}{uploads.pending > 0 && !uploads.error ? ` · ${uploads.pending}장 올리는 중` : ""}</Text>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
     </View> : mode === "장소" ? <View style={space}>
