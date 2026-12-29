@@ -383,4 +383,8 @@ test("대표 여행 장면은 지명 표지판의 톨게이트이고 섬은 뱃�
   assert.deepEqual(roadScene({ name: "우리 동네", province: "" }), gate("우리 동네"));
   assert.deepEqual(roadScene({ name: "서귀포", province: "제주", municipality: "서귀포시" }), { kind: "ferry", sign: "제주" });
   assert.deepEqual(roadScene({ name: "울릉", province: "경북" }), { kind: "ferry", sign: "울릉" });
+  const flight = (sign) => ({ kind: "flight", sign });
+  assert.deepEqual(roadScene({ name: "가족 여행", province: "일본" }), flight("일본"));
+  assert.deepEqual(roadScene({ name: "발리", province: "기타 해외" }), flight("발리"));
+  assert.deepEqual(roadScene({ name: "괌", scope: "overseas", province: "" }), flight("괌"));
 });

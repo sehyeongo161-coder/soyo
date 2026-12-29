@@ -162,6 +162,8 @@ function Backdrop({ children }) {
 }
 const cloud = <Path d="M196 27Q196 19 206 20Q211 9 223 17Q236 14 237 27Z M424 36Q425 29 433 30Q439 22 447 29Q456 28 457 36Z" fill={cream}/>;
 
+const gateCloud = <Path d="M170 30Q170 22 180 23Q185 12 197 20Q210 17 211 30Z M448 40Q449 33 457 34Q463 26 471 33Q480 32 481 40Z" fill={cream}/>;
+
 // 지명 길이에 맞춰 글자를 줄인다. 웹은 adjustsFontSizeToFit을 지원하지 않는다.
 function SignText({ text, k, style }) {
   const size = text.length <= 5 ? 16 : text.length <= 7 ? 13 : 11;
@@ -196,6 +198,7 @@ const DRIVE = Array.from({ length: 25 }, (_, i) => {
 });
 
 const sceneSize = (ferry, small) => ferry ? (small ? 84 : 96) : small ? 108 : 120;
+const sceneFrame = height => ({ height, overflow: "hidden", backgroundColor: sky, borderTopLeftRadius: 9, borderTopRightRadius: 9, borderBottomWidth: 1.7, borderColor: ink });
 
 function RoadScene({ trip, small }) {
   const { kind, sign } = roadScene(trip);
@@ -213,7 +216,7 @@ function RoadScene({ trip, small }) {
   const step = (inputRange, outputRange, easing) => progress.interpolate({ inputRange, outputRange, easing, extrapolate: "clamp" });
   // 네이티브 드라이버는 %를 보간하지 못해 화면 폭만큼 왼쪽에서 출발한다.
   const enter = step([0, 1], [web ? "-100%" : -screen, web ? "0%" : 0], Easing.out(Easing.cubic));
-  const frame = { height, overflow: "hidden", backgroundColor: sky, borderTopLeftRadius: 9, borderTopRightRadius: 9, borderBottomWidth: 1.7, borderColor: ink };
+  const frame = sceneFrame(height);
 
   if (ferry) return <View pointerEvents="none" aria-hidden style={frame}>
     <Backdrop>
@@ -257,7 +260,7 @@ function RoadScene({ trip, small }) {
   return <View pointerEvents="none" aria-hidden style={frame}>
     <Svg width="100%" height="100%" viewBox="0 0 640 128" preserveAspectRatio="xMidYMid slice" style={layer}>
       <G {...stroke} strokeWidth={1.6}>
-        <Path d="M170 30Q170 22 180 23Q185 12 197 20Q210 17 211 30Z M448 40Q449 33 457 34Q463 26 471 33Q480 32 481 40Z" fill={cream}/>
+        {gateCloud}
         <Path d="M-5 80Q80 38 175 72Q250 42 320 72Q400 40 470 70Q560 38 645 76V84H-5Z" fill={c.mint}/>
         <Path d="M-5 80H645V133H-5Z" fill="#8CCBA6"/>
         <Path d="M301 80H339L398 133H242Z" fill="#CBBB9E"/>
@@ -290,6 +293,82 @@ function RoadScene({ trip, small }) {
   </View>;
 }
 
+// 두 개의 3차 베지어: 왼쪽 위에서 들어와 낮게 깔렸다가 오른쪽 위로 빠져나간다. x는 폭, y는 높이의 비율.
+const FLIGHT_IN = [[-.14,.02],[-.02,.1],[.11,.50],[.24,.58]], FLIGHT_OUT = [[.24,.58],[.46,.72],[.66,.66],[1.16,-.42]];
+const FLIGHT = (() => {
+  const frames = Array.from({ length: 41 }, (_, i) => {
+    const t = i / 40, q = t / .42, s = (t - .42) / .58;
+    const [curve, p] = t <= .42 ? [FLIGHT_IN, q + .3 * q * (1 - q)] : [FLIGHT_OUT, .57 * s + .43 * s ** 3];
+    const r = 1 - p, [a, b, c2, d] = curve;
+    const at = n => r ** 3 * a[n] + 3 * r * r * p * b[n] + 3 * r * p * p * c2[n] + p ** 3 * d[n];
+    const slope = n => r * r * (b[n] - a[n]) + 2 * r * p * (c2[n] - b[n]) + p * p * (d[n] - c2[n]);
+    return { t, x: at(0), y: at(1), dx: slope(0), dy: slope(1) };
+  });
+  const dip = frames.reduce((low, f, i) => f.y > frames[low].y ? i : low, 0);
+  return frames.map((f, i) => ({ ...f, scale: i <= dip ? .8 + .28 * i / dip : 1.08 - .23 * (i - dip) / (40 - dip) }));
+})();
+
+// 해외 여행의 장면: 비행기가 공항 위를 가로질러 날아가며 비행운을 남긴다.
+function FlightScene({ trip, small }) {
+  const { sign } = roadScene(trip);
+  const height = sceneSize(false, small), k = height / 128;
+  const [width, setWidth] = useState(0);
+  const ready = width > 0;
+  const web = Platform.OS === "web";
+  const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
+  useEffect(() => {
+    if (reducedMotion()) { progress.setValue(1); return; }
+    if (!ready) return;
+    const motion = Animated.timing(progress, { toValue: 1, duration: 2000, easing: Easing.linear, useNativeDriver: !web, isInteraction: false });
+    motion.start();
+    return () => motion.stop();
+  }, [progress, web, ready]);
+  const times = FLIGHT.map(f => f.t);
+  const at = pick => progress.interpolate({ inputRange: times, outputRange: FLIGHT.map(pick), extrapolate: "clamp" });
+  const point = ([x, y]) => x * width + " " + y * height;
+  const trail = "M" + point(FLIGHT_IN[0]) + "C" + FLIGHT_IN.slice(1).map(point).join(" ") + "C" + FLIGHT_OUT.slice(1).map(point).join(" ");
+  // 비행기가 지나간 곳까지만 보이도록 창과 그림을 서로 반대로 민다.
+  const reveal = f => Math.min(0, (f.x - 1) * width);
+  const jetWidth = 92 * k, jetHeight = jetWidth * 56 / 104;
+  return <View pointerEvents="none" aria-hidden onLayout={e => setWidth(e.nativeEvent.layout.width)} style={sceneFrame(height)}>
+    <Svg width="100%" height="100%" viewBox="0 0 640 128" preserveAspectRatio="xMidYMid slice" style={layer}>
+      <G {...stroke} strokeWidth={1.6}>
+        {gateCloud}
+        <Path d="M-5 98Q80 56 175 90Q250 60 320 90Q400 58 470 88Q560 56 645 94V102H-5Z" fill={c.mint}/>
+        <Path d="M-5 98H645V133H-5Z" fill="#8CCBA6"/>
+        <Path d="M-5 108H645V122H-5Z" fill="#CBBB9E"/>
+        <Path d="M-5 115H645" stroke={cream} strokeWidth={2.4} strokeDasharray="14 9" fill="none"/>
+      </G>
+    </Svg>
+    {ready && <Animated.View style={{position:"absolute",left:0,top:0,width,height,overflow:"hidden",transform:[{translateX:at(reveal)}]}}>
+      <Animated.View style={{width,height,transform:[{translateX:at(f => -reveal(f))}]}}>
+        <Svg width={width} height={height}>
+          <Path d={trail} fill="none" stroke="#FFFFFF" strokeWidth={3.2*k} strokeLinecap="round" strokeDasharray={[7*k, 7*k]}/>
+        </Svg>
+      </Animated.View>
+    </Animated.View>}
+    <Svg width={168*k} height={height} viewBox="-112 0 168 128" style={fromCenter(-112*k, 0)}>
+      <G {...stroke} strokeWidth={1.6}>
+        <Path d="M-102 104L-100 56H-92L-90 104Z" fill={cream}/>
+        <Path d="M-108 42H-84L-88 56H-104Z" fill={sea}/>
+        <Path d="M-108 42Q-96 32 -84 42Z" fill={cream}/>
+        <Path d="M-96 37V31"/>
+        <Circle cx={-96} cy={28} r={3} fill={red}/>
+        <Rect x={-70} y={70} width={120} height={34} rx={3} fill={cream}/>
+        {[-62,-44,-26,-8,10,28].map(x=><Rect key={x} x={x} y={80} width={14} height={14} rx={2} fill={sea} strokeWidth={1.3}/>)}
+        <Rect x={-58} y={46} width={96} height={24} rx={4} fill={green}/>
+        <Rect x={-55} y={49} width={90} height={18} rx={2} fill="none" stroke={cream} strokeWidth={1}/>
+      </G>
+    </Svg>
+    <SignText text={sign} k={k} style={{...fromCenter(-58*k, 47*k),width:96*k,height:22*k}}/>
+    {ready && <Animated.View style={{position:"absolute",left:-jetWidth/2,top:-jetHeight/2,width:jetWidth,height:jetHeight,transform:[
+      { translateX: at(f => f.x * width) }, { translateY: at(f => f.y * height) },
+      { rotate: at(f => Math.atan2(f.dy * height, f.dx * width) * .85 * 180 / Math.PI + "deg") }, { scale: at(f => f.scale) }] }}>
+      <Svg width="100%" height="100%" viewBox="-2 0 104 56"><Jet/></Svg>
+    </Animated.View>}
+  </View>;
+}
+
 // 통행권이 크게 쿵 떨어지고(0.25초) 잠깐 머문 뒤 작아지며 비켜난다. scale과 aside는 떨어진 크기와 최종 자리 기준이다.
 const STAMP_MS = 2000, STAMP_SMALL = .47;
 const STAMP = Array.from({ length: 101 }, (_, i) => {
@@ -301,24 +380,24 @@ const STAMP = Array.from({ length: 101 }, (_, i) => {
     tilt: -14 + 20 * fall + 3 * aside, shake: 7 * Math.sin(hit * Math.PI * 3) * wobble };
 });
 
-// 통행권이 찍히는 국내 여행 카드. 배로 가는 곳은 승선권으로 적는다.
+// 통행권이 찍히는 여행 카드. 배로 가는 곳은 승선권, 해외는 비행기표로 적는다.
 function StampCard({ trip, from, small, style, children }) {
   const { kind, sign } = roadScene(trip);
-  const ferry = kind === "ferry", sceneHeight = sceneSize(ferry, small);
+  const ferry = kind === "ferry", flight = kind === "flight", sceneHeight = sceneSize(ferry, small);
   const [width, setWidth] = useState(0);
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
   useEffect(() => {
     if (reducedMotion()) { progress.setValue(1); return; }
-    // 차가 지붕을 지나거나 배가 멈춘 뒤에 떨어진다.
-    const motion = Animated.timing(progress, { toValue: 1, duration: STAMP_MS, delay: ferry ? 2100 : 1750,
+    // 차가 지붕을 지나거나 배가 멈추거나 비행기가 빠져나갈 즈음 떨어진다.
+    const motion = Animated.timing(progress, { toValue: 1, duration: STAMP_MS, delay: ferry ? 2100 : flight ? 1950 : 1750,
       easing: Easing.linear, useNativeDriver: Platform.OS !== "web", isInteraction: false });
     motion.start();
     return () => motion.stop();
-  }, [progress, ferry]);
+  }, [progress, ferry, flight]);
   const times = STAMP.map(f => f.t);
   const at = pick => progress.interpolate({ inputRange: times, outputRange: STAMP.map(pick), extrapolate: "clamp" });
   const w = small ? 224 : 246, h = 92, letters = from.length + sign.length;
-  const size = letters <= 4 ? 36 : letters <= 5 ? 31 : letters <= 6 ? 27 : 22;
+  const size = letters <= 4 ? 36 : letters <= 5 ? 31 : letters <= 6 ? 27 : flight && letters > 7 ? 20 : 22;
   const place = (text, shrink) => <Text numberOfLines={1} style={{...display,fontSize:size,lineHeight:46,letterSpacing:0,flexShrink:shrink}}>{text}</Text>;
   // 작아진 뒤에는 카드 오른쪽 밖으로 7px 걸친다. 배에 실은 차는 가리지 않게 조금 내린다.
   const dx = width / 2 + 7 - w * STAMP_SMALL / 2, dy = sceneHeight * (ferry ? .86 : .66) - sceneHeight / 2;
@@ -327,13 +406,14 @@ function StampCard({ trip, from, small, style, children }) {
     {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
       backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),
       opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: at(f => f.tilt + "deg") }, { scale: at(f => f.scale) }] }}>
-      <View style={{...row,justifyContent:"space-between",height:27,paddingHorizontal:12,backgroundColor:c.mint,borderBottomWidth:2,borderColor:ink,borderTopLeftRadius:5,borderTopRightRadius:5}}>
-        <Text style={{fontSize:16,lineHeight:21,fontWeight:"800",color:ink}}>{ferry ? "승선권" : "통행권"}</Text>
+      <View style={{...row,justifyContent:"space-between",height:27,paddingHorizontal:12,backgroundColor:flight ? yellow : c.mint,borderBottomWidth:2,borderColor:ink,borderTopLeftRadius:5,borderTopRightRadius:5}}>
+        <Text style={{fontSize:16,lineHeight:21,fontWeight:"800",color:ink}}>{ferry ? "승선권" : flight ? "비행기표" : "통행권"}</Text>
         <Text style={{...print,fontSize:12}}>SOYO</Text>
       </View>
-      <View style={{...row,flex:1,justifyContent:"center",gap:10,paddingHorizontal:10}}>
+      <View style={{...row,flex:1,justifyContent:"center",gap:flight ? 6 : 10,paddingHorizontal:10}}>
         {place(from, 1)}
-        <Svg width={26} height={18} viewBox="0 0 26 18" style={{flexShrink:0}}><Path d="M2 9H23M16 3L23 9L16 15" fill="none" {...stroke} stroke={c.greenDark} strokeWidth={3.4}/></Svg>
+        {flight ? <View style={{flexShrink:0}}><Plane size={34}/></View>
+          : <Svg width={26} height={18} viewBox="0 0 26 18" style={{flexShrink:0}}><Path d="M2 9H23M16 3L23 9L16 15" fill="none" {...stroke} stroke={c.greenDark} strokeWidth={3.4}/></Svg>}
         {place(sign, sign.length > 4 ? 1 : 0)}
       </View>
     </Animated.View>}
@@ -343,13 +423,14 @@ function StampCard({ trip, from, small, style, children }) {
 export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
   const flight = trip ? isOverseasTrip(trip) : overseas;
   const book=small?70:89;
-  // 국내 여행은 접힌 지도 대신 상단 도로 장면에 차를 싣고 카드 폭을 모두 쓴다.
-  const road=!!trip&&!flight;
-  const from=road?String(trip.basic?.departure||"").trim():"";
+  // 여행이 있으면 여권·접힌 지도 대신 상단 장면(비행 또는 도로)을 싣고 카드 폭을 모두 쓴다.
+  const from=trip?String(trip.basic?.departure||"").trim():"";
   const Body=from?StampCard:View;
-  return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,...(!road&&{paddingLeft:book-6,marginLeft:5}),marginVertical:6}}>
-    <Body key={trip?.id||"empty"} {...(from?{trip,from,small}:null)} style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
-      {road ? <RoadScene key={trip.id} trip={trip} small={small}/> : <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
+  const Scene=flight?FlightScene:RoadScene;
+  const key=trip?trip.id+":"+roadScene(trip).kind:"empty";
+  return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,...(!trip&&{paddingLeft:book-6,marginLeft:5}),marginVertical:6}}>
+    <Body key={key} {...(from?{trip,from,small}:null)} style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
+      {trip ? <Scene key={key} trip={trip} small={small}/> : <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
         <Text style={{...print,fontSize:11}}>{flight ? "BOARDING PASS" : "ROAD TRIP"}</Text>
         <Text style={{...print,fontSize:10}}>SOYO</Text>
       </View>}
@@ -369,7 +450,7 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
         {!from&&<View style={{paddingHorizontal:small?7:11,borderLeftWidth:1,borderStyle:"dashed",borderColor:c.line}}>{flight ? <Barcode width={small?20:29}/> : <RouteStub width={small?20:29}/>}</View>}
       </View>
     </Body>
-    {!road&&<View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}>
+    {!trip&&<View style={{position:"absolute",left:0,transform:[{rotate:"-6deg"}]}}>
       {flight ? <>
         <Passport width={book}/>
         <View style={{position:"absolute",right:-18,top:-17}}><Plane size={44}/></View>

@@ -177,9 +177,13 @@ function resolveTripMunicipality(values) {
   return options.length ? inferMunicipality(values.name, values.province) : "";
 }
 
-// 국내 대표 여행 카드의 장면: 톨게이트 또는 뱃길, 표지판에 적을 지명
+// 대표 여행 카드의 장면: 국내는 톨게이트 또는 뱃길, 해외는 비행. 표지판에 적을 지명
 function roadScene(trip) {
   const province = String(trip?.province || "").trim();
+  if (isOverseasTrip(trip)) {
+    const named = province && province !== "기타" && province !== "기타 해외";
+    return { kind: "flight", sign: named ? province : String(trip?.name || "").trim() };
+  }
   const municipality = resolveTripMunicipality(trip || {});
   if (province === "제주") return { kind: "ferry", sign: "제주" };
   if (municipality === "울릉군") return { kind: "ferry", sign: "울릉" };
