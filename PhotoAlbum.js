@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { theme, cardShadow, TossPressable, TossButton, SegmentedControl, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, SegmentedControl, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
@@ -68,16 +68,16 @@ function RoundButton({ label, icon, onPress, disabled, style }) {
   );
 }
 
-function ChipRow({ values, selected, labelOf, hintOf, onPick }) {
+function ChipRow({ values, selected, labelOf, hintOf, onPick, prevLabel = "이전 항목", nextLabel = "다음 항목" }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>
+    <CategoryStrip gap={7} prevLabel={prevLabel} nextLabel={nextLabel} arrowColor="#FFFFFF" arrowHoverBg="rgba(255,255,255,0.18)">
       {values.map((value) => (
         <TossPressable key={value} accessibilityLabel={hintOf(value)} accessibilityState={{ selected: value === selected }} onPress={() => onPick(value)}
           style={{ minHeight: 40, justifyContent: "center", paddingHorizontal: 14, borderRadius: 99, backgroundColor: value === selected ? theme.green : "rgba(255,255,255,0.16)" }}>
           <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>{labelOf(value)}</Text>
         </TossPressable>
       ))}
-    </ScrollView>
+    </CategoryStrip>
   );
 }
 
@@ -115,6 +115,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
+  const showNavArrows = width >= 700 || (WEB && typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches);
   const save = async () => {
     setMessage("");
     setSaving(true);
@@ -151,7 +152,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
           <Text style={{ ...white(14, "700"), fontVariant: ["tabular-nums"], backgroundColor: "rgba(0,0,0,0.45)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, overflow: "hidden" }}>{at + 1} / {photos.length}</Text>
           <View style={{ width: 44 }} />
         </View>
-        {panel !== "place" && width >= 700 && photos.length > 1 && <>
+        {panel !== "place" && showNavArrows && photos.length > 1 && <>
           <RoundButton label="이전 사진" icon="chevron-left" disabled={at === 0} onPress={() => go(at - 1)} style={{ position: "absolute", left: 16, top: height / 2 - 22 }} />
           <RoundButton label="다음 사진" icon="chevron-right" disabled={at === photos.length - 1} onPress={() => go(at + 1)} style={{ position: "absolute", right: 16, top: height / 2 - 22 }} />
         </>}
@@ -168,8 +169,8 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
               </View>
             </PageIn> : <>
               {panel === "info" && <PageIn trigger="info" style={{ gap: 12 }}>
-                <ChipRow values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
-                <ChipRow values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value, startDate)} hintOf={(value) => dayLabel(trip, value, startDate) + "로 옮기기"}
+                <ChipRow prevLabel="이전 사람" nextLabel="다음 사람" values={PHOTO_OWNERS} selected={owner} labelOf={(value) => value} hintOf={(value) => value + " 사진으로 바꾸기"} onPick={(value) => change({ owner: value })} />
+                <ChipRow prevLabel="이전 날짜" nextLabel="다음 날짜" values={[...trip.days.map((_, i) => i + 1), 0]} selected={day} labelOf={(value) => dayLabel(trip, value, startDate)} hintOf={(value) => dayLabel(trip, value, startDate) + "로 옮기기"}
                   onPick={(value) => value === day ? setPanel("") : change({ day: value })} />
                 {!!selectedPlace && <Text numberOfLines={1} style={white(14)}>{selectedPlace.name}</Text>}
                 <TossButton small title="장소 변경" icon="map-pin" onPress={() => setPanel("place")} />
@@ -224,9 +225,11 @@ function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onR
   }), []);
   const showPlaces = action === "place" && chosen.length > 0;
   const showDays = action === "day" && chosen.length > 0;
+  const insets = useWebKeyboardInsets(showPlaces);
   if (action && !chosen.length) setAction("");
   const back = action ? () => setAction("") : onClose;
   return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
+    containerStyle={showPlaces && (insets.top || insets.bottom) ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
     panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
     <View style={{ display: showPlaces || showDays ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

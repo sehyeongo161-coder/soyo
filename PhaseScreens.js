@@ -724,7 +724,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                   accessibilityLabel="여행 검색"
                   placeholder="여행지, 지역으로 찾기"
                   placeholderTextColor={theme.gray}
-                  style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: 13.5, color: theme.ink }}
+                  style={{ flex: 1, minWidth: 0, minHeight: 42, fontSize: Platform.OS === "web" ? 16 : 13.5, color: theme.ink }}
                 />
                 {(!!query || (searchOpen && trips.length < 6)) && (
                   <TossPressable
@@ -1308,7 +1308,7 @@ export function ExpensePanel({
                       backgroundColor: theme.surface,
                       borderRadius: 9,
                       paddingHorizontal: 10,
-                      fontSize: 13,
+                      fontSize: Platform.OS === "web" ? 16 : 13,
                       color: theme.ink,
                       fontVariant: ["tabular-nums"],
                     }}

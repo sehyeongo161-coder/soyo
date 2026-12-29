@@ -604,7 +604,7 @@ export default function PlaceInfoPopup({
                       backgroundColor: "#FFFFFF",
                       borderWidth: 1,
                       borderColor: "#CFE7D2",
-                      fontSize: 13.5,
+                      fontSize: Platform.OS === "web" ? 16 : 13.5,
                       lineHeight: 20,
                       color: theme.ink,
                     }}

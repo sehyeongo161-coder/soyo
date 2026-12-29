@@ -51,6 +51,8 @@ test("map badges keep order and the matching shared category glyph and palette",
  });
  assert.equal(resolveCategoryKey("식비"),"식사");
  assert.equal(resolveCategoryKey("__proto__"),"기타");
+ assert(markerMarkup(1,"교통","#49B838",false).includes('aria-label="1번 교통"'));
+ assert(markerMarkup(1,"교통","#49B838",false).includes(categorySvg("교통",19)));
  assert(markerMarkup(10,"bad<script>","bad<script>").includes("10번 기타"));
  assert(!markerMarkup(10,"bad<script>","bad<script>").includes("<script>"));
  assert(!markerMarkup("+",null,"#49B838",true).includes("<svg"));
@@ -61,6 +63,7 @@ test("candidate badge is the same category glyph but has no visit number",()=>{
  const {candidateMarkerMarkup,CANDIDATE_SIZE}=require("./mapMarker");
  const html=candidateMarkerMarkup("카페");
  assert(html.includes('aria-label="카페"'));
+ assert(candidateMarkerMarkup("교통").includes('aria-label="교통"'));
  assert(html.includes(categorySvg("카페",23)));
  assert(html.includes("width:"+CANDIDATE_SIZE+"px"));
  assert(!html.includes("번 "));

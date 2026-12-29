@@ -305,41 +305,79 @@ export function TossButton({
   );
 }
 
-export function CategoryStrip({ children, gap = 7 }) {
+function StripArrow({ label, disabled, hoverBg, width, color, size, icon, onPress }) {
+  return (
+    <TossPressable accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled }}
+      hoverBg={disabled ? undefined : hoverBg}
+      style={{ width, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.25 : 1 }}
+      onPress={onPress}>
+      <AppIcon name={icon} color={color} size={size} />
+    </TossPressable>
+  );
+}
+
+export function CategoryStrip({
+  children,
+  gap = 7,
+  prevLabel = "이전 카테고리",
+  nextLabel = "다음 카테고리",
+  arrowColor = theme.greenDark,
+  arrowHoverBg = theme.inputBg,
+  arrowSize = 20,
+  style,
+  contentContainerStyle,
+}) {
   const list = useRef(null);
   const offset = useRef(0);
+  const target = useRef({ x: 0, until: 0 });
   const [width, setWidth] = useState(0);
   const [content, setContent] = useState(0);
   const [edges, setEdges] = useState({ start: true, end: false });
+  const arrowWidth = 34;
   const overflow = width > 0 && content > width + 1;
-  const viewport = Math.max(0, width - (overflow ? 80 : 0));
+  const viewport = Math.max(0, width - (overflow ? arrowWidth * 2 : 0));
   const limit = Math.max(0, content - viewport);
   const update = React.useCallback(x => {
     offset.current = Math.max(0, Math.min(x, limit));
     const start = offset.current <= 1, end = offset.current >= limit - 1;
     setEdges(old => old.start === start && old.end === end ? old : { start, end });
   }, [limit]);
-  useEffect(() => { update(offset.current); }, [update]);
-  const arrow = direction => {
-    const disabled = direction < 0 ? edges.start : edges.end;
-    return <TossPressable accessibilityLabel={direction < 0 ? "이전 카테고리" : "다음 카테고리"}
-      disabled={disabled} accessibilityState={{ disabled }}
-      style={{ width: 40, minHeight: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.25 : 1 }}
-      onPress={() => list.current?.scrollTo({
-        x: Math.max(0, Math.min(limit, offset.current + direction * Math.max(60, viewport - 64))),
-        animated: !reducedMotion(),
-      })}>
-      <AppIcon name={direction < 0 ? "chevron-left" : "chevron-right"} color={theme.greenDark} size={20} />
-    </TossPressable>;
+  useEffect(() => {
+    if (!overflow && offset.current > 0) {
+      target.current.until = 0;
+      list.current?.scrollTo({ x: 0, animated: false });
+      update(0);
+      return;
+    }
+    update(offset.current);
+  }, [overflow, update]);
+  const step = direction => {
+    const now = Date.now();
+    const base = now < target.current.until ? target.current.x : offset.current;
+    const next = Math.max(0, Math.min(limit, base + direction * Math.max(60, viewport - 48)));
+    const animated = !reducedMotion();
+    target.current = { x: next, until: animated ? now + 450 : 0 };
+    update(next);
+    list.current?.scrollTo({ x: next, animated });
   };
-  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "center" }}>
-    {overflow && arrow(-1)}
+  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[{ flexDirection: "row", alignItems: "center" }, style]}>
+    {overflow && <StripArrow label={prevLabel} disabled={edges.start} hoverBg={arrowHoverBg} width={arrowWidth} color={arrowColor} size={arrowSize} icon="chevron-left" onPress={() => step(-1)} />}
     <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap, paddingVertical: 2 }}
-      onContentSizeChange={w => setContent(w)} onScroll={e => update(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
+      style={{ flex: 1, minWidth: 0 }} contentContainerStyle={[{ gap, paddingVertical: 2 }, contentContainerStyle]}
+      onScrollBeginDrag={() => { target.current.until = 0; }}
+      onContentSizeChange={w => setContent(w)}
+      onScroll={e => {
+        const x = e.nativeEvent.contentOffset.x;
+        if (Date.now() < target.current.until) {
+          if (Math.abs(x - target.current.x) <= 2) target.current.until = 0;
+          else return;
+        }
+        update(x);
+      }}
+      scrollEventThrottle={32}>
       {children}
     </ScrollView>
-    {overflow && arrow(1)}
+    {overflow && <StripArrow label={nextLabel} disabled={edges.end} hoverBg={arrowHoverBg} width={arrowWidth} color={arrowColor} size={arrowSize} icon="chevron-right" onPress={() => step(1)} />}
   </View>;
 }
 
@@ -517,13 +555,9 @@ export function ChipBar({ options, value, select, wrap = false }) {
 
   if (wrap) return content;
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ flexGrow: 0 }}
-    >
+    <CategoryStrip prevLabel="이전 항목" nextLabel="다음 항목" style={{ flexGrow: 0 }}>
       {content}
-    </ScrollView>
+    </CategoryStrip>
   );
 }
 

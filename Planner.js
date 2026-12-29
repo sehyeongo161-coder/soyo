@@ -149,7 +149,8 @@ function ListRow({
             style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveDown?1:0.35}}>
             <Icon name="chevron-down" size={16} color={theme.inkSub} />
           </TossPressable>
-        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}>
+        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}
+          style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: -10, marginVertical: -10 }}>
           <MotionPop trigger={check} enabled={!!check}>
             <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#978263"} />
           </MotionPop>
@@ -845,7 +846,7 @@ function Planner() {
     return `${start.y}.${p2(start.m)}.${p2(start.d)} ~ ${endStr}`;
   })();
   const dates = days.map((_, i) => i + 1 + "일차");
-  const dayPicker = <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8,paddingVertical:2}}>
+  const dayPicker = <CategoryStrip gap={8} prevLabel="이전 날짜" nextLabel="다음 날짜">
     {mode === "경비" && <TossPressable key="prep" accessibilityLabel="준비 경비" onPress={()=>setExpenseScope("prep")} hoverBg={expenseScope==="prep"?theme.greenSoftHover:"#F7E6BF"}
       style={{minHeight:42,paddingHorizontal:15,paddingVertical:6,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:expenseScope==="prep"?theme.greenSoft:theme.inputBg}}>
       <Text style={txt(13,"700",expenseScope==="prep"?theme.greenDark:theme.inkSub)}>준비 경비</Text>
@@ -859,7 +860,7 @@ function Planner() {
       {dt && <Text style={{fontSize:11,fontWeight:"600",color:active?theme.greenDark:theme.gray,fontVariant:["tabular-nums"]}}>{`${dt.m}.${dt.d}(${dt.dow})`}</Text>}
     </TossPressable>;
     })}
-  </ScrollView>;
+  </CategoryStrip>;
   const dday = delta === null ? "날짜 미정" : delta === 0 ? "D-DAY" : delta > 0 ? "D-" + delta : -delta < days.length ? 1 - delta + "일차" : b.travelDate;
   const subtitle = [dateRangeLabel, b.departure && b.departure + " 출발", duration(t), b.people + "명"].filter(Boolean).join(" · ");
   const compactRange = width < 370 && dayDates[0] && dayDates[0].y === dayDates.at(-1)?.y;
@@ -1261,13 +1262,13 @@ function Planner() {
     </View>
     {mode === "사진" ? <View style={{gap:8}}>
       <SegmentedControl options={[ALL_PHOTOS, ...PHOTO_OWNERS]} value={photoView} onChange={setPhotoView} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7}}>
+      <CategoryStrip gap={7} prevLabel="이전 날짜" nextLabel="다음 날짜">
         {photoDays.map(({view,label,count})=><TossPressable key={view} accessibilityLabel={`${label} 사진 보기`} accessibilityState={{selected:view===albumDay}} onPress={()=>setPhotoDayView(view)}
           hoverBg={view===albumDay?theme.greenSoftHover:"#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:36,paddingHorizontal:12,borderRadius:999,backgroundColor:view===albumDay?theme.greenSoft:theme.inputBg}}>
           <Text style={txt(12.5,"700",view===albumDay?theme.greenDark:theme.inkSub)}>{label}</Text>
           <Text style={txt(11.5,"600",view===albumDay?theme.greenDark:theme.gray)}>{count}</Text>
         </TossPressable>)}
-      </ScrollView>
+      </CategoryStrip>
       {photoWait !== "idle" && <Text accessibilityRole="alert" style={{...txt(13,"700",theme.greenDark),lineHeight:19}}>{photoWait === "late" ? "아직 사진을 기다리고 있어요. iCloud 원본은 시간이 더 걸릴 수 있어요." : "사진을 고른 뒤 체크는 한 번만 눌러 주세요. 휴대폰이 사진을 준비하는 동안 기다려 주세요."}</Text>}
       {photoJob && <ProgressBar ratio={photoJob.done / photoJob.total} height={5} trackColor={theme.line} />}
       {retryBatch?.tripId === t.id && !photoJob && photoWait === "idle" && <View style={row}>
@@ -1541,8 +1542,8 @@ function Planner() {
                   {!!form.values.address && <Text style={txt(12,"500",theme.inkSub)}>{form.values.address}</Text>}
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
-                ...txt(15, "500", theme.ink),
+              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <TextInput accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? () => { const msg = form.save(form.values); if (msg) E(msg); else F(null); } : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={{
+                ...txt(Platform.OS === "web" ? 16 : 15, "500", theme.ink),
                 borderRadius: 14,
                 backgroundColor: theme.inputBg,
                 paddingHorizontal: 14,

@@ -43,9 +43,18 @@ function categoryType(category) {
   )
     return "식사";
   if (/쇼핑|백화점|마트|shop|store|mall|market/i.test(category)) return "쇼핑";
-  if (/\b(?:airport|terminal|station|KTX|SRT)\b|공항|기차역|철도역|지하철역|전철역|터미널|정류장|여객선착장/i.test(category.replace(/\b(?:gas|charging|police|fire)[_ ]station\b/gi, "").replace(/_/g, " ")))
+  const normalized = String(category || "").replace(/_/g, " ");
+  const transitText = normalized.replace(
+    /\b(?:gas|fuel|petrol|charging|police|fire|radio|tv|television|broadcast|power|weather|service|weigh|ranger|space|polling|comfort|nursing)\s+station\b/gi,
+    "",
+  );
+  if (
+    /\b(?:airport|airstrip|heliport|terminal|station|bus stop|transit depot|KTX|SRT)\b|공항|기차역|철도역|지하철|전철|터미널|정류장|정류소|선착장|환승센터|여객항/i.test(
+      transitText,
+    )
+  )
     return "교통";
-  if (/\b(?:transit|subway|train|bus)\b/i.test(category)) return "이동";
+  if (/\b(?:transit|subway|train|bus)\b/i.test(normalized)) return "이동";
   return "관광";
 }
 

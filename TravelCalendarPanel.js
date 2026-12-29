@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView } from "react-native";
+import { View, Text, Pressable } from "react-native";
 import { Strip } from "./TravelArt";
-import { theme, cardShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { PageIn, Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
@@ -414,7 +414,7 @@ export default function TravelCalendarPanel({
       {events.length > 0 && <Text style={{fontSize:14,fontWeight:"700",color:theme.inkSub}}>여행과 방문 기록 {events.length}건</Text>}
       {/* 연도 필터 칩 */}
       {yearOptions.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <CategoryStrip gap={6} prevLabel="이전 연도" nextLabel="다음 연도">
           <Pressable
             accessibilityRole="button"
             onPress={() => setSelectedYear("전체")}
@@ -462,7 +462,7 @@ export default function TravelCalendarPanel({
               </Pressable>
             );
           })}
-        </ScrollView>
+        </CategoryStrip>
       )}
 
       {/* 여행이 있는 달력 장만 최신순으로 표시 */}

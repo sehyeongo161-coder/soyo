@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Image, Text, TextInput, ScrollView, Pressable, Platform, useWindowDimensions } from "react-native";
 import Svg, { Path, Text as SvgText } from "react-native-svg";
-import { theme, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import { usePhotoUrl } from "./PhotoAlbum";
 import { MotionPop, Sheet } from "./motion";
@@ -118,7 +118,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
   return (
     <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 12, gap: 10 }}>
       {/* 연도 빠른 이동 칩 */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+      <CategoryStrip gap={5} prevLabel="이전 연도" nextLabel="다음 연도">
         {yearChoices.map((yr) => {
           const active = cursor.y === yr;
           return (
@@ -139,7 +139,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </CategoryStrip>
 
       {/* 월 네비게이션 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -1333,7 +1333,7 @@ export default function KoreaCityMap({
                 borderRadius: 10,
                 paddingHorizontal: 12,
                 minHeight: 40,
-                fontSize: 13,
+                fontSize: Platform.OS === "web" ? 16 : 13,
                 color: theme.ink,
               }}
             />
@@ -1372,7 +1372,7 @@ export default function KoreaCityMap({
                 borderRadius: 10,
                 paddingHorizontal: 12,
                 minHeight: 40,
-                fontSize: 13,
+                fontSize: Platform.OS === "web" ? 16 : 13,
                 color: theme.ink,
               }}
             />
@@ -1509,7 +1509,7 @@ export default function KoreaCityMap({
             placeholderTextColor={theme.gray}
             value={searchText}
             onChangeText={(text) => setCitySearch({ region: zoomProv, text })}
-            style={{ minHeight: 40, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: theme.line, borderRadius: 10, color: theme.ink, backgroundColor: theme.surface }}
+            style={{ minHeight: 40, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: theme.line, borderRadius: 10, fontSize: Platform.OS === "web" ? 16 : 14, color: theme.ink, backgroundColor: theme.surface }}
           />
           {!filteredCities.length && <Text style={{ color: theme.gray }}>검색 결과가 없어요</Text>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>

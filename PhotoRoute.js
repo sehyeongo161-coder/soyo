@@ -131,12 +131,14 @@ function PopupPhoto({ id, canDownload }) {
   </PageIn>;
 }
 
-export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bottom = false }) {
+export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bottom = false, chromeOffset = 0 }) {
   const { height } = useWindowDimensions();
   const [source, setSource] = useState("장소");
   const [query, setQuery] = useState("");
   const insets = useWebKeyboardInsets();
-  const available = height - insets.top - insets.bottom;
+  // 웹에서 visualViewport가 있으면 useWindowDimensions().height가 이미 키보드를 뺀 가시 높이다.
+  const hasVisualViewport = WEB && typeof window !== "undefined" && !!window.visualViewport;
+  const available = hasVisualViewport ? height : height - insets.top - insets.bottom;
   const schedule = source === "일정";
   const [category, setCategory] = useState("전체");
   const count = batch?.length;
@@ -151,9 +153,11 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
   const visible = filterPhotoPlaces(schedule ? items : choices, query, current);
   const searching = !!query.trim();
   const showTypes = !schedule && categories.length > 1 && (available >= 450 || current !== "전체");
+  const showBatchHint = count > 1 && available >= 450;
+  const chrome = (bottom ? 216 : 196) + chromeOffset + (showTypes ? 52 : 0) + (showBatchHint ? 22 : 0);
   const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6,
-    transform: [{ translateY: bottom ? -insets.bottom : (insets.top - insets.bottom) / 2 }] }}>
+    ...(bottom && insets.bottom ? { transform: [{ translateY: -insets.bottom }] } : null) }}>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <SegmentedControl options={["일정", "장소"]} value={source} onChange={setSource} style={{ flex: 1, marginRight: 8 }} />
       <TossPressable accessibilityLabel="장소 선택 취소" onPress={onCancel} style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}>
@@ -169,7 +173,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
         <Icon name="x" size={17} color={theme.inkSub} />
       </TossPressable>}
     </View>
-    {count > 1 && available >= 450 && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " · 위치가 있는 첫 사진 기준 거리" : ""}</Text>}
+    {showBatchHint && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " · 위치가 있는 첫 사진 기준 거리" : ""}</Text>}
     {showTypes && <CategoryStrip gap={6}>
       {["전체", ...categories].map(type => <TossPressable key={type} accessibilityLabel={type + " 장소 보기"}
         accessibilityState={{ selected: current === type }} onPress={() => setCategory(type)}
@@ -179,7 +183,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
       </TossPressable>)}
     </CategoryStrip>}
     <ScrollView key={source + current + query} keyboardShouldPersistTaps="handled"
-      style={{ maxHeight: Math.max(88, Math.min(360, available - (showTypes ? 328 : 280))) }} nestedScrollEnabled>
+      style={{ maxHeight: Math.max(64, Math.min(360, available - chrome)) }} nestedScrollEnabled>
       {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, ...visible]).map(place => {
         const active = !mixed && place.key === (picked?.key || photo.stop || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
@@ -211,13 +215,16 @@ function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpan
   const [editing, setEditing] = useState("");
   const { width, height } = useWindowDimensions();
   const { photo, stop, number, section } = list[index];
+  const picking = editing === photo.id;
+  const insets = useWebKeyboardInsets(visible && picking);
   const w = Math.min(width - 32, 440), side = Math.min(w - 28, Math.max(80, height - 272));
   const arrow = (label, icon, next) => <TossPressable accessibilityLabel={label} disabled={!list[next]} onPress={() => onMove(next)}
     style={{ width: 46, height: 46, borderRadius: 23, ...outline, backgroundColor: theme.gold, alignItems: "center", justifyContent: "center", opacity: list[next] ? 1 : 0.35 }}>
     <Icon name={icon} size={18} color={theme.ink} />
   </TossPressable>;
-  const back = editing === photo.id ? () => setEditing("") : onClose;
-  return <Sheet visible={visible} onClose={back} onDismiss={back} dismissLabel={editing === photo.id ? "장소 목록 닫기" : "사진 팝업 바깥 눌러 닫기"}
+  const back = picking ? () => setEditing("") : onClose;
+  return <Sheet visible={visible} onClose={back} onDismiss={back} dismissLabel={picking ? "장소 목록 닫기" : "사진 팝업 바깥 눌러 닫기"}
+    containerStyle={picking && (insets.top || insets.bottom) ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
     panelStyle={{ ...print, width: w, padding: 14, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           {!!stop && <View style={{ width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
@@ -231,7 +238,7 @@ function PopupBody({ visible, list, index, canDownload, onMove, onClose, onExpan
             <Icon name="x" size={20} color={theme.ink} />
           </TossPressable>
         </View>
-        {editing === photo.id ? <PhotoPlacePicker trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
+        {picking ? <PhotoPlacePicker chromeOffset={84} trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
           onPick={value => { setEditing(""); onChange(photo.id, { stop: value }); }} /> : <>
         <View style={{ height: side, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
           <PopupPhoto id={photo.id} canDownload={canDownload} />

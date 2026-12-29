@@ -45,9 +45,9 @@ const SELECTED_NAME_STYLE = [
   "text-shadow:-1px -1px white,1px -1px white,-1px 1px white,1px 1px white,0 0 4px white,0 0 6px white",
 ].join(";");
 
-function badge(category, size, selected, number, color, title) {
+function badge(category, size, selected, number, color, title, label = category) {
   const draft = number === "+";
-  const aria = draft ? "위치 지정" : number ? number + "번 " + category : category;
+  const aria = draft ? "위치 지정" : number ? number + "번 " + label : label;
   const caption = String(title || "").replace(/^\d{1,2}:\d{2}\s+/, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const accent = selected ? "outline:3px solid #ffbf60;transform:scale(" + PIN_MOTION.scale + ");" : "";
   const count = number && !draft ? '<span style="position:absolute;right:-7px;top:-7px;min-width:16px;height:16px;padding:0 2px;box-sizing:border-box;border-radius:12px;background:' + color + ';color:white;font:800 11px/16px system-ui;text-align:center;box-shadow:0 0 0 1.5px white">' + number + '</span>' : "";
@@ -58,13 +58,14 @@ function badge(category, size, selected, number, color, title) {
     (caption && !selected ? '<span data-place-name aria-hidden="true" style="display:none;position:absolute;pointer-events:none;top:calc(100% + 3px);left:50%;transform:translateX(-50%);width:96px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#302c2a;font:700 12px/18px system-ui;text-shadow:-1px -1px white,1px -1px white,-1px 1px white,1px 1px white,0 0 4px white">' + caption + '</span>' : "") +
     (selected && !draft ? '<button type="button" data-selected-name style="' + SELECTED_NAME_STYLE + '">' + (caption || "장소") + '</button>' : "");
 }
+const markerLabel = type => type === "교통" ? "교통" : resolveCategoryKey(type);
 function markerMarkup(n, type, tint, selected = false, title) {
   const number = n === "+" || (Number.isSafeInteger(n) && n > 0) ? String(n) : "?";
   const color = typeof tint === "string" && /^#[0-9a-f]{6}$/i.test(tint) ? tint : "#196B62";
-  return badge(resolveCategoryKey(type), MARKER_WIDTH, selected, number, color, title);
+  return badge(resolveCategoryKey(type), MARKER_WIDTH, selected, number, color, title, markerLabel(type));
 }
 function candidateMarkerMarkup(type, selected = false, title) {
-  return badge(resolveCategoryKey(type), CANDIDATE_SIZE, selected, "", "", title);
+  return badge(resolveCategoryKey(type), CANDIDATE_SIZE, selected, "", "", title, markerLabel(type));
 }
 function markerNode(html) {
   const node = document.createElement("div");
