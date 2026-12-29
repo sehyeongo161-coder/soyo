@@ -22,7 +22,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import MapHome, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
@@ -83,7 +83,7 @@ async function saveLocal(state) {
 }
 const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
-const kinds = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
+const kinds = ["이동", "교통", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
 const row = {
   flexDirection: "row",
   alignItems: "center",
@@ -995,7 +995,7 @@ function Planner() {
       <Text style={bold}>아직 저장한 장소가 없어요</Text>
       <Text style={{...muted,textAlign:"center",lineHeight:20}}>장소를 저장한 뒤 일정에 넣을 수 있어요.</Text>
     </View> : <>
-      {placeGroups.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}}>
+      {placeGroups.length > 1 && <CategoryStrip>
         <TossPressable
           accessibilityLabel="전체 카테고리 보기"
           onPress={() => setPlaceCategory("전체")}
@@ -1036,7 +1036,7 @@ function Planner() {
             <Text style={txt(11.5, "600", active ? theme.ink : theme.gray)}>{g.items.length}</Text>
           </TossPressable>;
         })}
-      </ScrollView>}
+      </CategoryStrip>}
 
       {visiblePlaceGroups.map(group => (
         <View key={group.category} style={{gap:8}}>

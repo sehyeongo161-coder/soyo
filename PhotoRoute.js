@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
-import { theme, outline, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
+import { theme, outline, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, TossButton, AppIcon as Icon } from "./ui";
 import { display } from "./TravelArt";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
@@ -170,14 +170,14 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
       </TossPressable>}
     </View>
     {count > 1 && available >= 450 && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " · 위치가 있는 첫 사진 기준 거리" : ""}</Text>}
-    {showTypes && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
+    {showTypes && <CategoryStrip gap={6}>
       {["전체", ...categories].map(type => <TossPressable key={type} accessibilityLabel={type + " 장소 보기"}
         accessibilityState={{ selected: current === type }} onPress={() => setCategory(type)}
         style={{ minHeight: 42, justifyContent: "center", paddingHorizontal: 13, borderRadius: 20,
           backgroundColor: current === type ? theme.gold : theme.surfaceTint }}>
         <Text style={text(13, current === type ? theme.ink : theme.inkSub)}>{type}</Text>
       </TossPressable>)}
-    </ScrollView>}
+    </CategoryStrip>}
     <ScrollView key={source + current + query} keyboardShouldPersistTaps="handled"
       style={{ maxHeight: Math.max(88, Math.min(360, available - (showTypes ? 328 : 280))) }} nestedScrollEnabled>
       {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, ...visible]).map(place => {

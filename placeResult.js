@@ -43,8 +43,9 @@ function categoryType(category) {
   )
     return "식사";
   if (/쇼핑|백화점|마트|shop|store|mall|market/i.test(category)) return "쇼핑";
-  if (/\b(?:airport|station|transit|subway|train|bus|KTX|SRT)\b|공항|기차역|지하철역|전철역|터미널/i.test(category))
-    return "이동";
+  if (/\b(?:airport|terminal|station|KTX|SRT)\b|공항|기차역|철도역|지하철역|전철역|터미널|정류장|여객선착장/i.test(category.replace(/\b(?:gas|charging|police|fire)[_ ]station\b/gi, "").replace(/_/g, " ")))
+    return "교통";
+  if (/\b(?:transit|subway|train|bus)\b/i.test(category)) return "이동";
   return "관광";
 }
 

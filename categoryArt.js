@@ -11,7 +11,7 @@ const PALETTE = {
   대중교통: tone("#DDF4F5", blue), 택시: tone("#FFF0C0", gold),
   자전거: tone("#E1F6E9", mint), 기차: tone("#EEE8FA", lilac), 항공: tone("#E3F3FA", blue),
 };
-const ALIAS = { 식비: "식사", 교통: "이동", 숙박: "숙소" };
+const ALIAS = { 식비: "식사", 교통: "기차", 숙박: "숙소" };
 
 function resolveCategoryKey(type) {
   const mapped = Object.hasOwn(ALIAS, type) ? ALIAS[type] : type;

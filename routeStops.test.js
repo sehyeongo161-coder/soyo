@@ -139,6 +139,15 @@ test("사진 일정 탭은 일차·시각 순으로 이동을 빼고 이름과 �
   assert.deepEqual(filterPhotoPlaces(saved, "작은카페", "숙소"), []);
 });
 
+test("역과 터미널은 이동 구간과 달리 일정과 사진에서 장소로 고를 수 있다", () => {
+  const { itineraryPhotoPlaces } = require("./routeStops");
+  const t = nearby([]);
+  t.candidates.places.push({ id: "station", type: "교통", name: "구례구역" });
+  t.days[0].items.push({ ...item("station", "18:00", "구례구역", B, "교통"), savedPlaceKey: "places:station" });
+  assert.equal(photoPlaces(t).find(x => x.name === "구례구역").category, "교통");
+  assert.equal(itineraryPhotoPlaces(t).at(-1).key, "saved:places:station");
+});
+
 const north = m => [A[0] + m / 111195, A[1]];
 function nearby(photos) {
   const t = trip(photos);

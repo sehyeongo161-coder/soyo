@@ -14,7 +14,7 @@ import { PageIn, Sheet, TabIndicator, TIME, webTransition } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
-const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "산책", "숙소", "쇼핑", "이동", "기타"];
+const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "산책", "숙소", "쇼핑", "교통", "이동", "기타"];
 
 const row = {
   flexDirection: "row",

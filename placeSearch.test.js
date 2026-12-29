@@ -241,9 +241,9 @@ test("deployed search only accepts the app itself and the listed Pages origin",a
 });
 
 test("category matching excludes history, regions and barber shops",()=>{
- for(const category of ['역사','지역','barber_shop'])assert.notEqual(normalizePlace({category}).type,'이동');
+ for(const category of ['역사','지역','barber_shop','gas_station'])assert.notEqual(normalizePlace({category}).type,'교통');
  assert.notEqual(normalizePlace({category:'barber_shop'}).type,'식사');
- for(const category of ['기차역','지하철역','전철역','KTX','SRT'])assert.equal(normalizePlace({category}).type,'이동');
+ for(const category of ['기차역','지하철역','전철역','KTX','SRT','공항','버스터미널','train_station','bus_terminal'])assert.equal(normalizePlace({category}).type,'교통');
  assert.equal(normalizePlace({category:'bar'}).type,'식사');
 });
 test("empty Google coordinates never introduce a zero location bias",async()=>{

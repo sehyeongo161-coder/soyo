@@ -305,6 +305,44 @@ export function TossButton({
   );
 }
 
+export function CategoryStrip({ children, gap = 7 }) {
+  const list = useRef(null);
+  const offset = useRef(0);
+  const [width, setWidth] = useState(0);
+  const [content, setContent] = useState(0);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const overflow = width > 0 && content > width + 1;
+  const viewport = Math.max(0, width - (overflow ? 80 : 0));
+  const limit = Math.max(0, content - viewport);
+  const update = React.useCallback(x => {
+    offset.current = Math.max(0, Math.min(x, limit));
+    const start = offset.current <= 1, end = offset.current >= limit - 1;
+    setEdges(old => old.start === start && old.end === end ? old : { start, end });
+  }, [limit]);
+  useEffect(() => { update(offset.current); }, [update]);
+  const arrow = direction => {
+    const disabled = direction < 0 ? edges.start : edges.end;
+    return <TossPressable accessibilityLabel={direction < 0 ? "이전 카테고리" : "다음 카테고리"}
+      disabled={disabled} accessibilityState={{ disabled }}
+      style={{ width: 40, minHeight: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.25 : 1 }}
+      onPress={() => list.current?.scrollTo({
+        x: Math.max(0, Math.min(limit, offset.current + direction * Math.max(60, viewport - 64))),
+        animated: !reducedMotion(),
+      })}>
+      <AppIcon name={direction < 0 ? "chevron-left" : "chevron-right"} color={theme.greenDark} size={20} />
+    </TossPressable>;
+  };
+  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "center" }}>
+    {overflow && arrow(-1)}
+    <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap, paddingVertical: 2 }}
+      onContentSizeChange={w => setContent(w)} onScroll={e => update(e.nativeEvent.contentOffset.x)} scrollEventThrottle={32}>
+      {children}
+    </ScrollView>
+    {overflow && arrow(1)}
+  </View>;
+}
+
 export function SegmentedControl({ options, value, onChange, style }) {
   const [width, setWidth] = useState(0);
   const activeIndex = Math.max(0, options.indexOf(value));

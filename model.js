@@ -276,8 +276,8 @@ function reorderDay(day, id, target) {
   return { ...day, items };
 }
 
-const placeCategoryOrder = ["관광", "산책", "식사", "카페", "숙소", "쇼핑", "이동", "기타"];
-const PLACE_KINDS = ["이동", "관광", "산책", "카페", "식사", "숙소", "쇼핑", "기타"];
+const placeCategoryOrder = ["관광", "산책", "식사", "카페", "숙소", "쇼핑", "교통", "이동", "기타"];
+const PLACE_KINDS = placeCategoryOrder;
 const LEGACY_PLACE_TYPES = { restaurants: "식사", cafes: "카페", lodgings: "숙소" };
 function savedPlaces(trip) {
   return Object.entries(trip.candidates || {}).flatMap(([group, entries]) =>
