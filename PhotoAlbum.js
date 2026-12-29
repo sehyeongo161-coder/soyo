@@ -209,6 +209,7 @@ function BatchPlaces({ trip, groups, owner, canDownload, onAssign, onClose }) {
     return next;
   }), []);
   const showPlaces = picking && chosen.length > 0;
+  if (picking && !chosen.length) setPicking(false);
   const back = showPlaces ? () => setPicking(false) : onClose;
   const day = chosen.length ? photoDay(trip, chosen[0]) : 0;
   return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
@@ -261,6 +262,7 @@ export default function PhotoAlbum({ trip, owner, view, canDownload, onChange, o
     return () => clearTimeout(timer);
   }, [notice]);
   const groups = useMemo(() => groupPhotos(trip, owner, view), [trip, owner, view]);
+  if (batch && !groups.length) setBatch(false);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];

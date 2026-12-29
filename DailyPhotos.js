@@ -319,6 +319,7 @@ function useReplyScroll() {
   const [request, setFocused] = useState(null);
   const { height } = useWindowDimensions();
   const extra = request?.extra || 0;
+  const clearance = 14;
   useLayoutEffect(() => {
     const focused = request?.ref;
     if (!focused) return;
@@ -331,7 +332,7 @@ function useReplyScroll() {
       frame = requestAnimationFrame(() => {
         const move = (top, bottom, fieldTop, fieldBottom, y) => {
           if (disposed || focused.current !== input || bottom <= top) return;
-          const delta = fieldBottom > bottom - 14 ? fieldBottom - bottom + 14
+          const delta = fieldBottom > bottom - clearance ? fieldBottom - bottom + clearance
             : fieldTop < top + 10 ? fieldTop - top - 10 : 0;
           if (Math.abs(delta) > 2) list.scrollTo({ y: Math.max(0, y + delta), animated: !reducedMotion() });
         };
@@ -340,7 +341,7 @@ function useReplyScroll() {
           const box = list.getBoundingClientRect(), field = input.getBoundingClientRect();
           const top = viewport?.offsetTop || 0;
           const bottom = Math.min(box.bottom, top + (viewport?.height || window.innerHeight));
-          const needed = Math.max(0, Math.ceil(box.bottom - bottom - 70));
+          const needed = Math.max(0, Math.ceil(box.bottom - bottom + clearance - 70));
           if (needed !== extra) {
             setFocused(current => current === request ? { ...current, extra: needed } : current);
             return;
@@ -350,8 +351,14 @@ function useReplyScroll() {
           if (!input.isFocused()) return;
           list.getNativeScrollRef()?.measureInWindow((x, top, w, h) => {
             if (disposed) return;
+            const bottom = Math.min(top + h, Keyboard.metrics()?.screenY ?? height);
+            const needed = Math.max(0, Math.ceil(top + h - bottom + clearance - 70));
+            if (needed !== extra) {
+              setFocused(current => current === request ? { ...current, extra: needed } : current);
+              return;
+            }
             input.measureInWindow((left, y, width, size) =>
-              move(top, Math.min(top + h, Keyboard.metrics()?.screenY ?? height), y, y + size, offset.current));
+              move(top, bottom, y, y + size, offset.current));
           });
         }
       });
@@ -365,12 +372,14 @@ function useReplyScroll() {
     reveal();
     viewport?.addEventListener("resize", settle);
     const keyboard = !WEB && Keyboard.addListener("keyboardDidShow", reveal);
+    const hidden = !WEB && Keyboard.addListener("keyboardDidHide", reveal);
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       viewport?.removeEventListener("resize", settle);
       if (keyboard) keyboard.remove();
+      if (hidden) hidden.remove();
     };
   }, [request, height, extra]);
   return {
@@ -402,13 +411,15 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
     if (target && focusReply) {
       if (WEB) inputRef.current?.focus({ preventScroll: true });
       else inputRef.current?.focus();
-      setFocused(current => current?.ref === inputRef ? current : { ref: inputRef, extra: current?.extra });
-    }
-    return () => {
       clearTimeout(blurTimer.current);
-      setFocused(current => current?.ref === inputRef ? null : current);
-    };
+      setFocused(current => ({ ref: inputRef, extra: current?.extra }));
+    }
   }, [target, focusReply, setFocused]);
+  // 새 답글칸이 먼저 여백을 이어받도록 이전 칸은 레이아웃 반영 후 정리한다.
+  useEffect(() => () => {
+    clearTimeout(blurTimer.current);
+    setFocused(current => current?.ref === inputRef ? null : current);
+  }, [setFocused]);
 
   const focus = () => {
     clearTimeout(blurTimer.current);

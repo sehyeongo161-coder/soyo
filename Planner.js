@@ -225,6 +225,8 @@ function SelectForRemoval({ trip, day, category, records, onRemove }) {
   const chosen = available.filter(r => selected.has(r.key));
   const all = chosen.length > 0 && chosen.length === available.length;
   const confirm = review && chosen.length > 0;
+  if (review && !chosen.length) setReview(false);
+  if (selected && !records.length) select(null);
   const count = chosen.length + unit;
   const toggle = key => select(prev => {
     const next = new Set(prev);
