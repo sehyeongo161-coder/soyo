@@ -77,7 +77,7 @@ export function MotionPop({ trigger, enabled = true, style, children }) {
 }
 
 // trigger가 바뀔 때마다 내용이 살짝 올라오며 나타난다.
-export function PageIn({ trigger, skipFirst = false, style, children }) {
+export function PageIn({ trigger, skipFirst = false, fadeOnly = false, style, children }) {
   const node = useRef(null);
   const first = useRef(true);
   const [shown] = useState(() => web ? null : new Animated.Value(1));
@@ -86,7 +86,7 @@ export function PageIn({ trigger, skipFirst = false, style, children }) {
     first.current = false;
     if (skip) return;
     if (web) {
-      const motion = play(node.current, [
+      const motion = play(node.current, fadeOnly ? [{ opacity: 0 }, { opacity: 1 }] : [
         { opacity: 0, transform: "translateY(8px)" },
         { opacity: 1, transform: "translateY(0)" },
       ], TIME.page);
@@ -97,10 +97,10 @@ export function PageIn({ trigger, skipFirst = false, style, children }) {
     const motion = Animated.timing(shown, { toValue: 1, duration: TIME.page, easing: ease, useNativeDriver: true, isInteraction: false });
     motion.start();
     return () => motion.stop();
-  }, [trigger, skipFirst, shown]);
+  }, [trigger, skipFirst, fadeOnly, shown]);
   if (web) return <View ref={node} style={style}>{children}</View>;
   return (
-    <Animated.View style={[style, { opacity: shown, transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
+    <Animated.View style={[style, { opacity: shown }, !fadeOnly && { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
       {children}
     </Animated.View>
   );
