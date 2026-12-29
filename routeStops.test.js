@@ -156,11 +156,31 @@ test("사진 일정 탭은 일차와 시각 순으로 이동을 빼고 이름과
   assert.equal(places[1].key, "i2");
   assert.equal(places[2].when, "2일차 09:00");
   assert.equal(places[3].when, "2일차");
+  assert.equal(places[0].category, "관광");
   for (const query of ["구례 읍123", "bookcAfe"]) assert.deepEqual(filterPhotoPlaces(places, query), [places[3]]);
   assert.deepEqual(filterPhotoPlaces(places, "버스"), []);
   const saved = photoPlaces(t);
   assert.deepEqual(filterPhotoPlaces(saved, "작은카페", "관광"), [saved[1]]);
   assert.deepEqual(filterPhotoPlaces(saved, "작은카페", "숙소"), []);
+});
+
+test("사진 장소 선택은 저장 장소와 일정의 카테고리 및 부가설명 메모를 유지하고 메모로도 검색한다", () => {
+  const { itineraryPhotoPlaces, filterPhotoPlaces } = require("./routeStops");
+  const t = nearby([]);
+  t.candidates.places[0].memo = "셔틀 타고 올라가는 전망 맛집";
+  const hwa = t.days[0].items.find(x => x.place === "화엄사");
+  hwa.type = "카페";
+  hwa.memo = "창가 자리 뷰 최고";
+  const saved = photoPlaces(t);
+  assert.equal(saved[0].category, "관광");
+  assert.equal(saved[0].memo, "셔틀 타고 올라가는 전망 맛집");
+  assert.deepEqual(filterPhotoPlaces(saved, "전망맛집").map(x => x.name), ["사성암"]);
+  const sched = itineraryPhotoPlaces(t);
+  assert.equal(sched[0].category, "관광");
+  assert.equal(sched[0].memo, "셔틀 타고 올라가는 전망 맛집");
+  assert.equal(sched[1].category, "카페");
+  assert.equal(sched[1].memo, "창가 자리 뷰 최고");
+  assert.deepEqual(filterPhotoPlaces(sched, "창가자리").map(x => x.name), ["화엄사"]);
 });
 
 test("역과 터미널은 이동 구간과 달리 일정과 사진에서 장소로 고를 수 있다", () => {

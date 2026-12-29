@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { G, Path } from "react-native-svg";
 import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, AppIcon as Icon } from "./ui";
 import { Strip, display } from "./TravelArt";
+import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
@@ -206,7 +207,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
       </TossPressable>
     </View>
     <View style={{ flexDirection: "row", backgroundColor: theme.surfaceTint, borderRadius: 12, alignItems: "center", paddingLeft: 12 }}>
-      <TextInput accessibilityLabel="장소명 또는 주소 검색" placeholder="장소명 또는 주소 검색" placeholderTextColor={theme.gray}
+      <TextInput accessibilityLabel="장소명, 주소, 메모 검색" placeholder="장소명, 주소, 메모 검색" placeholderTextColor={theme.gray}
         value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
         style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, color: theme.ink }} />
       {!!query && <TossPressable accessibilityLabel="검색어 지우기" onPress={() => setQuery("")}
@@ -229,17 +230,32 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
         const active = !mixed && place.key === (picked?.key || photo.stop || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
         return <TossPressable key={place.row || place.key} accessibilityState={{ selected: active }}
-          accessibilityLabel={[place.when, place.name, place.address, distance].filter(Boolean).join(" ")}
+          accessibilityLabel={[place.when, place.category, place.name, place.memo, place.address, distance].filter(Boolean).join(" ")}
           onPress={() => onPick(place.key || undefined, place.name)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, padding: 10, borderRadius: 10,
+          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 12,
             backgroundColor: active ? theme.greenSoft : theme.surface }}>
-          <Icon name={active ? "check-circle" : place.key ? "map-pin" : "locate"} size={18} color={theme.greenDark} />
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            {!!place.when && <Text style={text(12, theme.greenDark)}>{place.when}</Text>}
-            <Text style={text(14)}>{place.name}</Text>
-            {!!place.address && <Text style={text(12, theme.inkSub, "500")}>{place.address}</Text>}
+          {place.key ? (
+            <CategoryBadge type={place.category || "기타"} size={32} radius={10} />
+          ) : (
+            <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="locate" size={18} color={theme.greenDark} />
+            </View>
+          )}
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            {!!place.when && <Text style={text(11.5, theme.greenDark)}>{place.when}</Text>}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text numberOfLines={1} style={{ ...text(14), flexShrink: 1 }}>{place.name}</Text>
+              {!!place.category && (
+                <Text style={text(11, theme.gray, "600")}>{place.category}</Text>
+              )}
+            </View>
+            {!!place.memo && <Text numberOfLines={2} style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 17 }}>{place.memo}</Text>}
+            {!!place.address && <Text numberOfLines={1} style={text(11.5, theme.gray, "500")}>{place.address}</Text>}
           </View>
-          {!!distance && <Text style={{ ...text(12, theme.inkSub), flexShrink: 0 }}>{distance}</Text>}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            {!!distance && <Text style={text(12, theme.inkSub)}>{distance}</Text>}
+            {active && <Icon name="check-circle" size={18} color={theme.greenDark} />}
+          </View>
         </TossPressable>;
       })}
       {!visible.length && <Text style={{ ...text(13, theme.gray), padding: 10 }}>{searching ? "검색 결과가 없어요." : schedule ? "일정에 등록한 장소가 없어요." : "장소 탭에 저장한 곳이 여기에 표시돼요."}</Text>}

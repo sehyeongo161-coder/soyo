@@ -6,7 +6,7 @@ import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
 const { assignedPhotoPlace } = require("./routeStops");
-const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, photoSelection, periodLabel, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
 const GAP = 3;
@@ -209,147 +209,93 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   );
 }
 
-function PhotoSelection({ trip, groups, owner, canDownload, onAssign, onDay, onRemove, onClose }) {
+function PhotoBatchActionSheet({ trip, action, selection, canDownload, onAssign, onDay, onRemove, onClose, onDone }) {
   const { width, height } = useWindowDimensions();
-  const [ids, setIds] = useState(() => new Set());
-  const [action, setAction] = useState("");
-  const deleting = action === "delete";
-  const panelWidth = Math.min(width - 24, 540), columns = panelWidth >= 440 ? 5 : 3;
-  const size = Math.floor((panelWidth - 28 - GAP * (columns - 1)) / columns);
-  const reviewIds = deleting ? ids : null;
-  const rows = useMemo(() => groups.flatMap(group => {
-    const photos = reviewIds ? group.photos.filter(p => reviewIds.has(p.id)) : group.photos;
-    if (!photos.length) return [];
-    const result = [{ key: group.key, group }];
-    for (const period of group.periods) {
-      const subset = reviewIds ? period.photos.filter(p => reviewIds.has(p.id)) : period.photos;
-      if (!subset.length) continue;
-      const section = reviewIds ? { ...period, label: periodLabel(subset), photos: subset } : period;
-      result.push({ key: period.key, group: section, parent: group.label, single: group.periods.length === 1 });
-      const splits = owner === ALL_PHOTOS ? ownerSections(subset) : [{ owner, label: "", photos: subset }];
-      for (const split of splits) {
-        if (owner === ALL_PHOTOS) {
-          result.push({
-            key: period.key + "/owner:" + (split.owner || "none"),
-            group: { label: split.label, photos: split.photos },
-            ownerKey: split.owner,
-            parent: group.label + " " + section.label,
-            ownerRow: true,
-            single: splits.length === 1,
-          });
-        }
-        for (let i = 0; i < split.photos.length; i += columns) {
-          result.push({
-            key: period.key + "/" + (split.owner || "all") + ":" + i,
-            group: section,
-            ownerLabel: owner === ALL_PHOTOS ? split.label : "",
-            parent: group.label,
-            start: i,
-            photos: split.photos.slice(i, i + columns),
-          });
-        }
-      }
-    }
-    return result;
-  }), [groups, columns, reviewIds, owner]);
-  const { chosen, day, assigned } = useMemo(() => photoSelection(groups, ids), [groups, ids]);
+  const { chosen = [], day = 0, assigned } = selection || {};
   const startDate = useMemo(() => albumStart(trip), [trip]);
-  const toggle = React.useCallback((id) => setIds(prev => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  }), []);
-  const showPlaces = action === "place" && chosen.length > 0;
+  const panelWidth = Math.min(width - 24, 520);
+  const columns = panelWidth >= 420 ? 5 : 3;
+  const thumbSize = Math.floor((panelWidth - 28 - GAP * (columns - 1)) / columns);
+  const showDelete = action === "delete" && chosen.length > 0;
   const showDays = action === "day" && chosen.length > 0;
+  const showPlaces = action === "place" && chosen.length > 0;
   const insets = useWebKeyboardInsets(showPlaces);
-  if (action && !chosen.length) setAction("");
-  const back = action ? () => setAction("") : onClose;
-  return <Sheet visible onClose={back} onDismiss={back} dismissLabel="이전 화면으로"
-    containerStyle={showPlaces && (insets.top || insets.bottom) ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
-    panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14 }}>
-    <View style={{ display: showPlaces || showDays ? "none" : "flex", height: Math.min(660, height * 0.78), gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>{deleting ? `사진 ${chosen.length}장을 삭제할까요?` : chosen.length ? `${chosen.length}장 선택` : "사진 선택"}</Text>
-        <TossButton small title="취소" onPress={back} />
-      </View>
-      {deleting && <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>}
-      <FlatList key={deleting ? "review" : "select"} data={rows} extraData={ids} style={{ flex: 1 }} renderItem={({ item, index }) => {
-        const { group, photos, start, parent, single, ownerRow, ownerKey, ownerLabel } = item;
-        if (!photos) {
-          if (ownerRow) {
-            const all = group.photos.every(p => ids.has(p.id));
-            const label = group.photos.length + "장" + (all ? " 해제" : " 선택");
-            return <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: single || deleting ? 5 : 0 }}>
-              <OwnerHeader owner={ownerKey} label={group.label} count={group.photos.length} />
-              {!deleting && !single && <TossPressable accessibilityLabel={`${parent} ${group.label} ${label}`} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
-                onPress={() => setIds(prev => {
-                  const next = new Set(prev);
-                  for (const p of group.photos) { if (all) next.delete(p.id); else next.add(p.id); }
-                  return next;
-                })}>
-                <Text style={{ color: theme.greenDark, fontSize: 12.5, fontWeight: "700" }}>{label}</Text>
-              </TossPressable>}
-            </View>;
-          }
-          const marginTop = !parent && index > 0 ? 20 : 0;
-          const heading = { color: parent ? theme.greenDark : theme.ink, fontSize: parent ? 13 : 15, fontWeight: "700" };
-          if (deleting || single) return <Text accessibilityRole="header" style={{ ...heading, marginTop, paddingVertical: 7 }}>{group.label}</Text>;
-          const all = group.photos.every(p => ids.has(p.id));
-          const action = (parent ? group.photos.length + "장" : "전체") + (all ? " 해제" : " 선택");
-          return <View style={{ marginTop, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Text accessibilityRole="header" style={{ ...heading, flex: 1 }}>{group.label}</Text>
-            <TossPressable accessibilityLabel={(parent ? parent + " " : "") + group.label + " " + action} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}
-              onPress={() => setIds(prev => {
-                const next = new Set(prev);
-                for (const p of group.photos) { if (all) next.delete(p.id); else next.add(p.id); }
-                return next;
-              })}>
-              <Text style={{ color: theme.greenDark, fontSize: 13, fontWeight: "700" }}>{action}</Text>
-            </TossPressable>
-          </View>;
-        }
-        return <View style={{ flexDirection: "row", gap: GAP, marginBottom: GAP }}>
-          {photos.map((p, i) => <Tile key={p.id} id={p.id} label={[parent, group.label, ownerLabel, `사진 ${start + i + 1}`].filter(Boolean).join(" ")} size={size}
-            badge="" canDownload={canDownload}
-            selected={deleting ? undefined : ids.has(p.id)} onOpen={deleting ? undefined : toggle} />)}
-        </View>;
-      }} />
-      {deleting ? <View key="confirm" style={{ flexDirection: "row", gap: 8 }}>
-        <TossButton small title="다시 선택" onPress={back} style={{ flex: 1 }} />
-        <TossButton small danger title={`${chosen.length}장 삭제하기`} style={{ flex: 1.3 }}
-          onPress={() => { onRemove(chosen.map(p => p.id)); onClose(); }} />
-      </View> : <View key="actions" style={{ flexDirection: "row", gap: 8 }}>
-        <TossButton small danger disabled={!chosen.length} title="삭제" style={{ flex: 1, paddingHorizontal: 4 }} onPress={() => setAction("delete")} />
-        <TossButton small disabled={!chosen.length} title="날짜 변경" style={{ flex: 1.4, paddingHorizontal: 4 }} onPress={() => setAction("day")} />
-        <TossButton small solid disabled={!chosen.length} title="장소 지정" style={{ flex: 1.4, paddingHorizontal: 4 }} onPress={() => setAction("place")} />
-      </View>}
-    </View>
-    {showDays && <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장 날짜 변경</Text>
-        <TossButton small title="취소" onPress={back} />
-      </View>
-      <ScrollView style={{ maxHeight: height * 0.56 }}>
-        {[...trip.days.map((_, i) => i + 1), 0, undefined].map(value => {
-          const title = value === undefined ? "자동으로 분류" : dayLabel(trip, value, startDate);
-          const active = assigned === value;
-          return <TossPressable key={value ?? "auto"} accessibilityLabel={title} accessibilityState={{ selected: active }}
-            onPress={() => { if (!active) onDay(chosen.map(p => p.id), value, title); onClose(); }}
-            style={{ flexDirection: "row", alignItems: "center", minHeight: 50, paddingHorizontal: 12, borderRadius: 10,
-              backgroundColor: active ? theme.greenSoft : theme.surface }}>
-            <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: theme.ink }}>{title}</Text>
-            {active && <Icon name="check-circle" size={20} color={theme.greenDark} />}
-          </TossPressable>;
-        })}
-      </ScrollView>
-    </View>}
-    {showPlaces && <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen}
-      day={day}
-      onCancel={back} onPick={(stop, name) => { onAssign(chosen.map(p => p.id), stop, name); onClose(); }} />}
-  </Sheet>;
+  if (!showDelete && !showDays && !showPlaces) return null;
+  return (
+    <Sheet visible onClose={onClose} onDismiss={onClose} dismissLabel="창 닫기"
+      containerStyle={showPlaces && (insets.top || insets.bottom) ? { paddingTop: insets.top, paddingBottom: insets.bottom } : undefined}
+      panelStyle={{ width: panelWidth, backgroundColor: theme.surface, borderRadius: 18, padding: 14, gap: 10 }}>
+      {showDelete && (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장을 삭제할까요?</Text>
+            <TossButton small title="취소" onPress={onClose} />
+          </View>
+          <Text style={{ color: theme.inkSub, fontSize: 14, lineHeight: 21 }}>두 사람의 여행 사진첩에서 삭제돼요. 휴대폰 원본은 그대로 남아요.</Text>
+          <ScrollView style={{ maxHeight: Math.min(280, height * 0.42) }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+              {chosen.map((p, i) => (
+                <Tile key={p.id} id={p.id} label={`삭제할 사진 ${i + 1}`} size={thumbSize} badge="" canDownload={canDownload} />
+              ))}
+            </View>
+          </ScrollView>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TossButton small title="돌아가기" onPress={onClose} style={{ flex: 1 }} />
+            <TossButton small danger title={`${chosen.length}장 삭제하기`} style={{ flex: 1.3 }}
+              onPress={() => { onRemove(chosen.map(p => p.id)); onDone(); }} />
+          </View>
+        </View>
+      )}
+      {showDays && (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ flex: 1, fontSize: 17, fontWeight: "700", color: theme.ink }}>사진 {chosen.length}장 날짜 변경</Text>
+            <TossButton small title="취소" onPress={onClose} />
+          </View>
+          <ScrollView style={{ maxHeight: height * 0.56 }}>
+            {[...trip.days.map((_, i) => i + 1), 0, undefined].map(value => {
+              const title = value === undefined ? "자동으로 분류" : dayLabel(trip, value, startDate);
+              const active = assigned === value;
+              return <TossPressable key={value ?? "auto"} accessibilityLabel={title} accessibilityState={{ selected: active }}
+                onPress={() => { if (!active) onDay(chosen.map(p => p.id), value, title); onDone(); }}
+                style={{ flexDirection: "row", alignItems: "center", minHeight: 50, paddingHorizontal: 12, borderRadius: 10,
+                  backgroundColor: active ? theme.greenSoft : theme.surface }}>
+                <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: theme.ink }}>{title}</Text>
+                {active && <Icon name="check-circle" size={20} color={theme.greenDark} />}
+              </TossPressable>;
+            })}
+          </ScrollView>
+        </View>
+      )}
+      {showPlaces && (
+        <PhotoPlacePicker trip={trip} photo={chosen[0]} batch={chosen} day={day}
+          onCancel={onClose} onPick={(stop, name) => { onAssign(chosen.map(p => p.id), stop, name); onDone(); }} />
+      )}
+    </Sheet>
+  );
 }
 
-export default function PhotoAlbum({ trip, owner, view, mode = "모아보기", batch = false, onBatchChange, canDownload, onChange, onRemove, onAssign, onDay }) {
+const EMPTY_SET = new Set();
+
+export default function PhotoAlbum({
+  trip,
+  owner,
+  view,
+  mode = "모아보기",
+  batch = false,
+  selectedIds = EMPTY_SET,
+  selection,
+  batchAction = "",
+  onTogglePhoto,
+  onToggleGroup,
+  onCloseBatchAction,
+  onBatchDone,
+  canDownload,
+  onChange,
+  onRemove,
+  onAssign,
+  onDay,
+}) {
   const [width, setWidth] = useState(0);
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
@@ -360,7 +306,7 @@ export default function PhotoAlbum({ trip, owner, view, mode = "모아보기", b
     return () => clearTimeout(timer);
   }, [notice]);
   const groups = useMemo(() => albumGroups(trip, owner, view), [trip, owner, view]);
-  const closeBatch = () => onBatchChange?.(false);
+  const selecting = batch && mode === "모아보기" && groups.length > 0;
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
@@ -374,6 +320,7 @@ export default function PhotoAlbum({ trip, owner, view, mode = "모아보기", b
   ), [groups, owner]);
   React.useLayoutEffect(() => { currentOrder.current = displayOrder; }, [displayOrder]);
   const open = React.useCallback(id => setViewing({ id, order: currentOrder.current }), []);
+  const onTilePress = selecting ? onTogglePhoto : open;
 
   const empty = (
     <View style={{ ...cardShadow, backgroundColor: theme.surface, borderRadius: 15, alignItems: "center", paddingVertical: 42, paddingHorizontal: 18, gap: 10 }}>
@@ -386,39 +333,121 @@ export default function PhotoAlbum({ trip, owner, view, mode = "모아보기", b
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 20 }}>
       {!groups.length && empty}
-      {!!notice && !batch && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
-      {batch && mode === "모아보기" && groups.length > 0 && <PhotoSelection {...{ trip, groups, owner, canDownload }} onClose={closeBatch}
-        onDay={(ids, day, title) => { onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0)); setNotice(`사진 ${ids.length}장 (${title})`); }}
-        onRemove={ids => { onRemove(ids); setNotice(`사진 ${ids.length}장을 삭제했어요.`); }}
-        onAssign={(ids, stop, name) => {
-          onAssign(ids, stop);
-          setNotice(`사진 ${ids.length}장 (${name})`);
-        }} />}
+      {!!notice && !selecting && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
+      {selecting && !!batchAction && (
+        <PhotoBatchActionSheet
+          trip={trip}
+          action={batchAction}
+          selection={selection}
+          canDownload={canDownload}
+          onClose={() => onCloseBatchAction?.()}
+          onDone={() => onBatchDone?.()}
+          onDay={(ids, day, title) => {
+            onDay(ids, day, ids.length === groups.reduce((n, g) => n + g.photos.length, 0));
+            setNotice(`사진 ${ids.length}장 (${title})`);
+          }}
+          onRemove={ids => {
+            onRemove(ids);
+            setNotice(`사진 ${ids.length}장을 삭제했어요.`);
+          }}
+          onAssign={(ids, stop, name) => {
+            onAssign(ids, stop);
+            setNotice(`사진 ${ids.length}장 (${name})`);
+          }}
+        />
+      )}
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
       {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}
-      {mode === "모아보기" && groups.map((group) => (
-        <View key={group.key} style={{ gap: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 2 }}>
-            <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
-            <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
-          </View>
-          {group.periods.map(period => <View key={period.key} style={{ gap: 8 }}>
-            <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
-            {owner === ALL_PHOTOS ? ownerSections(period.photos).map(section => (
-              <View key={section.owner || "none"} style={{ gap: 6 }}>
-                <OwnerHeader owner={section.owner} label={section.label} count={section.photos.length} />
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-                  {section.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} ${section.label} 사진 ${i + 1}`} badge="" size={size} canDownload={canDownload} onOpen={open} />)}
+      {mode === "모아보기" && groups.map((group) => {
+        const groupAll = selecting && group.photos.every(p => selectedIds.has(p.id));
+        return (
+          <View key={group.key} style={{ gap: 12 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2, minHeight: 28 }}>
+              <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{group.label}</Text>
+              {selecting ? (
+                <TossPressable
+                  accessibilityLabel={`${group.label} 전체 ${groupAll ? "해제" : "선택"}`}
+                  onPress={() => onToggleGroup?.(group.photos.map(p => p.id), groupAll)}
+                  hoverBg={theme.greenSoft}
+                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>{groupAll ? "전체 해제" : "전체 선택"}</Text>
+                </TossPressable>
+              ) : (
+                <Text style={{ fontSize: 12.5, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>{group.photos.length}장</Text>
+              )}
+            </View>
+            {group.periods.map(period => {
+              const periodAll = selecting && period.photos.every(p => selectedIds.has(p.id));
+              const splits = owner === ALL_PHOTOS ? ownerSections(period.photos) : null;
+              return <View key={period.key} style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark, fontVariant: ["tabular-nums"] }}>{period.label}</Text>
+                  {selecting && group.periods.length > 1 && (
+                    <TossPressable
+                      accessibilityLabel={`${group.label} ${period.label} ${period.photos.length}장 ${periodAll ? "해제" : "선택"}`}
+                      onPress={() => onToggleGroup?.(period.photos.map(p => p.id), periodAll)}
+                      hoverBg={theme.greenSoft}
+                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>{period.photos.length}장 {periodAll ? "해제" : "선택"}</Text>
+                    </TossPressable>
+                  )}
                 </View>
-              </View>
-            )) : (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
-                {period.photos.map((photo, i) => <Tile key={photo.id} id={photo.id} label={`${group.label} ${period.label} 사진 ${i + 1}`} badge="" size={size} canDownload={canDownload} onOpen={open} />)}
-              </View>
-            )}
-          </View>)}
-        </View>
-      ))}
+                {splits ? splits.map(section => {
+                  const secAll = selecting && section.photos.every(p => selectedIds.has(p.id));
+                  return (
+                    <View key={section.owner || "none"} style={{ gap: 6 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <OwnerHeader owner={section.owner} label={section.label} count={section.photos.length} />
+                        {selecting && splits.length > 1 && (
+                          <TossPressable
+                            accessibilityLabel={`${group.label} ${period.label} ${section.label} ${section.photos.length}장 ${secAll ? "해제" : "선택"}`}
+                            onPress={() => onToggleGroup?.(section.photos.map(p => p.id), secAll)}
+                            hoverBg={theme.greenSoft}
+                            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>{section.photos.length}장 {secAll ? "해제" : "선택"}</Text>
+                          </TossPressable>
+                        )}
+                      </View>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+                        {section.photos.map((photo, i) => (
+                          <Tile
+                            key={photo.id}
+                            id={photo.id}
+                            label={`${group.label} ${period.label} ${section.label} 사진 ${i + 1}`}
+                            badge=""
+                            size={size}
+                            canDownload={canDownload}
+                            selected={selecting ? selectedIds.has(photo.id) : undefined}
+                            onOpen={onTilePress}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  );
+                }) : (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+                    {period.photos.map((photo, i) => (
+                      <Tile
+                        key={photo.id}
+                        id={photo.id}
+                        label={`${group.label} ${period.label} 사진 ${i + 1}`}
+                        badge=""
+                        size={size}
+                        canDownload={canDownload}
+                        selected={selecting ? selectedIds.has(photo.id) : undefined}
+                        onOpen={onTilePress}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>;
+            })}
+          </View>
+        );
+      })}
       </PageIn>}
       {(WEB || shown.length > 0) && <KeepWhileClosing visible={shown.length > 0}><Viewer visible={shown.length > 0} trip={trip} photos={shown} startId={viewing?.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} /></KeepWhileClosing>}
     </View>

@@ -54,7 +54,7 @@ const {
 const {
   tint, valid
 } = require("./route");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, addComment, removeComment, pruneComments } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments } = require("./photos");
 const { importTripPhotos } = require("./photos");
 const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
@@ -237,9 +237,9 @@ function SelectForRemoval({ trip, day, category, records, onRemove }) {
   if (!records.length) return null;
   return <>
     <TossPressable accessibilityLabel={places ? "장소 여러 개 선택" : "일정 여러 개 선택"} onPress={() => select(new Set())}
-      hoverBg={theme.greenSoftHover} style={{ ...row, gap: 4, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: theme.greenSoft }}>
-      <Icon name="check-square" size={14} color={theme.greenDark} />
-      <Text style={txt(12,"700",theme.greenDark)}>선택</Text>
+      hoverBg="#EDDEBD" style={{ ...row, gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.line }}>
+      <Icon name="square-outline" size={14} color={theme.inkSub} />
+      <Text style={txt(12,"700",theme.inkSub)}>선택</Text>
     </TossPressable>
     <Sheet visible={!!selected} onClose={back} onDismiss={back} dismissLabel="선택 화면 돌아가기"
       panelStyle={{ width: Math.min(480, width - 24), maxHeight: height * 0.88, padding: 16, gap: 12, backgroundColor: theme.surface, borderRadius: 18 }}>
@@ -348,7 +348,44 @@ function Planner() {
   const [photoDayView, setPhotoDayView] = useState("all");
   const [photoAlbumMode, setPhotoAlbumMode] = useState("모아보기");
   const [photoBatch, setPhotoBatch] = useState(false);
+  const [photoSelectedIds, setPhotoSelectedIds] = useState(() => new Set());
+  const [photoBatchAction, setPhotoBatchAction] = useState("");
+  const exitPhotoBatch = () => {
+    setPhotoBatch(false);
+    setPhotoBatchAction("");
+    setPhotoSelectedIds(new Set());
+  };
+  const togglePhotoId = (id) => {
+    setPhotoSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const togglePhotoList = (ids, allSelected) => {
+    setPhotoSelectedIds(prev => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (allSelected) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
   const [photoWait, setPhotoWait] = useState("idle");
+  useEffect(() => {
+    if (Platform.OS !== "web" || !photoBatch || photoBatchAction) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        setPhotoBatch(false);
+        setPhotoBatchAction("");
+        setPhotoSelectedIds(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [photoBatch, photoBatchAction]);
   const [uploads, setUploads] = useState(NO_UPLOADS);
   const photosOnline = cloud.supported && cloud.ready && cloud.access === "open";
   const photoCloud = useRef({ shared: false, canUpload: false, settled: false });
@@ -558,7 +595,7 @@ function Planner() {
     setExpenseScope("day");
     setPhotoDayView("all");
     setPhotoAlbumMode("모아보기");
-    setPhotoBatch(false);
+    exitPhotoBatch();
     if (initialMode === "사진") setPhotoView(ALL_PHOTOS);
     D(0);
     P(0);
@@ -650,7 +687,7 @@ function Planner() {
         focusOn(null);
         setMobileMap(false);
         setPhotoAlbumMode("모아보기");
-        setPhotoBatch(false);
+        exitPhotoBatch();
         D(0);
         P(0);
         M("일정");
@@ -661,7 +698,7 @@ function Planner() {
       focusOn(null);
       setMobileMap(false);
       setPhotoAlbumMode("모아보기");
-      setPhotoBatch(false);
+      exitPhotoBatch();
       D(0);
       P(2);
       set(current => {
@@ -700,7 +737,7 @@ function Planner() {
     focusOn(null);
     setMobileMap(false);
     setPhotoAlbumMode("모아보기");
-    setPhotoBatch(false);
+    exitPhotoBatch();
     D(0);
     P(0);
     M("일정");
@@ -940,6 +977,12 @@ function Planner() {
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
+  const photoGroups = mode === "사진" && photoAlbumMode === "모아보기" ? albumGroups(t, photoView, albumDay) : [];
+  const visiblePhotoList = photoGroups.flatMap(g => g.photos);
+  const photoSel = photoBatch && photoAlbumMode === "모아보기"
+    ? photoSelection(photoGroups, photoSelectedIds)
+    : { chosen: [], day: 0, assigned: undefined };
+  const allVisibleSelected = photoBatch && visiblePhotoList.length > 0 && photoSel.chosen.length === visiblePhotoList.length;
   const addPhotos = async (owner, retry = null) => {
     if (importing.current) return;
     const files = retry ? retry.files : await pickPhotos(setPhotoWait);
@@ -994,7 +1037,7 @@ function Planner() {
     removePhotos(ids).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} onBatchChange={setPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
+  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
     onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
       if (allVisible && albumDay !== "all") setPhotoDayView(day ?? "all");
@@ -1265,7 +1308,7 @@ function Planner() {
   const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <TripTabs key={isDesktop?"wide":width<380?"small":"regular"} mode={mode} gap={isDesktop?16:width<380?8:12}
-        select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);if(tab!=="사진")setPhotoBatch(false);}}/>
+        select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);if(tab!=="사진")exitPhotoBatch();}}/>
       {mode !== "사진" && <TossPressable accessibilityLabel={showMapForMode ? "지도 숨기고 목록 보기" : "지도 함께 보기"} onPress={() => isDesktop ? setMapVisible(v => !v) : setMobileMap(v => !v)}
         hoverBg={showMapForMode ? theme.greenSoftHover : "#EDDEBD"} style={{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:11,minHeight:36,borderRadius:10,backgroundColor:showMapForMode?theme.greenSoft:theme.inputBg}}>
         <Icon name="map" size={21} color={showMapForMode ? theme.greenDark : theme.inkSub}/>
@@ -1279,7 +1322,7 @@ function Planner() {
           <TossPressable
             accessibilityLabel={photoAlbumMode === "경로" ? "모아보기로 돌아가기" : "경로로 보기"}
             onPress={() => {
-              setPhotoBatch(false);
+              exitPhotoBatch();
               setPhotoAlbumMode(v => v === "경로" ? "모아보기" : "경로");
             }}
             hoverBg={photoAlbumMode === "경로" ? theme.greenSoftHover : "#F5CE5E"}
@@ -1317,19 +1360,49 @@ function Planner() {
         <TossButton small title="닫기" onPress={() => setRetryBatch(null)} />
       </View>}
       <View style={space}>
-        <Text style={{ ...txt(13,"600",theme.inkSub), flex: 1 }}>
-          사진 {ownerPhotoCount}장{albumDay !== "all" && albumDay > 0 ? ` (지금 추가하면 ${albumDay}일차에 담겨요)` : ""}{uploads.pending > 0 && !uploads.error ? `, ${uploads.pending}장 올리는 중` : ""}
-        </Text>
-        {photoAlbumMode === "모아보기" && visiblePhotoCount > 0 && (
-          <TossPressable
-            accessibilityLabel="사진 여러 장 선택"
-            onPress={() => setPhotoBatch(true)}
-            hoverBg={theme.greenSoftHover}
-            style={{ ...row, gap: 4, minHeight: 34, paddingHorizontal: 9, borderRadius: 10, backgroundColor: theme.greenSoft }}
-          >
-            <Icon name="check-square" size={14} color={theme.greenDark} />
-            <Text style={txt(12, "700", theme.greenDark)}>선택</Text>
-          </TossPressable>
+        {photoBatch && photoAlbumMode === "모아보기" ? (
+          <>
+            <Text style={{ ...txt(13, "800", photoSel.chosen.length ? theme.greenDark : theme.inkSub), flex: 1, fontVariant: ["tabular-nums"] }}>
+              {photoSel.chosen.length ? `${photoSel.chosen.length}장 선택` : "사진을 눌러 선택하세요"}
+            </Text>
+            <View style={{ ...row, gap: 6 }}>
+              {visiblePhotoList.length > 0 && (
+                <TossPressable
+                  accessibilityLabel={allVisibleSelected ? "보이는 사진 전체 해제" : "보이는 사진 전체 선택"}
+                  onPress={() => togglePhotoList(visiblePhotoList.map(p => p.id), allVisibleSelected)}
+                  hoverBg="#EDDEBD"
+                  style={{ ...row, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.line }}
+                >
+                  <Text style={txt(12, "700", theme.inkSub)}>{allVisibleSelected ? "전체 해제" : "전체 선택"}</Text>
+                </TossPressable>
+              )}
+              <TossPressable
+                accessibilityLabel="사진 선택 취소"
+                onPress={exitPhotoBatch}
+                hoverBg={theme.greenSoftHover}
+                style={{ ...row, minHeight: 34, paddingHorizontal: 11, borderRadius: 10, backgroundColor: theme.greenSoft }}
+              >
+                <Text style={txt(12, "800", theme.greenDark)}>취소</Text>
+              </TossPressable>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={{ ...txt(13,"600",theme.inkSub), flex: 1 }}>
+              사진 {ownerPhotoCount}장{albumDay !== "all" && albumDay > 0 ? ` (지금 추가하면 ${albumDay}일차에 담겨요)` : ""}{uploads.pending > 0 && !uploads.error ? `, ${uploads.pending}장 올리는 중` : ""}
+            </Text>
+            {photoAlbumMode === "모아보기" && visiblePhotoCount > 0 && (
+              <TossPressable
+                accessibilityLabel="사진 여러 장 선택"
+                onPress={() => { setPhotoSelectedIds(new Set()); setPhotoBatchAction(""); setPhotoBatch(true); }}
+                hoverBg="#EDDEBD"
+                style={{ ...row, gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.line }}
+              >
+                <Icon name="square-outline" size={14} color={theme.inkSub} />
+                <Text style={txt(12, "700", theme.inkSub)}>선택</Text>
+              </TossPressable>
+            )}
+          </>
         )}
       </View>
       {!!uploads.error && <Text accessibilityRole="alert" style={{...txt(12.5,"600",theme.warn),lineHeight:18}}>{uploads.error}</Text>}
@@ -1370,7 +1443,16 @@ function Planner() {
     </View>}
   </View>;
   const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
-    {photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
+    {photoBatch && photoAlbumMode === "모아보기" ? (
+      <>
+        <TossButton small danger disabled={!photoSel.chosen.length} title="삭제" icon={width >= 360 ? "trash-outline" : undefined}
+          onPress={() => setPhotoBatchAction("delete")} style={{ flex: 1, minHeight: 48, borderRadius: 14, paddingHorizontal: 6 }} />
+        <TossButton small disabled={!photoSel.chosen.length} title="날짜 변경" icon={width >= 360 ? "calendar" : undefined}
+          onPress={() => setPhotoBatchAction("day")} style={{ flex: 1.25, minHeight: 48, borderRadius: 14, paddingHorizontal: 6 }} />
+        <TossButton small solid disabled={!photoSel.chosen.length} title="장소 지정" icon={width >= 360 ? "map-pin" : undefined}
+          onPress={() => setPhotoBatchAction("place")} style={{ flex: 1.25, minHeight: 48, borderRadius: 14, paddingHorizontal: 6 }} />
+      </>
+    ) : photoJob ? <TossButton solid disabled icon="camera" title={`${photoJob.total}장 중 ${photoJob.done + 1}장 담는 중`} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />
       : (photoView === ALL_PHOTOS ? PHOTO_OWNERS : [photoView]).map(owner => <TossButton key={owner} solid icon="camera" title={owner + " 사진 추가"} onPress={() => addPhotos(owner)} style={{ flex: 1, minHeight: 48, borderRadius: 14 }} />)}
   </View> : <TossButton solid title={mode === "일정" ? "일정 추가" : mode === "장소" ? "장소 저장" : mode === "경비" ? (isPrepExpense ? "준비 경비 추가" : "지출 기록하기") : "준비물 추가하기"} icon="plus" onPress={() => mode === "일정" || mode === "장소" ? addPlace() : entry(mode === "경비" ? "지출" : "준비물")} style={{
     minHeight: 48,

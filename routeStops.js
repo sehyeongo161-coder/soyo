@@ -43,7 +43,14 @@ function legacyStop(trip, day, stop) {
 
 function photoPlaces(trip, day, stop) {
   const choices = savedPlaces(trip).filter(x => typeof x.name === "string" && x.name.trim())
-    .map(x => ({ key: "saved:" + x.savedPlaceKey, name: x.name.trim(), category: x.type, address: x.address, p: valid(x.position) ? x.position : null }));
+    .map(x => ({
+      key: "saved:" + x.savedPlaceKey,
+      name: x.name.trim(),
+      category: x.type,
+      address: x.address,
+      memo: typeof x.memo === "string" ? x.memo.trim() : "",
+      p: valid(x.position) ? x.position : null,
+    }));
   if (stop && !choices.some(x => x.key === stop)) {
     const item = legacyStop(trip, day, stop);
     const linked = item && choices.find(x => x.key === itemKey(item));
@@ -63,11 +70,14 @@ function assignedPhotoPlace(trip, day, stop) {
 }
 
 function itineraryPhotoPlaces(trip) {
+  const savedMemo = new Map(savedPlaces(trip).map(x => [x.savedPlaceKey, typeof x.memo === "string" ? x.memo.trim() : ""]));
   return trip.days.flatMap((_, i) => stopItems(trip, i + 1)
     .sort((a, b) => (clock(a.time) || "99:99").localeCompare(clock(b.time) || "99:99"))
     .map((item, index) => ({
       key: item.savedPlaceKey ? itemKey(item) : item.id, row: i + "/" + index,
-      name: item.place.trim(), address: item.address, p: locationOf(trip, item) || null,
+      name: item.place.trim(), category: item.type, address: item.address,
+      memo: String(item.memo || "").trim() || savedMemo.get(item.savedPlaceKey) || "",
+      p: locationOf(trip, item) || null,
       when: [`${i + 1}일차`, clock(item.time)].filter(Boolean).join(" "),
     })));
 }
@@ -76,7 +86,7 @@ const searchText = value => String(value || "").normalize("NFC").toLowerCase().r
 function filterPhotoPlaces(places, query, category = "전체") {
   const term = searchText(query);
   return places.filter(p => (category === "전체" || p.category === category)
-    && (!term || [p.name, p.address, p.when].some(value => searchText(value).includes(term))));
+    && (!term || [p.name, p.address, p.memo, p.when].some(value => searchText(value).includes(term))));
 }
 
 function assignPhotoPlace(photos, ids, stop) {
