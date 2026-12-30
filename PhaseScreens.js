@@ -1844,6 +1844,16 @@ export function TripForm({ values, onChange, areas, edit = false }) {
             );
           })}
         </PageIn>
+        {!isOverseas && values.province === "제주" && (
+          <View style={{ gap: 8 }}>
+            <Text style={labelStyle}>제주까지 어떻게 가나요?</Text>
+            <SegmentedControl
+              options={["배", "비행기"]}
+              value={values.jejuTransport === "flight" ? "비행기" : "배"}
+              onChange={label => setField({ jejuTransport: label === "비행기" ? "flight" : "ferry" })}
+            />
+          </View>
+        )}
         {!isOverseas && cityOptions.length > 0 && (
           <View style={{ gap: 8 }}>
             <Text style={labelStyle}>{values.province} 시/군</Text>

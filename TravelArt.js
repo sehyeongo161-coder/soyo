@@ -6,7 +6,7 @@ import FerryScene, { SAIL_MS } from "./FerryScene";
 import { Departure } from "./Departure";
 import { reducedMotion } from "./motion";
 
-const { isOverseasTrip, roadScene } = require("./model");
+const { roadScene } = require("./model");
 
 const ink = "#392F26", cream = "#FFF9E7", yellow = "#FFDA70", red = "#FA7767";
 const stroke = { stroke: ink, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -222,12 +222,12 @@ function StampCard({ trip, from, small, style, children }) {
 }
 
 export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
-  const flight = trip ? isOverseasTrip(trip) : overseas;
+  const scene = trip && roadScene(trip);
+  const flight = scene ? scene.kind === "flight" : overseas;
   const book=small?70:89;
   // 여행이 있으면 여권·접힌 지도 대신 상단 장면(비행 또는 도로)을 싣고 카드 폭을 모두 쓴다.
   const from=trip?String(trip.basic?.departure||"").trim():"";
   const Body=from?StampCard:View;
-  const scene = trip && roadScene(trip);
   const ferry = scene?.kind === "ferry";
   const ticket = !!from;
   const key=trip?trip.id+":"+scene.kind:"empty";

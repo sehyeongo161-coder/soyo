@@ -177,7 +177,27 @@ function resolveTripMunicipality(values) {
   return options.length ? inferMunicipality(values.name, values.province) : "";
 }
 
-// 대표 여행 카드의 장면: 국내는 톨게이트 또는 뱃길, 해외는 비행. 표지판에 적을 지명
+// 편집 중 들어온 사진과 일정은 유지하고 폼에서 입력한 필드만 갱신한다.
+function tripFormPatch(current, values) {
+  const { province, scope = "domestic", departure, status } = values;
+  const basic = {
+    ...current.basic, travelDate: values.date, departure, status,
+    budget: Number(values.budget), people: Number(values.people),
+  };
+  if (province === "제주" && scope !== "overseas") {
+    basic.jejuTransport = values.jejuTransport === "flight" ? "flight" : "ferry";
+  } else {
+    delete basic.jejuTransport;
+  }
+  const next = { name: values.name.trim(), province, scope, municipality: resolveTripMunicipality(values), basic };
+  if (tripCurrency(current)?.code !== tripCurrency(next)?.code) {
+    delete basic.exchangeRate;
+    delete basic.exchangeRateCurrency;
+  }
+  return next;
+}
+
+// 이동 수단과 국내·해외 분류는 별도로 판단한다.
 function roadScene(trip) {
   const province = String(trip?.province || "").trim();
   if (isOverseasTrip(trip)) {
@@ -185,7 +205,7 @@ function roadScene(trip) {
     return { kind: "flight", sign: named ? province : String(trip?.name || "").trim() };
   }
   const municipality = resolveTripMunicipality(trip || {});
-  if (province === "제주") return { kind: "ferry", sign: "제주" };
+  if (province === "제주") return { kind: trip.basic?.jejuTransport === "flight" ? "flight" : "ferry", sign: "제주" };
   if (municipality === "울릉군") return { kind: "ferry", sign: "울릉" };
   const area = municipality ? areaBaseName(municipality) : province !== "기타" ? province : "";
   return { kind: "tollgate", sign: area || String(trip?.name || "").trim() };
@@ -475,4 +495,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

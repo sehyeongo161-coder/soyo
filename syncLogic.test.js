@@ -8,6 +8,18 @@ test("sync payload ignores local active trip and keeps all travel records",()=>{
  assert.deepEqual(readPayload(payload,state.selectedId),state);
  assert.deepEqual(recordValue({schema:1,revision:1,payload}),{revision:1,payload});
 });
+test("Jeju transport stays separate for each trip through local and shared storage",()=>{
+ const state=createInitialState();
+ const [first,second]=state.destinations;
+ first.province=second.province="제주";
+ first.basic.jejuTransport="flight";
+ second.basic.jejuTransport="ferry";
+ const local=unpackLocal(packLocal(state)).state;
+ const shared=readPayload(syncPayload(local),state.selectedId);
+ for(const value of [local,shared]){
+   assert.deepEqual(value.destinations.slice(0,2).map(t=>require("./model").roadScene(t).kind),["flight","ferry"]);
+ }
+});
 test("featured trip is shared without changing the trip open on either device",()=>{
  const {isPristine,decideSharedSync}=require("./syncLogic");
  const original=require("./model").syncStatePlaces(createInitialState());

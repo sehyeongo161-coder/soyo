@@ -42,6 +42,7 @@ const {
   findVisitTrip,
   reorderDay,
   resolveTripMunicipality,
+  tripFormPatch,
   isOverseasTrip,
   tripCurrency,
   krwToForeign,
@@ -682,28 +683,11 @@ function Planner() {
       if (!/^\d{0,12}$/.test(v.budget)) return "예산은 12자리까지 입력할 수 있어요.";
       if (!/^([1-9]\d{0,2})$/.test(v.people)) return "여행 인원을 확인해 주세요.";
       if (!edit && !/^([1-9]|1[0-4])$/.test(v.count)) return "여행 기간은 1일부터 14일까지 선택할 수 있어요.";
-      const municipality = resolveTripMunicipality(v);
-      const x = edit ? t : create(v.name.trim(), v.province, +v.count, municipality);
-      const next = {
-        ...x,
-        name: v.name.trim(),
-        province: v.province,
-        municipality,
-        scope: v.scope || "domestic",
-        basic: {
-          ...x.basic,
-          travelDate: v.date,
-          departure: v.departure,
-          budget: +v.budget,
-          people: +v.people,
-          status: v.status
-        }
-      };
-      if (edit) patch(current => ({
-        name: next.name, province: next.province, municipality: next.municipality, scope: next.scope,
-        basic: { ...current.basic, travelDate: v.date, departure: v.departure, budget: +v.budget, people: +v.people, status: v.status,
-          ...(tripCurrency(current)?.code !== tripCurrency(next)?.code ? { exchangeRate: undefined, exchangeRateCurrency: undefined } : {}) }
-      }));else {
+      if (edit) {
+        patch(current => tripFormPatch(current, v));
+      } else {
+        const x = create(v.name.trim(), v.province, +v.count, resolveTripMunicipality(v));
+        const next = { ...x, ...tripFormPatch(x, v) };
         set(current => ({
           ...current,
           selectedId: x.id,

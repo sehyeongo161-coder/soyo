@@ -299,13 +299,15 @@ test("duplicate saved places reuse the first candidate repeatedly",()=>{
  assert.equal(savedPlaces(syncScheduledPlaces(next)).length,2);
 });
 test("trip form updates preserve asynchronous photos and reset a changed currency",()=>{
- const source=require('node:fs').readFileSync(require.resolve('./Planner.js'),'utf8');
- const {tripCurrency}=require('./model');
+ const {tripFormPatch}=require('./model');
  const current={scope:'overseas',province:'일본',basic:{exchangeRate:9,exchangeRateCurrency:'JPY',other:'keep'},photos:[{id:'new'}],days:[{items:[]}]};
- const next={name:'US',province:'미국',scope:'overseas',municipality:''};
- let result;
- const body=source.slice(source.indexOf('if (edit) patch(current =>'),source.indexOf('));else {',source.indexOf('if (edit) patch(current =>'))+2);
- new Function('edit','patch','next','v','tripCurrency',body)(true,fn=>{result={...current,...fn(current)}},next,{date:'',budget:'1',people:'2'},tripCurrency);
+ const values={name:'US',province:'미국',scope:'overseas',municipality:'',date:'',budget:'1',people:'2'};
+ const result={...current,...tripFormPatch(current,values)};
+ const jeju={...values,name:'제주',scope:'domestic',province:'제주',jejuTransport:'flight'};
+ const air=tripFormPatch(current,jeju);
+ assert.equal(air.basic.jejuTransport,'flight');
+ assert.equal(tripFormPatch(air,{...jeju,jejuTransport:'ferry'}).basic.jejuTransport,'ferry');
+ assert.equal(tripFormPatch(air,values).basic.jejuTransport,undefined);
  assert.deepEqual(result.photos,current.photos);assert.deepEqual(result.days,current.days);
  assert.equal(result.basic.other,'keep');assert.equal(result.basic.exchangeRate,undefined);
 });
@@ -396,6 +398,12 @@ test("대표 여행 장면은 지명 표지판의 톨게이트이고 섬은 뱃�
   assert.deepEqual(roadScene({ name: "우리 동네", province: "기타" }), gate("우리 동네"));
   assert.deepEqual(roadScene({ name: "우리 동네", province: "" }), gate("우리 동네"));
   assert.deepEqual(roadScene({ name: "서귀포", province: "제주", municipality: "서귀포시" }), { kind: "ferry", sign: "제주" });
+  const byAir = { name: "서귀포", province: "제주", municipality: "서귀포시", basic: { jejuTransport: "flight" } };
+  assert.deepEqual(roadScene(byAir), { kind: "flight", sign: "제주" });
+  assert.equal(require("./model").isOverseasTrip(byAir), false);
+  assert.equal(roadScene({ ...byAir, basic: { jejuTransport: "ferry" } }).kind, "ferry");
+  assert.equal(roadScene({ ...byAir, province: "경북", municipality: "울릉군" }).kind, "ferry");
+  assert.equal(roadScene({ ...byAir, province: "전남", municipality: "구례군" }).kind, "tollgate");
   assert.deepEqual(roadScene({ name: "울릉", province: "경북" }), { kind: "ferry", sign: "울릉" });
   const flight = (sign) => ({ kind: "flight", sign });
   assert.deepEqual(roadScene({ name: "가족 여행", province: "일본" }), flight("일본"));
