@@ -3,6 +3,34 @@ const test = require("node:test"),
 const { dated, offset, create, total, merge, reorderDay } = require("./model");
 const { routeFor } = require("./route");
 const { createInitialState } = require("./seed");
+test("Japan lists all prefectures, searches by area, and accepts both Kitakyushu spellings", () => {
+  const { destinations, cities, popular } = require("./japan");
+  const { filterMunicipalities, resolveTripMunicipality } = require("./model");
+  const find = q => filterMunicipalities("일본", "overseas", q);
+  assert.equal(new Set(destinations.map(d => d.prefecture)).size, 47);
+  assert.equal(new Set(cities).size, cities.length);
+  for (const city of popular) assert.ok(find(city).includes(city));
+  assert.deepEqual(find("기타큐슈"), ["기타규슈"]);
+  assert.ok(find("아이치현").includes("나고야"));
+  assert.ok(find("규슈 후쿠오카현").includes("기타규슈"));
+  assert.equal(resolveTripMunicipality({province:"일본", name:"기타큐슈"}), "기타규슈");
+  assert.equal(resolveTripMunicipality({province:"일본", name:"도쿄 오사카"}), "");
+});
+test("Japan destination survives a custom title and drives flight and place search", () => {
+  const { changeTripMunicipality, changeTripRegion, roadScene, placeSearchPath, tripCurrency } = require("./model");
+  const base = {province:"일본",scope:"overseas",name:""};
+  const auto = {...base,...changeTripMunicipality(base, "마에바시")};
+  assert.equal(auto.name, "마에바시");
+  assert.equal(changeTripMunicipality(auto,"오사카").name,"오사카");
+  const next = {...base,...changeTripMunicipality({...base, name:"둘이서"}, "히로시마")};
+  assert.equal(next.name, "둘이서");
+  assert.deepEqual(roadScene(next), {kind:"flight", sign:"히로시마"});
+  assert.equal(tripCurrency(next).code, "JPY");
+  const params = new URL(placeSearchPath(next, "카페"),"https://example.org").searchParams;
+  assert.equal(params.get("region"),"JP");
+  assert.equal(params.get("area"), "히로시마 일본");
+  assert.equal(changeTripRegion(next,"대만").municipality, "");
+});
 test("calendar", () => {
   assert.equal(dated("2027-02-29"), false);
   assert.equal(offset("2028-03-01", new Date(2028, 1, 28, 23)), 2);

@@ -2,6 +2,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { footprintIndex, provinces, citiesById, regionGroupOf } = require("./footprints");
 const { createVisitTrip, create, isOverseasTrip } = require("./model");
+test("Japan keeps country visits and separates city trips without counting them twice", () => {
+  const trip = {id:"j1", name:"도쿄", province:"일본", scope:"overseas"};
+  const custom = {...trip,id:"j2",name:"온천 여행",municipality:"후쿠오카"};
+  const index = footprintIndex([trip,custom],["일본:일본","일본:나고야"],{});
+  assert.equal(index.areas.일본.trips.length,2);
+  assert.equal(index.areas.일본.visits.length,2);
+  assert.deepEqual(index.cities["일본:도쿄"].trips,[trip]);
+  assert.deepEqual(index.cities["일본:후쿠오카"].trips,[custom]);
+  assert.equal(index.cities["일본:나고야"].visited,1);
+  assert.equal(createVisitTrip("일본:나고야",{id:"j3"}).municipality,"나고야");
+  assert.equal(createVisitTrip("일본:마에바시",{id:"j4"}).name,"마에바시");
+});
 
 test("the sticker book covers every map province once in regional order", () => {
   assert.equal(provinces.length, 17);

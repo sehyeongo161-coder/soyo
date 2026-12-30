@@ -1,6 +1,7 @@
 const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName, inferMunicipality } = require("./seed");
 
 const { locationOf, valid } = require("./route");
+const japan = require("./japan");
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 const OVERSEAS_REGION_CODES = {
@@ -63,7 +64,8 @@ const OVERSEAS_CITY_CENTERS = {
   오사카: [34.6937, 135.5023],
   교토: [35.0116, 135.7681],
   후쿠오카: [33.5902, 130.4017],
-  기타큐슈: [33.8834, 130.8752],
+  기타규슈: [33.8834, 130.8752],
+  히로시마: [34.3853, 132.4553],
   삿포로: [43.0618, 141.3545],
   오키나와: [26.2124, 127.6809],
   나고야: [35.1815, 136.9066],
@@ -115,7 +117,7 @@ function tripSearchCenter(trip) {
     const lng = pts.reduce((s, p) => s + p[1], 0) / pts.length;
     return [Number(lat.toFixed(5)), Number(lng.toFixed(5))];
   }
-  const name = String(trip.name || "").trim();
+  const name = japan.japanDestination(trip)?.city || String(trip.name || "").trim().replace("기타큐슈", "기타규슈");
   for (const [city, coords] of Object.entries(OVERSEAS_CITY_CENTERS)) {
     if (name.includes(city)) return coords;
   }
@@ -132,7 +134,7 @@ function placeSearchPath(trip, query) {
       params.set("lat", String(center[0]));
       params.set("lng", String(center[1]));
     }
-    const area = [trip.name, trip.province && trip.province !== "기타 해외" ? trip.province : ""]
+    const area = [japan.japanDestination(trip)?.city || trip.name, trip.province && trip.province !== "기타 해외" ? trip.province : ""]
       .map((s) => String(s || "").trim())
       .filter(Boolean)
       .join(" ");
@@ -142,17 +144,20 @@ function placeSearchPath(trip, query) {
 }
 
 function municipalityOptions(province, scope = "domestic") {
+  if (province === "일본") return japan.cities;
   return scope === "overseas" ? [] : MUNICIPALITIES[province] || [];
 }
 function filterMunicipalities(province, scope, query = "") {
   const normalize = (text) => String(text || "").toLowerCase().replace(/\s+/g, "");
   const keyword = normalize(query);
+  if (province === "일본") return japan.destinations.filter(d => japan.matchesJapan(d, query)).map(d => d.city);
   const options = municipalityOptions(province, scope);
   return !keyword ? options : options.filter((city) =>
     normalize(city).includes(keyword) || normalize(province + city).includes(keyword)
   );
 }
 function isMunicipalityName(name, municipality) {
+  if (japan.cities.includes(municipality)) return japan.japanDestination({ province: "일본", name })?.city === municipality;
   return !!municipality && [municipality, areaBaseName(municipality)].includes(String(name || "").trim());
 }
 function changeTripRegion(values, province, scope = values.scope || "domestic") {
@@ -169,9 +174,11 @@ function changeTripMunicipality(values, municipality) {
   const next = municipalityOptions(values.province, values.scope).includes(municipality) ? municipality : "";
   const name = String(values.name || "").trim();
   const automaticName = !name || isMunicipalityName(name, values.municipality);
-  return { municipality: next, name: automaticName ? areaBaseName(next) : values.name };
+  const label = values.province === "일본" ? next : areaBaseName(next);
+  return { municipality: next, name: automaticName ? label : values.name };
 }
 function resolveTripMunicipality(values) {
+  if (values.province === "일본") return japan.japanDestination(values)?.city || "";
   const options = municipalityOptions(values.province, values.scope);
   if (options.includes(values.municipality)) return values.municipality;
   return options.length ? inferMunicipality(values.name, values.province) : "";
@@ -201,6 +208,8 @@ function tripFormPatch(current, values) {
 function roadScene(trip) {
   const province = String(trip?.province || "").trim();
   if (isOverseasTrip(trip)) {
+    const japanCity = japan.japanDestination(trip);
+    if (japanCity) return { kind: "flight", sign: japanCity.city };
     const named = province && province !== "기타" && province !== "기타 해외";
     return { kind: "flight", sign: named ? province : String(trip?.name || "").trim() };
   }
@@ -250,7 +259,8 @@ function createVisitTrip(cityId, visit) {
   const date = dated(visit.date || "") ? visit.date : "";
   const nights = date && dated(visit.endDate || "") ? (Date.parse(visit.endDate) - Date.parse(date)) / 86400000 : 0;
   const count = Math.min(31, Math.max(1, nights + 1));
-  const trip = create(city.replace(/(시|군)$/, "") || province, province, count, city === province ? "" : city);
+  const name = province === "일본" ? city : city.replace(/(시|군)$/, "");
+  const trip = create(name || province, province, count, city === province ? "" : city);
   const spots = (Array.isArray(visit.spots) ? visit.spots : []).filter(Boolean);
   return {
     ...trip,

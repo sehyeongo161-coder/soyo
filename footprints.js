@@ -1,5 +1,5 @@
 const mapData = require("./koreaCitiesMap.json");
-const { isTripCompleted, visitTripId, findVisitTrip, isOverseasTrip, OVERSEAS_AREAS, offset } = require("./model");
+const { isTripCompleted, visitTripId, findVisitTrip, isOverseasTrip, OVERSEAS_AREAS, offset, resolveTripMunicipality } = require("./model");
 
 const METRO_PROVINCES = new Set([
   "서울",
@@ -109,7 +109,7 @@ function footprintIndex(trips = [], visitedCities = [], meta = {}) {
     if (!province) continue;
     const foreign = isOverseasTrip(trip);
     if (foreign) overseas.add(province);
-    const id = foreign ? province + ":" + province : matchTripCityId(trip);
+    const id = foreign ? province + ":" + (resolveTripMunicipality(trip) || province) : matchTripCityId(trip);
     const status = isTripCompleted(trip) ? "visited" : "planned";
     for (const stats of [areas[province] ??= emptyStats(), id && (cities[id] ??= emptyStats())]) {
       if (!stats) continue;

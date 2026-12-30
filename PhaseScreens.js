@@ -3,11 +3,19 @@ import { Animated, View, Text, ScrollView, FlatList, Platform } from "react-nati
 import { theme, cardShadow, useWebKeyboardInset, TossPressable, TossButton, Badge, ProgressBar, SegmentedControl, Field, AppIcon as Icon } from "./ui";
 import { CategoryBadge } from "./CategoryIcon";
 import RegionIcon from "./RegionIcon";
+import JapanPicker from "./JapanPicker";
 import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
 import { MotionPop, PageIn, Sheet, TabIndicator, TIME, ease, reducedMotion, webTransition } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
+
+const { areaLabel, japanDestination, matchesJapan } = require("./japan");
+
+function matchesTripArea(trip, query) {
+  const destination = japanDestination(trip);
+  return destination && matchesJapan(destination, query);
+}
 
 const web = Platform.OS === "web";
 
@@ -198,7 +206,7 @@ function sortTripsForHome(trips) {
 function MinimalTripRow({ trip, onPress, last, featured = false }) {
   const m = tripMetrics(trip);
   const overseas = isOverseasTrip(trip);
-  const detail = [trip.province, m.duration, `일정 ${m.itemCount}곳`].filter(Boolean).join(" / ");
+  const detail = [areaLabel(trip), m.duration, `일정 ${m.itemCount}곳`].filter(Boolean).join(" / ");
   const dateHint = trip.basic?.travelDate ? trip.basic.travelDate.replaceAll("-", ".") : "";
   const isSoon = m.isOngoing || (m.delta !== null && m.delta >= 0 && !m.isCompleted);
   return (
@@ -287,7 +295,7 @@ function visitRows(areas) {
       isMapVisit: true,
       id: visit.legacyCheck ? "check-" + cityId : visitTripId(cityId, visit),
       cityId, province, date, endDate, spots, note: typeof note === "string" ? note : "", planned: !!planned,
-      name: String(city || "").replace(/(시|군)$/, "") || province,
+      name: (province === "일본" ? city : String(city || "").replace(/(시|군)$/, "")) || province,
       duration: !date ? "" : nights ? `${nights}박 ${nights + 1}일` : "당일치기",
     };
   }));
@@ -379,7 +387,7 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
   const sorted = useMemo(() => visible ? sortTripsForHome(trips) : [], [visible, trips]);
   const q = search.trim().toLowerCase();
   const matches = q ? sorted.filter(t => [t.name, t.province, t.municipality, t.basic?.travelDate]
-    .some(value => value?.toLowerCase().includes(q))) : sorted;
+    .some(value => value?.toLowerCase().includes(q)) || matchesTripArea(t, q)) : sorted;
   const close = () => {
     setSearch("");
     onClose();
@@ -414,7 +422,7 @@ function FeaturedTripPicker({ trips, featuredTripId, visible, onClose, onPick, w
           ListEmptyComponent={<Text style={{ ...muted, paddingVertical: 24, textAlign: "center" }}>검색한 여행이 없어요.</Text>}
           renderItem={({ item: trip }) => {
             const active = trip.id === featuredTripId;
-            const detail = [trip.province, trip.basic?.travelDate || "날짜 미정", tripMetrics(trip).duration].filter(Boolean).join(" / ");
+            const detail = [areaLabel(trip), trip.basic?.travelDate || "날짜 미정", tripMetrics(trip).duration].filter(Boolean).join(" / ");
             return <TossPressable accessibilityRole="radio" accessibilityLabel={trip.name + " " + detail}
               accessibilityState={{ checked: active }} onPress={() => choose(trip.id)} hoverBg={theme.bg}
               style={{ ...row, gap: 10, minHeight: 68, paddingHorizontal: 10, paddingVertical: 9,
@@ -492,7 +500,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
     const q = query.trim().toLowerCase();
     return sortTripsForHome(
       scopedTrips.filter((t) => {
-        if (q && ![t.name, t.province, t.municipality].filter(Boolean).join(" ").toLowerCase().includes(q)) return false;
+        if (q && ![t.name, t.province, t.municipality].filter(Boolean).join(" ").toLowerCase().includes(q) && !matchesTripArea(t, q)) return false;
         if (filter === "지난 여행") return isTripCompleted(t);
         if (filter === "떠날 여행") return !isTripCompleted(t);
         return true;
@@ -579,8 +587,10 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
     setShowAll(false);
   };
 
+  const selectedJapanCity = selectedProvince === "일본" ? footprint.cityId?.split(":")[1] : "";
   const addForScope = (province) =>
-    add(province, (province ? OVERSEAS_AREAS.includes(province) : isOverseas) ? "overseas" : "domestic");
+    add(province, (province ? OVERSEAS_AREAS.includes(province) : isOverseas) ? "overseas" : "domestic",
+      province === "일본" && selectedJapanCity !== "일본" ? selectedJapanCity : "");
 
   const pass = <>
     <View style={{ ...row, gap: 6 }}>
@@ -1035,7 +1045,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
           value={homeTab}
           onChange={switchTab}
           onAdd={() => homeTab === "footprints"
-            ? add(selectedProvince || undefined, footprint.foreign || OVERSEAS_AREAS.includes(selectedProvince) ? "overseas" : "domestic")
+            ? add(selectedProvince || undefined, footprint.foreign || OVERSEAS_AREAS.includes(selectedProvince) ? "overseas" : "domestic", selectedJapanCity === "일본" ? "" : selectedJapanCity)
             : addForScope()}
         />
       )}
@@ -1763,6 +1773,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
     .join(", ");
 
   const isOverseas = values.scope === "overseas";
+  const isJapan = isOverseas && values.province === "일본";
   const regionOptions = isOverseas ? OVERSEAS_AREAS : areas;
   const cityOptions = municipalityOptions(values.province, values.scope);
   const matchingCities = filterMunicipalities(values.province, values.scope, cityQuery);
@@ -1854,6 +1865,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
             />
           </View>
         )}
+        {isJapan && <JapanPicker value={citySelected} onSelect={chooseCity} initiallyOpen={!edit && !citySelected}/>}
         {!isOverseas && cityOptions.length > 0 && (
           <View style={{ gap: 8 }}>
             <Text style={labelStyle}>{values.province} 시/군</Text>
@@ -1956,12 +1968,12 @@ export function TripForm({ values, onChange, areas, edit = false }) {
             )}
           </View>
         )}
-        <Text style={labelStyle}>{isOverseas ? "어느 도시로 떠나나요?" : "여행 이름"}</Text>
+        <Text style={labelStyle}>{isOverseas && !isJapan ? "어느 도시로 떠나나요?" : "여행 이름"}</Text>
         <Field
           accessibilityLabel="여행지"
           value={String(values.name ?? "")}
           onChangeText={(v) => setField({ name: v })}
-          placeholder={isOverseas ? "예: 도쿄, 오사카, 방콕, 파리" : "예: 강릉, 여수, 경주"}
+          placeholder={isJapan ? "예: 오사카 벚꽃 여행" : isOverseas ? "예: 타이베이, 방콕, 파리" : "예: 강릉, 여수, 경주"}
         />
         {isOverseas && (
           <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "600" }}>

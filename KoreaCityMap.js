@@ -3,6 +3,7 @@ import { View, Image, Text, ScrollView, Pressable, Platform, useWindowDimensions
 import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, Field, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
+import JapanPicker from "./JapanPicker";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { MotionPop, Sheet } from "./motion";
 
@@ -783,8 +784,9 @@ export default function KoreaCityMap({
   const vbParts = activeViewBox.split(" ").map(Number);
   const vbWidth = vbParts[2] || mapData.width;
 
+  const japanCity = province === "일본" && selectedId !== "일본:일본" ? selectedId?.split(":")[1] : "";
   const selectedCity = citiesById.get(selectedId) || (province ? {
-    id: selectedId, province, city: province,
+    id: selectedId, province, city: japanCity || province,
   } : null);
   const hoveredCity = useMemo(
     () => mapData.cities.find((c) => c.id === hoveredId) || null,
@@ -796,7 +798,7 @@ export default function KoreaCityMap({
     else choose(cityObj.province, cityObj.id);
   };
 
-  const selectedTripInfo = selectedId ? tripCityStats[selectedId] : areas[province];
+  const selectedTripInfo = selectedId && selectedId !== "일본:일본" ? tripCityStats[selectedId] : areas[province];
   const selectedVisits = selectedTripInfo?.visits || [];
   const photos = useMemo(() => selectedTripInfo?.trips.flatMap(trip =>
     tripPhotos(trip).map(photo => ({ trip, id: photo.id }))) || [], [selectedTripInfo]);
@@ -1098,6 +1100,10 @@ export default function KoreaCityMap({
           </TossPressable>
         </View>
 
+        {province === "일본" && !isEditingSelected && (
+          <JapanPicker stats={tripCityStats} value={japanCity}
+            onSelect={city => choose("일본", "일본:" + (city || "일본"))}/>
+        )}
         {provinceCities.length > 1 && !isEditingSelected && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
@@ -1216,7 +1222,7 @@ export default function KoreaCityMap({
               >
                 <View style={{gap: 4}}>
                   <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}>
-                    {!selectedId ? v.city + " / " : ""}{formatVisitRange(v) || "날짜 미기록"}
+                    {!selectedId || selectedId === "일본:일본" ? v.city + " / " : ""}{formatVisitRange(v) || "날짜 미기록"}
                   </Text>
                   {Array.isArray(v.spots) && v.spots.length > 0 && (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
@@ -1397,7 +1403,7 @@ export default function KoreaCityMap({
                 icon="calendar"
                 onPress={() => {
                   if (closeOnAction) setFullscreen(false);
-                  onCreateInCity(province, selectedId && !foreign ? selectedCity.city : "");
+                  onCreateInCity(province, selectedId && !foreign ? selectedCity.city : japanCity);
                 }}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
               />
