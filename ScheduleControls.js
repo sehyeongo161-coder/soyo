@@ -162,7 +162,7 @@ function Wheel({ count, value, label, onChange }) {
         scheduleWebSnap();
       }}
       style={{
-        height: WHEEL_HEIGHT,
+        height: WHEEL_HEIGHT + 2,
         borderRadius: 12,
         backgroundColor: theme.surface,
         borderWidth: 1,
@@ -630,7 +630,7 @@ export function ClockField({ value, onChange }) {
               style={[
                 {
                   width: 52,
-                  height: 44,
+                  height: 48,
                   borderRadius: 11,
                   backgroundColor: theme.surface,
                   borderWidth: 1.6,
@@ -675,7 +675,7 @@ export function ClockField({ value, onChange }) {
               style={[
                 {
                   width: 52,
-                  height: 44,
+                  height: 48,
                   borderRadius: 11,
                   backgroundColor: theme.surface,
                   borderWidth: 1.6,
@@ -734,7 +734,7 @@ export function ClockField({ value, onChange }) {
                     onPress={() => setPeriod(opt.pm)}
                     style={{
                       flex: 1,
-                      minHeight: 44,
+                      minHeight: 48,
                       borderRadius: 11,
                       backgroundColor: active ? theme.gold : theme.surface,
                       borderWidth: 1.5,
