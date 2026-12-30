@@ -194,12 +194,19 @@ function Airport() {
   </>;
 }
 
+const FLIGHT_MS = 3300;
+// 마지막 2는 항공권이 찍힌 뒤 출발선에 대기하는 상태다.
+const flightFrames = (...ms) => [0, ...ms.map(t => t / FLIGHT_MS), 1, 2];
+const run = flightFrames(530, 1010, 1340, 1900, 2500, 2930);
+const noseGear = flightFrames(1450, 1660, 2170, 2370);
+const mainGear = flightFrames(1570, 1780, 2290, 2490);
+
 // 회전축을 동체 안에 두고 바퀴 위에 기체를 그려 수납되는 깊이를 표현한다.
 function LandingGear({ nose, k, step }) {
   const hinge = nose ? 159 : 84;
   const angle = nose ? "90deg" : "-90deg";
   const rotate = step(
-    nose ? [0,.62,.67,.76,.81,1,2] : [0,.65,.70,.79,.84,1,2],
+    nose ? noseGear : mainGear,
     ["0deg","0deg",nose?"12deg":"-12deg",nose?"78deg":"-78deg",angle,angle,"0deg"]
   );
   return <Animated.View style={{position:"absolute",left:(hinge-26)*k,top:10*k,
@@ -241,7 +248,7 @@ export function Departure({ flight, sign, height }) {
   const ready = width>0;
   useEffect(()=>{
     if (!ready || reducedMotion()) { if (ready) progress.setValue(1); return; }
-    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:2750,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
+    const motion = Animated.timing(progress,{toValue:1,duration:flight?FLIGHT_MS:2750,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
     motion.start(({finished}) => {
       if (finished) onPassed?.();
     });
@@ -253,13 +260,14 @@ export function Departure({ flight, sign, height }) {
     inputRange:[.2,.3],outputRange:[0,1],extrapolate:"clamp"
   })) : progress;
   const step = (inputRange,outputRange)=>phase.interpolate({inputRange,outputRange,extrapolate:"clamp"});
-  const run = [0,.24,.46,.61,.74,.88,1,2];
   const drive = [0,.16,.34,.44,.56,.66,.82,1,2];
   const exit = width/2 + 100*k;
   // 활주로 왼쪽 흰 줄에 주륜을 맞추되 좁은 카드에서도 꼬리가 잘리지 않게 한다.
   const startLine = Math.min(0, Math.max(-70*k, 102*k-width/2));
-  const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,
-    stamp ? width*.1 : width*.05,stamp ? exit*.62 : width*.14,stamp ? exit : width*.17,startLine]);
+  // 주바퀴까지 수납한 뒤에만 오른쪽으로 빠르게 빠져나간다.
+  const advance = step(run,[-width/2-96*k,-width*.46,-width*.29,-width*.17,
+    -width*.02,stamp ? width*.16 : width*.09,stamp ? width*.39 : width*.14,
+    stamp ? exit : width*.17,startLine]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
   return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
     style={{height,backgroundColor:"#91D7FF",overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9}}>
@@ -268,12 +276,12 @@ export function Departure({ flight, sign, height }) {
       {flight?<Airport/>:<Road/>}
     </Svg>
     {flight ? ready && <Animated.View style={{position:"absolute",width:"100%",height,opacity:vehicleOpacity}}>
-      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.26,.24,.38]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.9,.79,.74,1])}]}]}>
+      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.28,.26,.24,.38]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.93,.85,.79,.74,1])}]}]}>
         <Svg width={134*k} height={9*k}><Ellipse cx={67*k} cy={4*k} rx={66*k} ry={4*k} fill={ink}/></Svg>
       </Animated.View>
       <Animated.View style={[center(-94*k,96*k),{width:188*k,height:64*k,transform:[
-        {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-30*k,-66*k,stamp ? -105*k : -76*k,0])},
-        {rotate:step(run,["0deg","0deg","0deg","-9deg","-16deg","-17deg","-15deg","0deg"])},
+        {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-23*k,-50*k,stamp ? -79*k : -66*k,stamp ? -105*k : -76*k,0])},
+        {rotate:step(run,["0deg","0deg","0deg","-9deg","-13deg","-16deg","-17deg","-15deg","0deg"])},
       ]}]}>
         <LandingGear nose k={k} step={step}/>
         <LandingGear k={k} step={step}/>
