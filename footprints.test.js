@@ -2,6 +2,36 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { footprintIndex, provinces, citiesById, regionGroupOf } = require("./footprints");
 const { createVisitTrip, create, isOverseasTrip } = require("./model");
+test("all Japan prefectures have one map shape and all destinations resolve", () => {
+  const { prefectures, prefectureOf, destinations } = require("./japan");
+  const shapes = require("./japanPrefectures.json");
+  assert.deepEqual(Object.keys(shapes).sort(), [...prefectures].sort());
+  assert.equal(prefectures.length, 47);
+  for (const name of prefectures) {
+    const {d,x,y,bounds:[l,t,r,b]} = shapes[name];
+    assert.match(d, /^M[0-9., MZ]+Z$/);
+    assert.ok(l<=x && x<=r && t<=y && y<=b && l>=0 && t>=0 && r<=400 && b<=400);
+  }
+  for (const {city,prefecture} of destinations) assert.equal(prefectureOf(city),prefecture);
+});
+test("Japan map combines city trips, prefecture marks and dated visits, excluding country-only records", () => {
+  const { prefectureStats } = require("./japan");
+  const trips = [
+    {id:"a", province:"일본",name:"기타큐슈",basic:{travelDate:"2020-01-01"}},
+    {id:"b", province:"일본",name:"여름",municipality:"후쿠오카"},
+    {id:"c", province:"일본",name:"나고야"},
+  ];
+  const index = footprintIndex(trips, ["일본:일본","일본:오사카부","일본:대마도"],{
+    "일본:후쿠오카":{visits:[{id:"d",date:"2020-01-02"}]},
+  });
+  const stats = prefectureStats(index.cities);
+  assert.equal(stats.후쿠오카현.visited,2);
+  assert.equal(stats.후쿠오카현.planned,1);
+  assert.equal(stats.아이치현.planned,1);
+  assert.equal(stats.오사카부.visits[0].legacyCheck,true);
+  assert.equal(stats.나가사키현.visited,1);
+  assert.equal(Object.values(stats).filter(s=>s.visited).length,3);
+});
 test("Japan keeps country visits and separates city trips without counting them twice", () => {
   const trip = {id:"j1", name:"도쿄", province:"일본", scope:"overseas"};
   const custom = {...trip,id:"j2",name:"온천 여행",municipality:"후쿠오카"};

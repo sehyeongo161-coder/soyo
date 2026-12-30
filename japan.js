@@ -53,4 +53,29 @@ function areaLabel(trip) {
   const d = japanDestination(trip);
   return d ? "일본 · " + d.prefecture + (trip.name === d.city ? "" : " " + d.city) : trip.province;
 }
-module.exports = { regions, popular, destinations, cities, japanDestination, matchesJapan, areaLabel };
+const prefectures = Object.values(regions).flatMap(group => Object.keys(group));
+function prefectureOf(place) {
+  return prefectures.includes(place) ? place : byName.get(normalize(place))?.prefecture;
+}
+
+// 하나의 현에 속한 도시별 기록과 현 자체에 표시한 방문을 모은다.
+function prefectureStats(cityStats) {
+  const result = Object.fromEntries(prefectures.map(name => [name, {
+    visited: 0, planned: 0, trips: [], visits: [],
+  }]));
+  for (const [id, entry] of Object.entries(cityStats)) {
+    if (!id.startsWith("일본:")) continue;
+    const name = prefectureOf(id.slice(3));
+    if (!name) continue;
+    const stats = result[name];
+    stats.visited += entry.visited;
+    stats.planned += entry.planned;
+    stats.trips.push(...entry.trips);
+    stats.visits.push(...entry.visits);
+  }
+  for (const stats of Object.values(result)) {
+    stats.visits.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  }
+  return result;
+}
+module.exports = { regions, popular, destinations, cities, japanDestination, matchesJapan, areaLabel, prefectures, prefectureOf, prefectureStats };

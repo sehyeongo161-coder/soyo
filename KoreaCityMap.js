@@ -4,9 +4,11 @@ import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, Field, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
 import JapanPicker from "./JapanPicker";
+import JapanMap from "./JapanMap";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { MotionPop, Sheet } from "./motion";
 
+const { prefectureStats, prefectureOf, prefectures, destinations } = require("./japan");
 const mapData = require("./koreaCitiesMap.json");
 const { isTripCompleted } = require("./model");
 const { REGION_GROUPS, regionGroupOf, citiesById, getCityVisits, provinces } = require("./footprints");
@@ -740,6 +742,8 @@ export default function KoreaCityMap({
   useEffect(() => () => { onEditingChange?.(false); }, [onEditingChange]);
   const { cities: tripCityStats, areas, overseas } = records;
   const foreign = province ? overseas.includes(province) : !!selection.foreign;
+  const japanMap = foreign && view === "일본 지도";
+  const japanStats = useMemo(() => foreign ? prefectureStats(tripCityStats) : null, [foreign, tripCityStats]);
   const domesticKeys = areas["기타"] ? [...provinces, "기타"] : provinces;
   const provinceCities = useMemo(() => mapData.cities.filter(c => c.province === province)
     .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId)
@@ -749,7 +753,7 @@ export default function KoreaCityMap({
     setEditingVisit(null);
     setChoosingCity(false);
     setHoveredId(null);
-    onSelection({ view, province: area, cityId, group, foreign: area ? overseas.includes(area) : foreign && view === "스티커북" });
+    onSelection({ view, province: area, cityId, group, foreign: area ? overseas.includes(area) : foreign });
   };
   const selectArea = area => {
     if (area === province) return choose(null);
@@ -785,6 +789,8 @@ export default function KoreaCityMap({
   const vbWidth = vbParts[2] || mapData.width;
 
   const japanCity = province === "일본" && selectedId !== "일본:일본" ? selectedId?.split(":")[1] : "";
+  const prefecture = prefectureOf(japanCity);
+  const prefectureSelected = prefectures.includes(japanCity);
   const selectedCity = citiesById.get(selectedId) || (province ? {
     id: selectedId, province, city: japanCity || province,
   } : null);
@@ -798,7 +804,8 @@ export default function KoreaCityMap({
     else choose(cityObj.province, cityObj.id);
   };
 
-  const selectedTripInfo = selectedId && selectedId !== "일본:일본" ? tripCityStats[selectedId] : areas[province];
+  const selectedTripInfo = prefectureSelected ? japanStats[prefecture]
+    : selectedId && selectedId !== "일본:일본" ? tripCityStats[selectedId] : areas[province];
   const selectedVisits = selectedTripInfo?.visits || [];
   const photos = useMemo(() => selectedTripInfo?.trips.flatMap(trip =>
     tripPhotos(trip).map(photo => ({ trip, id: photo.id }))) || [], [selectedTripInfo]);
@@ -1004,12 +1011,12 @@ export default function KoreaCityMap({
 
   // 하단 탭이 상세 카드의 버튼을 덮지 않도록 필요한 거리만 이동한다.
   useEffect(() => {
-    if (!province || fullscreen || Platform.OS !== "web") return;
+    if (!province || fullscreen || Platform.OS !== "web" || (japanMap && !isEditingSelected)) return;
     const frame = requestAnimationFrame(() => {
       cardRef.current?.scrollIntoView?.({block: "nearest", inline: "nearest"});
     });
     return () => cancelAnimationFrame(frame);
-  }, [province, selectedId, view, seq, fullscreen, isEditingSelected, choosingCity]);
+  }, [province, selectedId, view, seq, fullscreen, isEditingSelected, choosingCity, japanMap]);
 
   const openVisitEditor = (cityObj, targetVisit = null) => {
     setConfirmDeleteKey(null);
@@ -1100,7 +1107,16 @@ export default function KoreaCityMap({
           </TossPressable>
         </View>
 
-        {province === "일본" && !isEditingSelected && (
+        {prefectureSelected && !isEditingSelected && (
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
+            {destinations.filter(d => d.prefecture === prefecture).map(({city}) =>
+              <TossPressable key={city} onPress={() => choose("일본","일본:"+city)}
+                style={{backgroundColor:theme.surface,borderRadius:10,paddingHorizontal:10,minHeight:40,justifyContent:"center"}}>
+                <Text style={{color:theme.greenDark,fontWeight:"700"}}>{city}{tripCityStats["일본:"+city]?.visited?" ✓":""}</Text>
+              </TossPressable>)}
+          </View>
+        )}
+        {province === "일본" && !prefectureSelected && !isEditingSelected && (
           <JapanPicker stats={tripCityStats} value={japanCity}
             onSelect={city => choose("일본", "일본:" + (city || "일본"))}/>
         )}
@@ -1222,7 +1238,7 @@ export default function KoreaCityMap({
               >
                 <View style={{gap: 4}}>
                   <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.ink, fontVariant: ["tabular-nums"] }}>
-                    {!selectedId || selectedId === "일본:일본" ? v.city + " / " : ""}{formatVisitRange(v) || "날짜 미기록"}
+                    {!selectedId || selectedId === "일본:일본" || prefectureSelected ? v.city + " / " : ""}{formatVisitRange(v) || "날짜 미기록"}
                   </Text>
                   {Array.isArray(v.spots) && v.spots.length > 0 && (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 }}>
@@ -1584,7 +1600,7 @@ export default function KoreaCityMap({
               if (active) return;
               setEditingVisit(null);
               setChoosingCity(false);
-              onSelection({view:abroad?"스티커북":view,province:null,cityId:null,foreign:abroad,group:"전국"});
+              onSelection({view:"스티커북",province:null,cityId:null,foreign:abroad,group:"전국"});
             }}
             style={{flex:1,paddingVertical:10,alignItems:"center",borderBottomWidth:2,borderColor:active?theme.greenDark:theme.line}}>
             <Text style={{...sectionText,color:active?theme.greenDark:theme.inkSub}}>
@@ -1593,11 +1609,28 @@ export default function KoreaCityMap({
           </TossPressable>;
         })}
       </View>
-      {!foreign && <SegmentedControl options={["스티커북","지도"]} value={view} onChange={next => {
+      {foreign ? <SegmentedControl options={["스티커북","일본 지도"]} value={view} onChange={next => {
+        if (next === view) return;
+        setEditingVisit(null);
+        setChoosingCity(false);
+        const keep = province === "일본" && prefecture && next === "일본 지도";
+        onSelection({view:next,province:keep?"일본":null,cityId:keep?"일본:"+prefecture:null,foreign:true,group:"전국"});
+      }}/> : <SegmentedControl options={["스티커북","지도"]} value={view} onChange={next => {
         setHoveredId(null);
         onSelection({...selection,view:next});
       }}/>}
-      {view === "스티커북" || foreign ? (
+      {japanMap ? (
+        <JapanMap stats={japanStats} selected={prefecture} Viewport={InteractiveMapViewport}
+          marked={tripCityStats["일본:"+prefecture]?.visits.some(v => v.legacyCheck)}
+          onMark={onToggleVisited && ((id, options) => {
+            // 예정 기록이 있으면 기존 기록을 보존하고 별도 방문을 추가한다.
+            if (options.markOnly && getCityVisits(visitedCityMeta[id]).length) {
+              choose("일본", id);
+              openVisitEditor({ id });
+            } else onToggleVisited(id, options);
+          })}
+          onPick={name=>choose(name?"일본":null,name?"일본:"+name:null)}/>
+      ) : view === "스티커북" || foreign ? (
         <StampGrid keys={foreign ? overseas : domesticKeys} areas={areas} selected={province} onPick={selectArea}/>
       ) : <>
 

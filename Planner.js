@@ -1291,6 +1291,11 @@ function Planner() {
         }
         return [];
       };
+      // 지도에서 단순 색칠만 변경할 때 다른 기기에서 추가된 방문 기록은 보존한다.
+      if (typeof meta?.markOnly === "boolean") {
+        if (existingVisitsOf(prevMeta[cityId]).length || prev.includes(cityId) === meta.markOnly) return current;
+        return { ...current, visitedCities: meta.markOnly ? [...prev, cityId] : prev.filter(id => id !== cityId) };
+      }
       // 개별 방문 기록을 최신 상태(current) 기준으로 원자적으로 삭제한다.
       if (meta && typeof meta === "object" && typeof meta.removeVisitId === "string") {
         const currentVisits = existingVisitsOf(prevMeta[cityId]);
