@@ -63,12 +63,12 @@ function Airport() {
     <Circle cx={20} cy={32} r={3} fill={red}/>
   </G>;
 }
-export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOYO TRAVEL DIARY",brand}) {
+export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOYO TRAVEL DIARY",brand,standalone=false}) {
   const w=Math.min(width,540), k=w/390;
   return <View style={{width:w,height:184*k,alignSelf:"center"}} accessible accessibilityLabel={brand ? `${brand} - ${title}` : title}>
     <Svg width="100%" height="100%" viewBox="0 0 390 184">
       <Path d="M0 32Q2 19 15 20C21 2 47 6 48 21Q62 18 66 32ZM254 21Q254 13 265 13Q274 -2 286 12Q299 10 300 21ZM327 51Q336 32 355 39Q373 20 390 42V51Z" fill="#FFFDF5"/>
-      <Airport/>
+      {!standalone && <Airport/>}
       <G {...stroke}>
         <Path d="M134 47V30Q134 16 148 16H242Q256 16 256 30V47H249V31Q249 23 241 23H149Q141 23 141 31V47Z" fill={cream}/>
         <Rect x={153} y={13} width={84} height={12} rx={4} fill={ink}/>
@@ -95,7 +95,7 @@ export function Suitcase({width=390,title="우리의 여행일지",subtitle="SOY
     <View style={{position:"absolute",top:53*k,width:"100%",...center}}>
       {brand ? <Text style={{color:ink,fontSize:16*k,lineHeight:19*k,fontWeight:"700"}}>{brand}</Text>
         : <Text style={{...print,fontSize:12*k,letterSpacing:1.2*k}}>SOYO</Text>}
-      <Text numberOfLines={1} style={{...display,fontSize:32*k,lineHeight:43*k,marginTop:7*k,letterSpacing:-1.3*k}}>{title}</Text>
+      <Text numberOfLines={1} style={{...display,fontSize:(standalone?29:32)*k,lineHeight:43*k,marginTop:7*k,letterSpacing:-1.3*k}}>{title}</Text>
     </View>
     <View style={{position:"absolute",top:126*k,height:22*k,width:"100%",...center}}>
       <Text style={{...print,fontSize:10.5*k,letterSpacing:.35*k}}>{subtitle}</Text>
@@ -238,7 +238,7 @@ const STAMP = Array.from({ length: 101 }, (_, i) => {
   const wobble = hit > 0 && hit < 1 ? 1 - hit : 0;
   return { t: i / 100, aside, opacity: part(0, 80),
     scale: 1.9 - .9 * fall - .07 * Math.sin(hit * Math.PI * 2) * wobble - (1 - STAMP_SMALL) * aside,
-    tilt: -14 + 20 * fall - 12 * aside, shake: 7 * Math.sin(hit * Math.PI * 3) * wobble };
+    shake: 7 * Math.sin(hit * Math.PI * 3) * wobble };
 });
 
 // 표가 찍힌 뒤 여행 정보 옆으로 이동한다. 승선권은 기존 위치에 둔다.
@@ -266,7 +266,7 @@ function StampCard({ trip, from, small, style, children }) {
     {children}
     {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
       backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),
-      opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: at(f => f.tilt + "deg") }, { scale: at(f => f.scale) }] }}>
+      opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: "-6deg" }, { scale: at(f => f.scale) }] }}>
       <View style={{...row,justifyContent:!flight&&!ferry?"center":"space-between",height:ferry?27:34,paddingHorizontal:10,backgroundColor:flight ? yellow : c.mint,borderBottomWidth:2,borderColor:ink,borderTopLeftRadius:5,borderTopRightRadius:5}}>
         <Text numberOfLines={1} style={{fontSize:flight?19:ferry?16:24,lineHeight:ferry?21:30,fontWeight:"900",color:ink}}>{ferry ? "승선권" : flight ? "SOYO AIR" : "통행권"}</Text>
         {(flight||ferry)&&<Text numberOfLines={1} style={{...print,fontSize:small?11:13,letterSpacing:0}}>{flight ? "BOARDING PASS" : "SOYO"}</Text>}
