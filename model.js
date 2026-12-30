@@ -426,6 +426,19 @@ function removeSelectedItems(trip, day, ids) {
     ? { ...d, items: d.items.filter(item => !selected.has(item.id)) }
     : d) };
 }
+function formatTransferMinutes(value) {
+  const raw = String(value ?? "").trim();
+  if (!/^\d{1,4}(?:\s*[~-]\s*\d{1,4})?$/.test(raw)) return raw;
+  const parts = raw.split(/[~-]/).map(Number);
+  if (parts.every(n => n < 60)) return parts.join("~") + "분";
+  return parts.map(n => {
+    const hours = Math.floor(n / 60);
+    const minutes = n % 60;
+    if (!hours) return minutes + "분";
+    return hours + "시간" + (minutes ? " " + minutes + "분" : "");
+  }).join("~");
+}
+
 function sortItemsByTime(items) {
   const parseMin = (t) => {
     const m = String(t || "").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
@@ -532,4 +545,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

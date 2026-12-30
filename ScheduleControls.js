@@ -3,6 +3,7 @@ import { View, Text, TextInput, ScrollView, Pressable, Platform } from "react-na
 import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
 import { MotionPop, PageIn, TIME, reducedMotion, webTransition } from "./motion";
 import { CategoryGlyph, getCategoryStyle } from "./CategoryIcon";
+const { formatTransferMinutes } = require("./model");
 
 export const transportModes = ["도보", "자동차", "대중교통", "택시", "자전거", "기차", "항공"];
 
@@ -873,15 +874,15 @@ export function CategoryPicker({ options, value, onChange, field }) {
 }
 
 export function TransferRow({ from, to, transfer, onPress }) {
-  const label = transfer ? `${transfer.mode} ${transfer.minutes}분` : "이동 설정";
+  const label = transfer ? `${transfer.mode} ${formatTransferMinutes(transfer.minutes)}` : "이동 설정";
   const palette = transfer ? getCategoryStyle(transfer.mode) : null;
   return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 68, gap: 8 }}>
     <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#B1906A", minHeight: 32 }} />
     <TossPressable accessibilityRole="button" accessibilityLabel={`${from.place}에서 ${to.place} 이동 설정`} onPress={onPress}
       scaleTo={0.96} hoverBg="#F5EAD2" pressBg="#ECDEC0"
-      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, borderRadius: 10 }}>
+      style={{ flexShrink: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, borderRadius: 10 }}>
       {transfer ? <CategoryGlyph type={transfer.mode} size={21} /> : <Icon name="add" size={17} color="#67523D" />}
-      <Text style={{ fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#67523D" }}>{label}</Text>
+      <Text style={{ flexShrink: 1, fontSize: 12, fontWeight: transfer ? "600" : "500", color: palette ? palette.fg : "#67523D" }}>{label}</Text>
     </TossPressable>
   </View>;
 }

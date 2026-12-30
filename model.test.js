@@ -3,6 +3,14 @@ const test = require("node:test"),
 const { dated, offset, create, total, merge, reorderDay } = require("./model");
 const { routeFor } = require("./route");
 const { createInitialState } = require("./seed");
+test("transfer labels show hours and minutes for single values and ranges", () => {
+  const { formatTransferMinutes } = require("./model");
+  for (const [value, expected] of [
+    [59, "59분"], [60, "1시간"], [70, "1시간 10분"], ["80", "1시간 20분"],
+    [1440, "24시간"], ["10~20", "10~20분"], ["55~70", "55분~1시간 10분"],
+    ["80-120", "1시간 20분~2시간"],
+  ]) assert.equal(formatTransferMinutes(value), expected);
+});
 test("Japan lists all prefectures, searches by area, and accepts both Kitakyushu spellings", () => {
   const { destinations, cities, popular } = require("./japan");
   const { filterMunicipalities, resolveTripMunicipality } = require("./model");
