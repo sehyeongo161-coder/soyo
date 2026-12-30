@@ -3,6 +3,16 @@ const test = require("node:test"),
 const { dated, offset, create, total, merge, reorderDay } = require("./model");
 const { routeFor } = require("./route");
 const { createInitialState } = require("./seed");
+test("expense places fill empty titles and preserve custom details when changed or cleared", () => {
+  const { expenseWithPlace } = require("./model");
+  const values = {title:"", amount:"500", inputCurrency:"JPY", category:"식비", memo:"야식"};
+  const first = expenseWithPlace(values, "로손");
+  assert.equal(first.title, "로손");
+  assert.equal(expenseWithPlace(first, "세븐일레븐").title, "세븐일레븐");
+  const custom = {...first, title:"주먹밥"};
+  assert.deepEqual(expenseWithPlace(custom, "CU"), {...custom, expensePlace:"CU"});
+  assert.deepEqual(expenseWithPlace(custom, ""), {...custom, expensePlace:""});
+});
 test("home and lodging stay distinct without reclassifying legacy travel records", () => {
   const { savedPlaces, candidateFields, saveCandidate } = require("./model");
   const trip = { candidates: {} };

@@ -1386,7 +1386,7 @@ export function ExpensePanel({
                       {x.title}
                     </Text>
                     <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
-                      {[x.category, x.memo].filter(Boolean).join(" / ")}
+                      {[x.category, x.expensePlace !== x.title && x.expensePlace, x.memo].filter(Boolean).join(" / ")}
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-end", gap: 2 }}>

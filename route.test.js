@@ -38,7 +38,7 @@ test("route includes the same type as each numbered itinerary item",()=>{
  assert.deepEqual(routeFor(trip,0).map(x=>[x.n,x.type]),[[1,"카페"],[3,"식사"]]);
 });
 test("map badges keep order and the matching shared category glyph and palette",()=>{
- const types=["식사","카페","술집","관광","산책","집","숙소","이동","쇼핑","기타"];
+ const types=["식사","카페","술집","관광","산책","집","숙소","이동","편의점","쇼핑","기타"];
  const svgs=types.map(type=>categorySvg(type,19));
  assert.equal(new Set(svgs).size,types.length);
  types.forEach((type,i)=>{

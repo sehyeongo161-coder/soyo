@@ -33,6 +33,7 @@ function positionOf(x, y) {
 }
 
 function categoryType(category, mainCategory = category) {
+  if (/편의점|convenience[ _-]store|コンビニ/i.test(category)) return "편의점";
   if (/술집|주점|호프|이자카야|포장마차|와인바|칵테일바|맥주집|위스키바|맥주홀|펍|居酒屋|\b(?:bar|pub|izakaya|brewpub|beer garden|beer hall)\b/i.test(
     mainCategory.replace(/_/g, " ").replace(/\b(?:juice|salad|snack|sushi|coffee|dessert) bar\b/gi, "")
   )) return "술집";

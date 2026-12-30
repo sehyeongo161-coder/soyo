@@ -251,6 +251,13 @@ test("category matching excludes history, regions and barber shops",()=>{
    assert.equal(normalizeGooglePlace({types:[type]}).type,"교통");
  assert.equal(normalizeGooglePlace({types:['ferry_terminal']}).type,'교통');
 });
+test("convenience stores take priority over general shopping and food types",()=>{
+ const {normalizeGooglePlace}=require("./placeResult");
+ assert.equal(normalizePlace({category:"쇼핑,유통>편의점"}).type,"편의점");
+ assert.equal(normalizeGooglePlace({types:["convenience_store","food","store"]}).type,"편의점");
+ assert.equal(normalizePlace({category:"コンビニ"}).type,"편의점");
+ assert.equal(normalizePlace({category:"department_store"}).type,"쇼핑");
+});
 test("pub categories are distinct from restaurants and non-alcoholic bars",()=>{
  const {normalizeGooglePlace}=require("./placeResult");
  for(const category of ["음식점>술집>호프,요리주점","일식>이자카야","펍","와인바","bar","pub","居酒屋"])

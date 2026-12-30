@@ -49,7 +49,7 @@ const {
   foreignToKrw,
   formatForeignMoney,
   formatRateLabel,
-  placeSearchProvider,
+  placeSearchProvider, expenseWithPlace,
   placeCategoryOrder, savedPlaces, candidateFields, placeChanges, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems
 } = require("./model");
@@ -85,7 +85,7 @@ async function saveLocal(state) {
 }
 const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
-const kinds = ["집", "숙소", "교통", "관광", "산책", "카페", "식사", "술집", "쇼핑", "기타"];
+const kinds = ["집", "숙소", "교통", "관광", "산책", "카페", "식사", "술집", "편의점", "쇼핑", "기타"];
 const row = {
   flexDirection: "row",
   alignItems: "center",
@@ -853,7 +853,7 @@ function Planner() {
         places: a
       }
     });
-    const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : undefined]];
+    const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : cost ? "expenseTitle" : undefined]];
     const currency = cost ? tripCurrency(t) : null;
     const localOpt = currency ? `${currency.code} (${currency.symbol})` : "";
     const krwOpt = "KRW (원)";
@@ -993,6 +993,12 @@ function Planner() {
   const useSaved = c => {
     const pickerMode = placePicker?.mode || "add";
     showPlaces(null);
+    if (pickerMode === "expense") {
+      F(cur => cur && cur.save === form?.save ? {
+        ...cur, values: expenseWithPlace(cur.values, c.name)
+      } : cur);
+      return;
+    }
     const { memo, ...patchPlace } = candidateFields(c);
     if (pickerMode === "save") {
       candidateForm(null, { ...patchPlace, memo }, patchPlace.manualPlace);
@@ -1744,6 +1750,12 @@ function Planner() {
             }}>
                     <View style={space}>
                       <Text style={txt(13, "600", theme.inkSub)}>{title}</Text>
+                      {type === "expenseTitle" && <TossPressable
+                        onPress={() => showPlaces({ mode: "expense" })}
+                        style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:44,paddingHorizontal:10,borderRadius:12,backgroundColor:theme.greenSoft}}>
+                        <Icon name="map-pin" size={16} color={theme.greenDark}/>
+                        <Text style={txt(13,"700",theme.greenDark)}>{form.values.expensePlace ? "장소 변경" : "장소 선택"}</Text>
+                      </TossPressable>}
                       {type === "place" && <Pressable accessibilityRole="checkbox" accessibilityLabel="장소 직접 입력" accessibilityState={{ checked: !!form.manualPlace }}
                         onPress={() => F(cur => ({ ...cur, manualPlace: !cur.manualPlace, values: { ...cur.values, manualPlace: !cur.manualPlace } }))}
                         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 4 }}>
@@ -1760,6 +1772,14 @@ function Planner() {
               </TossPressable> : type === "day" ? <DayField dates={dayDates} value={form.values[k]} onChange={change} /> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
               Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <Field accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? () => { const msg = form.save(form.values); if (msg) E(msg); else F(null); } : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={type === "multi" ? { minHeight: 105 } : undefined} />}
                     {type === "place" && form.manualPlace && valid(form.initial.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
+                    {type === "expenseTitle" && !!form.values.expensePlace && <View style={space}>
+                      <Text style={{...txt(13,"600",theme.greenDark),flex:1}}>{form.values.expensePlace}</Text>
+                      <TossPressable accessibilityLabel="지출 장소 해제" onPress={() => F(cur => cur ? {
+                        ...cur, values: expenseWithPlace(cur.values, "")
+                      } : cur)} style={{minHeight:44,minWidth:44,justifyContent:"center",alignItems:"center"}}>
+                        <Text style={muted}>해제</Text>
+                      </TossPressable>
+                    </View>}
                     {k === "amount" && (() => {
                       const cur = tripCurrency(t);
                       const raw = Number(String(form.values.amount ?? "").replace(/,/g, "").trim());

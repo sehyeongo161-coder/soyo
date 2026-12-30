@@ -6,6 +6,7 @@ const PALETTE = {
   식사: tone("#FFE1D7", coral), 카페: tone("#F6E7D2", mint),
   술집: tone("#FFF0CC", "#FFB736"),
   집: tone("#FFE8DC", coral),
+  편의점: tone("#DDF3EA", mint),
   관광: tone("#DDF4F5", blue), 산책: tone("#E6F3CF", "#B4D772"),
   숙소: tone("#F0E9FB", lilac), 이동: tone("#D5EEE5", mint),
   쇼핑: tone("#FFE2E6", "#FFABAE"), 기타: tone("#FFEEBE", gold),
@@ -65,6 +66,10 @@ function glyphParts(type, inverted = false) {
     case "자동차":
       return [path("M3 12L6 6H14L19 12", blue), path("M11 6V12"),
         path("M2 11H18Q22 11 22 15V17H2Z", a), ...wheels, path("M9 4H14", coral, 2)];
+    case "편의점":
+      return [box(3, 7, 18, 14, 1, glass), box(6, 13, 6, 5, 0.6, blue),
+        path("M15 21V13H18V21", gold), path("M2 8L4 3H20L22 8V10H2Z", a),
+        path("M3 7H21", coral, 2)];
     case "쇼핑":
       return [path("M4 8H20L21 21H3Z", a), path("M8 11V7A4 4 0 0 1 16 7V11"),
         path("M6 17H18", "none", 1.3)];

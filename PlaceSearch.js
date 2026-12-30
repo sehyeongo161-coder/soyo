@@ -13,7 +13,7 @@ import { PageIn, Sheet, TabIndicator, TIME, webTransition } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
-const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "술집", "산책", "집", "숙소", "쇼핑", "교통", "이동", "기타"];
+const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "술집", "산책", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
 
 const row = {
   flexDirection: "row",
@@ -45,7 +45,8 @@ export default function PlaceSearch({
   const [resultSeq, setResultSeq] = useState(0);
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
-  const [tab, T] = useState("검색");
+  const expense = mode === "expense";
+  const [tab, T] = useState(expense ? "일정" : "검색");
   const [tabSpots, setTabSpots] = useState({});
   const [savedQuery, setSavedQuery] = useState("");
   const [savedCategory, setSavedCategory] = useState("전체");
@@ -132,7 +133,13 @@ export default function PlaceSearch({
     }
   }
 
-  const savedMatches = saved.filter((x) => {
+  const schedule = tab === "일정" ? trip.days.flatMap((d, i) =>
+    d.items.filter(x => x.place?.trim()).map(x => ({
+      ...x, name: x.place, dayIndex: i,
+      category: [`${i + 1}일차`, x.time, x.type].filter(Boolean).join(" · "),
+    }))
+  ).sort((a, b) => Number(b.dayIndex === day) - Number(a.dayIndex === day)) : [];
+  const savedMatches = (tab === "일정" ? schedule : saved).filter((x) => {
     const q = savedQuery.trim().toLocaleLowerCase();
     if (!q) return true;
     return [x.name, x.type, x.address, x.memo].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
@@ -197,7 +204,7 @@ export default function PlaceSearch({
                   letterSpacing: -0.4,
                 }}
               >
-                {isEdit ? "장소 변경" : isSave ? "장소 저장" : `${day + 1}일차 장소 추가`}
+                {expense ? "지출 장소 선택" : isEdit ? "장소 변경" : isSave ? "장소 저장" : `${day + 1}일차 장소 추가`}
               </Text>
               {isEdit && <Text style={caption}>기존 메모는 유지됩니다.</Text>}
             </View>
@@ -217,7 +224,7 @@ export default function PlaceSearch({
             </TossPressable>
           </View>
 
-          {!isSave && (saved.length > 0 || tab === "저장한 장소") && (
+          {!isSave && (expense || saved.length > 0 || tab === "저장한 장소") && (
             <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line, position: "relative" }}>
               {activeTabSpot && (
                 <TabIndicator
@@ -226,7 +233,7 @@ export default function PlaceSearch({
                   style={{ left: 0, bottom: -1, height: 2, backgroundColor: theme.greenDark }}
                 />
               )}
-              {["검색", "저장한 장소"].map((x) => {
+              {(expense ? ["일정", "저장한 장소", "검색"] : ["검색", "저장한 장소"]).map((x) => {
                 const active = tab === x;
                 return (
                   <View
@@ -242,7 +249,7 @@ export default function PlaceSearch({
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                       scaleTo={0.97}
-                      onPress={() => T(x)}
+                      onPress={() => { if (expense && x !== tab) setSavedQuery(""); T(x); }}
                       style={{
                         minHeight: 44,
                         justifyContent: "center",
@@ -481,7 +488,7 @@ export default function PlaceSearch({
                               {x.name || "이름 없는 장소"}
                             </Text>
                             {!!x.address && <Text numberOfLines={1} style={caption}>{x.address}</Text>}
-                            {!x.position && (
+                            {!expense && !x.position && (
                               <Text style={{ ...caption, color: theme.warn }}>
                                 지도 위치 없음
                               </Text>
@@ -498,7 +505,7 @@ export default function PlaceSearch({
                             }}
                           >
                             <Icon
-                              name={isEdit ? "check" : "plus"}
+                              name={isEdit || expense ? "check" : "plus"}
                               size={18}
                               color={theme.greenDark}
                             />
@@ -553,7 +560,7 @@ export default function PlaceSearch({
                       {x.category || x.type}
                     </Text>
                     {!!x.address && <Text style={caption}>{x.address}</Text>}
-                    {!x.position && (
+                    {!expense && !x.position && (
                       <Text style={{ ...caption, color: theme.warn }}>
                         지도 위치 없음
                       </Text>
@@ -570,7 +577,7 @@ export default function PlaceSearch({
                     }}
                   >
                     <Icon
-                      name={isEdit ? "check" : "plus"}
+                      name={isEdit || expense ? "check" : "plus"}
                       size={18}
                       color={theme.greenDark}
                     />
@@ -592,10 +599,11 @@ export default function PlaceSearch({
               </View>
             ))}
 
-            {items.length === 0 && (tab === "저장한 장소" || (!!result && !loading && !error)) && (
+            {items.length === 0 && (tab !== "검색" || (!!result && !loading && !error)) && (
               <View style={{ alignItems: "center", gap: 8, paddingVertical: 24 }}>
                 <Text style={{ fontSize: 14, fontWeight: "700", color: theme.inkSub }}>
-                  {tab === "저장한 장소" && !saved.length ? "아직 저장한 장소가 없어요" : "검색 결과가 없어요"}
+                  {tab === "일정" && !schedule.length ? "일정에 장소가 없어요. 저장한 장소나 검색에서 골라 보세요." :
+                    tab === "저장한 장소" && !saved.length ? "아직 저장한 장소가 없어요" : "검색 결과가 없어요"}
                 </Text>
                 {tab === "저장한 장소" && saved.length > 0 && (
                   <TossButton small title="저장한 장소 모두 보기" onPress={() => { setSavedQuery(""); setSavedCategory("전체"); }} />
@@ -605,13 +613,13 @@ export default function PlaceSearch({
             </PageIn>
           </ScrollView>
 
-          <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
+          {!expense && <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
             <TossButton
               title="직접 입력"
               icon="edit-2"
               onPress={manual}
             />
-          </View>
+          </View>}
     </Sheet>
   );
 }
