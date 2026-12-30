@@ -79,21 +79,21 @@ function Car() {
   return <Svg width="100%" height="100%" viewBox="0 0 240 192">
     <Defs>
       <LinearGradient id="sonataMetal" x1="0%" y1="0%" x2="0%" y2="100%">
-        <Stop offset="0" stopColor="#D1D1CF"/>
-        <Stop offset=".12" stopColor="#858589"/>
-        <Stop offset=".35" stopColor="#C0C1C2"/>
-        <Stop offset=".41" stopColor="#89898B"/>
-        <Stop offset=".53" stopColor="#696A6E"/>
-        <Stop offset=".69" stopColor="#A4A5A7"/>
-        <Stop offset=".75" stopColor="#CACAC9"/>
-        <Stop offset=".83" stopColor="#939496"/>
-        <Stop offset="1" stopColor="#646569"/>
+        <Stop offset="0" stopColor="#A6A6A9"/>
+        <Stop offset=".12" stopColor="#67686D"/>
+        <Stop offset=".35" stopColor="#999BA0"/>
+        <Stop offset=".43" stopColor="#797A80"/>
+        <Stop offset=".53" stopColor="#51535A"/>
+        <Stop offset=".70" stopColor="#808186"/>
+        <Stop offset=".75" stopColor="#97989C"/>
+        <Stop offset=".83" stopColor="#76777C"/>
+        <Stop offset="1" stopColor="#515258"/>
       </LinearGradient>
       <LinearGradient id="sonataReflection" x1="0%" y1="0%" x2="100%" y2="0%">
         <Stop offset="0" stopColor={white} stopOpacity=".08"/>
         <Stop offset=".24" stopColor={white}/>
-        <Stop offset=".61" stopColor={white} stopOpacity=".18"/>
-        <Stop offset=".88" stopColor={white} stopOpacity=".8"/>
+        <Stop offset=".48" stopColor={white} stopOpacity=".08"/>
+        <Stop offset=".88" stopColor={white} stopOpacity=".6"/>
         <Stop offset="1" stopColor={white} stopOpacity="0"/>
       </LinearGradient>
     </Defs>
@@ -103,15 +103,19 @@ function Car() {
         <Rect x={x} y={144} width={36} height={37} rx={8} fill="#29272A"/>
         <Path d={`M${x+10} 158v19m13-19v19`} stroke="#414045" strokeWidth={2}/>
       </G>)}
-      <Path d="M24 76L13 72Q5 70 8 62Q10 56 24 57Q30 57 31 66H209Q210 57 216 57Q230 56 232 62Q235 70 227 72L216 76Z" fill="#999999"/>
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d="M26 76L12 73Q4 71 7 62Q9 55 24 56Q31 56 32 67Z" fill="#686A70"/>
+        <Path d="M25 71L13 69Q8 68 11 63Q13 59 24 60Q28 60 28 65Z" fill="#99B6C6" stroke="none"/>
+        <Path d="M12 68L19 60H25L17 70Z" fill="#EDF7FB" stroke="none"/>
+      </G>)}
       <Path d="M23 161H217L209 136H31Z" fill="#302F33"/>
       <Path d="M17 143Q14 119 21 82Q22 74 31 64L44 27Q47 18 58 17Q120 10 182 17Q193 18 196 27L209 64Q218 74 219 82Q226 119 223 143Q221 158 214 158H207L199 151H41L33 158H26Q19 158 17 143Z" fill="url(#sonataMetal)"/>
       <G fill="url(#sonataReflection)" stroke="none">
         <Path d="M39 46L46 26Q48 20 60 19Q120 12 181 19L192 24Q122 18 60 24Q50 25 39 46Z"/>
         <Path d="M25 76Q30 65 43 64Q120 58 199 65Q209 66 215 76Q205 69 192 70Q112 65 45 70Q31 70 25 76Z"/>
-        <Path d="M20 108Q38 122 120 120Q201 122 220 108L219 115Q196 129 120 126Q44 129 21 115Z"/>
+        <Path d="M20 108Q38 122 120 120Q201 122 220 108L219 112Q196 125 120 123Q44 125 21 112Z"/>
       </G>
-      <Path d="M112 19L117 7Q120 3 123 7L128 19Z" fill="#929090"/>
+      <Path d="M113 18L117 11Q120 8 123 11L127 18Z" fill="#77787D" strokeWidth={2.5}/>
       <Path d="M39 61L49 33Q50 29 56 29Q120 25 184 29Q190 29 191 33L201 61Q120 58 39 61Z" fill="#405970"/>
       <Path d="M63 58L97 29H111L77 58ZM81 58L115 29H121L87 58Z" fill="#64849D" stroke="none"/>
       <Path d="M55 145H185" fill="none" stroke="#CFCECC" strokeWidth={2.5}/>
