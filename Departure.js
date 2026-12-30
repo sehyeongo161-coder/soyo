@@ -1,0 +1,194 @@
+import React, { useEffect, useState } from "react";
+import { Animated, Easing, Platform, Text, View } from "react-native";
+import Svg, { G, Path, Rect, Circle, Ellipse, Defs, LinearGradient, Stop } from "react-native-svg";
+import { reducedMotion } from "./motion";
+
+const ink = "#382D28", white = "#FFFEFA", gold = "#FFCA37", mint = "#68D3B4";
+const outline = { stroke: ink, strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" };
+const roman = {
+  구례:"Gurye", 하동:"Hadong", 곡성:"Gokseong", 무주:"Muju", 진안:"Jinan", 순창:"Sunchang", 남원:"Namwon",
+  서울:"Seoul", 부산:"Busan", 대구:"Daegu", 대전:"Daejeon", 광주:"Gwangju", 울산:"Ulsan", 인천:"Incheon",
+  세종:"Sejong", 전주:"Jeonju", 여수:"Yeosu", 순천:"Suncheon", 광양:"Gwangyang", 목포:"Mokpo", 담양:"Damyang",
+  강릉:"Gangneung", 속초:"Sokcho", 경주:"Gyeongju", 포항:"Pohang", 춘천:"Chuncheon", 양양:"Yangyang",
+  수원:"Suwon", 가평:"Gapyeong", 대천:"Daecheon", 보령:"Boryeong", 군산:"Gunsan", 익산:"Iksan", 완주:"Wanju",
+  경기:"Gyeonggi", 강원:"Gangwon", 충북:"Chungbuk", 충남:"Chungnam", 전북:"Jeonbuk", 전남:"Jeonnam", 경북:"Gyeongbuk", 경남:"Gyeongnam",
+};
+const range = n => Array.from({length:n}, (_,i)=>i);
+const center = (x,y) => ({position:"absolute",left:"50%",marginLeft:x,top:y});
+
+function Landscape({ flight }) {
+  return <>
+    <Defs>
+      <LinearGradient id="departureSky" x1="0%" y1="0%" x2="0%" y2="100%">
+        <Stop offset="0" stopColor="#59B9F9"/><Stop offset="1" stopColor="#D7F6FF"/>
+      </LinearGradient>
+    </Defs>
+    <Rect x={-340} width={1000} height={180} fill="url(#departureSky)"/>
+    <Path fill={white} d="M-20 36Q-12 27 0 29Q5 17 19 22C28 4 55 9 57 24Q70 20 76 30Q90 30 92 36Z M210 26Q213 21 222 21Q232 10 242 21Q252 20 256 26Z M264 65Q270 56 281 59Q288 46 301 53Q314 35 334 57L366 65Z"/>
+    <G transform={flight?"translate(0 55) scale(1 .68)":"translate(0 0)"}>
+      <Path d="M-340 60L-145 35L-20 76Q16 68 40 53T85 53L137 84Q165 60 181 68Q211 46 226 50Q274 1 316 40L417 79L660 30V180H-340Z" fill="#609CB3"/>
+      <Path d="M-340 74L-65 80L0 48Q12 44 33 58T86 74L137 94Q163 65 194 77L246 53Q260 52 268 58Q288 37 309 48L435 85L660 42V180H-340Z" fill={flight?"#5190AB":"#357C68"}/>
+      {!flight && <Path d="M-340 64L-100 48L-5 79Q14 63 33 77Q45 68 64 92Q84 84 98 93Q125 77 146 96Q172 78 194 92Q222 71 255 77Q284 53 300 70Q316 52 347 68L660 39V180H-340Z" fill="#69AA5E"/>}
+    </G>
+  </>;
+}
+
+function Gate() {
+  return <G {...outline}>
+    <Path fill="#C9CFD2" d="M-110 132L54 121V127L-110 151ZM430 132L266 121V127L430 151Z"/>
+    {[42,120,200,278].map(x=><G key={x} transform={`translate(${x} 0)`}>
+      <Rect x={-5} y={75} width={10} height={56} fill="#E7D9C4"/>
+      <Path d="M-5 77H5V91L-5 87Z" fill="#998B83" stroke="none"/>
+      <Rect x={-13} y={106} width={26} height={34} rx={3} fill="#F9F4DC"/>
+      <Rect x={-11} y={110} width={22} height={18} rx={1} fill="#5494B8"/>
+      <Path d="M-10 111H2L-10 123Z" fill="#99DFF6" stroke="none"/>
+      <Path d="M2 111V127M-11 128H11" fill="none"/>
+      <Path d="M-15 143L-12 130H12L15 143Z" fill={gold}/>
+      <Path d="M-11 139L-5 133M-2 139L4 133M7 139L11 135" strokeWidth={3.2}/>
+    </G>)}
+    <Path d="M5 68H315L294 85H26Z" fill="#B8A99C"/>
+    <Path d="M28 72L41 84M113 72L119 84M207 72L201 84M292 72L279 84" stroke="#887469"/>
+    <Rect x={4} y={60} width={312} height={12} rx={2} fill="#FCF3DF"/>
+    <Path d="M6 69H314" stroke="#DFCFB7" strokeWidth={3}/>
+    {[81,160,239].map(x=><G key={x} transform={`translate(${x} 79)`}>
+      <Rect x={-11} y={-6} width={22} height={13} rx={1.6} fill="#13222D"/>
+      {x===160?<Path d="M0 -4V4M-4 0L0 4L4 0" fill="none" stroke="#42F68C" strokeWidth={2.5}/>:
+        <Path d="M-4 -3L4 4M4 -3L-4 4" stroke="#FF5446" strokeWidth={2.5}/>}
+    </G>)}
+    <Rect x={108} y={16} width={104} height={44} rx={4} fill="#00794D"/>
+    <Rect x={110.5} y={18.5} width={99} height={39} rx={2.5} fill="none" stroke={white} strokeWidth={1.2}/>
+  </G>;
+}
+
+function Road() {
+  return <>
+    <Path fill="#478C48" d="M-340 89H-35Q-27 73-12 89Q2 74 18 89Q28 76 45 91Q67 80 74 97Q89 83 102 101Q118 87 130 105Q149 88 154 102Q175 90 189 104Q203 86 222 97Q238 79 253 90Q268 76 280 87Q295 68 304 84Q320 67 336 80L660 86V133H-340Z"/>
+    <Path fill="#85BD54" d="M-340 108H-14Q1 90 16 105Q31 95 48 116Q58 101 72 112Q87 103 95 117Q109 104 120 118Q137 107 145 115Q159 106 171 116Q187 104 209 113Q230 96 245 111Q268 91 280 108Q291 86 308 101Q324 83 340 100L660 93V134H-340Z"/>
+    <Path d="M-10 109L44 119M-10 114L44 122M330 109L276 119M330 114L276 122" stroke="#385B38" strokeWidth={1.4}/>
+    <Path fill="#ACA7B1" d="M-340 141L55 121H265L660 141V180H-340Z"/>
+    <Path fill="#86808E" d="M-340 143L38 125H282L660 143V180H-340Z"/>
+    <Path d="M-90 180L46 125M410 180L274 125M56 180L133 124M264 180L187 124" stroke={white} strokeWidth={5} fill="none"/>
+    <Path d="M58 180L134 124M262 180L186 124" stroke="#39B2FF" strokeWidth={3} fill="none"/>
+    <Path d="M160 180V166M160 156V149M16 178L34 166M47 157L58 149M304 178L286 166M273 157L262 149" stroke={white} strokeWidth={4}/>
+    <Path d="M-1 126V143M19 122V136M321 126V143M301 122V136" stroke={ink} strokeWidth={3}/>
+    <Gate/>
+  </>;
+}
+
+function Car() {
+  return <Svg width="100%" height="100%" viewBox="0 0 80 70">
+    <Ellipse cx={40} cy={65} rx={39} ry={4} fill={ink} opacity={.36}/>
+    <G {...outline} strokeWidth={2.2}>
+      {[7,58].map(x=><Rect key={x} x={x} y={49} width={15} height={17} rx={4} fill="#34333E"/>)}
+      <Path d="M4 49V38Q4 33 10 29L16 12Q18 5 27 5H53Q62 5 64 12L70 29Q76 33 76 38V49Q76 57 69 57H11Q4 57 4 49Z" fill={gold}/>
+      <Path d="M16 29L22 14Q23 11 28 11H52Q57 11 58 14L64 29Z" fill="#719BB6"/>
+      <Path d="M21 28Q21 18 29 18Q37 18 37 28M43 28Q43 18 51 18Q59 18 59 28" fill="#37455D" stroke="none"/>
+      <Path d="M8 50H72" stroke="#E59324" strokeWidth={5}/>
+      {[8,57].map(x=><Rect key={x} x={x} y={34} width={15} height={10} rx={4} fill="#FF5642"/>)}
+      <Rect x={27} y={45} width={26} height={9} rx={2} fill={white}/>
+      <Path d="M36 36H44" strokeWidth={3}/>
+    </G>
+  </Svg>;
+}
+
+function Airport() {
+  return <>
+    <Rect x={-340} y={124} width={1000} height={56} fill="#9BC752"/>
+    <Rect x={-340} y={136} width={1000} height={36} fill="#807D90"/>
+    <Path d="M-340 136H660M-340 170H660" stroke={white} strokeWidth={2}/>
+    <Path d="M-340 151H660" stroke={white} strokeWidth={2} strokeDasharray="32 20"/>
+    {range(5).map(i=><Path key={i} d={`M${54-i*6} ${141+i*5}h40l-3 3h-40Z`} fill={white}/>)}
+    <G {...outline} strokeWidth={1.2}>
+      <Path d="M-340 105H18Q70 71 135 102T260 105H660V130H-340Z" fill="#3C83AF"/>
+      <Path d="M-340 115H660M-340 121H660M27 104H138M52 98H120" stroke="#9AD7ED" strokeWidth={.8}/>
+      <Path d={range(49).map(i=>`M${i*10-80} ${i>=11&&i<21?96:110}V129`).join("")} stroke="#AFE1F1" strokeWidth={.8}/>
+      <Path d="M-340 100H18Q70 66 135 97T260 100H660V106H260Q200 134 135 103T18 106H-340Z" fill={white}/>
+      <Path d="M-340 130H660" strokeWidth={2}/>
+      {[60,181].map(x=><G key={x} transform={`translate(${x} 109)`}>
+        <Path d="M2 19V7H35V19M14 19V7" fill="none" strokeWidth={2}/>
+        <Rect y={4} width={36} height={7} fill="#DACFC1"/>
+        <Path d="M4 5V10M9 5V10M14 5V10M19 5V10M24 5V10" stroke="#998E86"/>
+        <Rect x={30} y={2} width={8} height={10} rx={1} fill="#F2E9DB"/>
+        <Path d="M38 16V21M59 16V21M55 16V21" strokeWidth={2}/>
+        <Path d="M69 13L78 0H84L81 15" fill={mint}/>
+        <Path d="M28 15Q29 10 38 10H85Q77 18 69 18H38Q29 18 28 15Z" fill={white}/>
+        <Path d="M36 13H65" strokeDasharray="1 2"/>
+        <Path d="M49 15L65 13L72 14L55 18Z" fill="#B2B9CA"/>
+      </G>)}
+      <G transform="translate(29 0)" strokeWidth={1.6}>
+        <Path d="M0 10V43M-8 21V38M7 16V35"/>
+        <Path d="M-7 58H7L11 130H-11Z" fill="#F9F0DA"/>
+        <Path d="M3 59H7L11 129H5Z" stroke="none" fill="#A6B1BB"/>
+        <Path d="M-19 39H19L12 57H-12Z" fill="#4993C6"/>
+        <Path d="M-15 43H15M-12 51H12" stroke="#B9E8FA"/>
+        <Path d="M-10 40L-7 55M0 40V55M10 40L7 55"/>
+        <Path d="M-20 40V34Q0 28 20 34V40ZM-14 56H14L9 62H-9Z" fill={white}/>
+        <Rect x={-10} y={26} width={20} height={6} rx={2} fill="#E7D6BE"/>
+      </G>
+      {range(17).map(i=><Circle key={i} cx={i*36-110} cy={173} r={2.6} fill={gold}/>)}
+    </G>
+  </>;
+}
+
+function Airliner() {
+  return <Svg width="100%" height="100%" viewBox="0 0 188 64">
+    <G {...outline}>
+      <Path d="M83 32L54 11H64L115 32" fill="#CBD6E3"/>
+      <Path d="M24 35L6 4H19L49 32" fill={mint}/>
+      <Path d="M82 42V56M89 42V56M159 41V56" strokeWidth={2}/>
+      {[80,88,159].map(x=><Circle key={x} cx={x} cy={56} r={3.4} fill="#4E4D5A"/>)}
+      <Path d="M11 30L154 24Q169 23 175 30Q194 40 171 44Q135 49 58 45Q28 43 11 30Z" fill={white}/>
+      <Path d="M32 38Q93 43 180 37Q183 45 115 45Q50 46 32 38Z" fill="#DCE1ED" stroke="none"/>
+      <Path d="M27 36Q74 41 162 34" stroke={gold} strokeWidth={2.4} fill="none"/>
+      <Path d="M42 33L150 29" strokeWidth={2} strokeDasharray="0.5 3.7"/>
+      <Path d="M164 28L171 28L176 32L165 32Z" fill="#415D79"/>
+      <Path d="M39 36L10 24H3L19 36ZM86 37L44 51H62L123 37Z" fill="#B9C6D9"/>
+      <Path d="M95 41L111 40V52H96Q91 46 95 41Z" fill={white}/>
+      <Ellipse cx={111} cy={46} rx={4} ry={6} fill="#4F637B"/>
+    </G>
+  </Svg>;
+}
+
+// All moving parts use the same 180-unit vertical canvas. Keep the key features
+// in the centre on wide cards and extend the landscape to the edges.
+export function Departure({ flight, sign, height }) {
+  const [width,setWidth] = useState(0);
+  const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
+  const ready = width>0;
+  useEffect(()=>{
+    if (!ready || reducedMotion()) { if (ready) progress.setValue(1); return; }
+    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:1800,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
+    motion.start();
+    return ()=>motion.stop();
+  },[ready,progress,flight]);
+  const k = height/180;
+  const step = (inputRange,outputRange)=>progress.interpolate({inputRange,outputRange,extrapolate:"clamp"});
+  const run = [0,.24,.46,.61,.74,.88,1];
+  const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,width*.05,width*.14,width*.17]);
+  const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
+  return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
+    style={{height,backgroundColor:"#91D7FF",overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9}}>
+    <Svg width="100%" height={height} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" style={{position:"absolute"}}>
+      <Landscape flight={flight}/>
+      {flight?<Airport/>:<Road/>}
+    </Svg>
+    {flight ? ready && <>
+      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.26,.24]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.9,.79,.74])}]}]}>
+        <Svg width={134*k} height={9*k}><Ellipse cx={67*k} cy={4*k} rx={66*k} ry={4*k} fill={ink}/></Svg>
+      </Animated.View>
+      <Animated.View style={[center(-94*k,96*k),{width:188*k,height:64*k,transform:[
+        {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-30*k,-66*k,-76*k])},
+        {rotate:step(run,["0deg","0deg","0deg","-9deg","-16deg","-17deg","-15deg"])},
+      ]}]}><Airliner/></Animated.View>
+    </> : <>
+      <View style={[center(-47*k,19*k),{width:94*k,height:38*k,alignItems:"center",justifyContent:"center"}]}>
+        <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
+        {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
+      </View>
+      <Animated.View style={[center(-40*k,0),{width:80*k,height:70*k,transform:[
+        {translateY:step([0,.24,.5,.8,1],[210*k,132*k,113*k,104*k,102*k])},
+        {scale:step([0,.24,.5,.8,1],[1.55,1.1,.82,.68,.63])},
+      ]}]}><Car/></Animated.View>
+    </>}
+  </View>;
+}
