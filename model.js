@@ -432,9 +432,36 @@ function scheduleItem(items, item, original) {
 }
 function appendItineraryItem(days, target, item) {
   if (!Number.isInteger(target) || target < 0 || target >= days.length) return days;
+  // 추가 버튼이 연달아 눌려도 같은 일정은 한 번만 넣는다.
+  if (item.id && days.some(d => d.items.some(x => x.id === item.id))) return days;
   return days.map((d, i) => {
     if (i !== target) return d;
     return { ...d, items: scheduleItem(d.items, item) };
+  });
+}
+// 일정을 고치면서 필요하면 다른 일차로 옮긴다. 원래 날에서 빼는 일과 새 날에 넣는 일을 한 번에 한다.
+function updateItineraryItem(days, source, target, item) {
+  const original = days[source]?.items.find(x => x.id === item.id);
+  if (!original || !days[target]) return days;
+  if (source === target)
+    return days.map((d, i) => i === source ? { ...d, items: scheduleItem(d.items, item, original) } : d);
+  // 이동 정보는 두 일정이 같은 날에 모이면 따라가고, 아니면 되돌릴 때 다시 쓰도록 원래 날에 둔다.
+  const there = new Set(days[target].items.map(x => x.id));
+  const pair = v => v.fromId + "|" + v.toId;
+  const follows = v => (v?.fromId === item.id && there.has(v.toId)) || (v?.toId === item.id && there.has(v.fromId));
+  const legs = new Map();
+  for (const i of [source, ...days.keys()])
+    if (i !== target) for (const v of days[i].transfers || []) if (follows(v) && !legs.has(pair(v))) legs.set(pair(v), v);
+  return days.map((d, i) => {
+    const next = { ...d };
+    if (i === source) next.items = d.items.filter(x => x.id !== item.id);
+    // 기기 간 병합으로 옮길 날에 같은 일정이 이미 있으면 하나로 합친다.
+    if (i === target) next.items = scheduleItem(d.items, item, d.items.find(x => x.id === item.id));
+    if (legs.size && (i === target || d.transfers?.some(follows)))
+      next.transfers = i === target
+        ? [...(d.transfers || []).filter(v => !legs.has(pair(v))), ...legs.values()]
+        : d.transfers.filter(v => !follows(v));
+    return i === source || i === target || next.transfers !== d.transfers ? next : d;
   });
 }
 
@@ -495,4 +522,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

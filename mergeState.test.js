@@ -411,3 +411,32 @@ test("comments survive photo ids that match built-in object names", () => {
   l.photoComments = { constructor: [{ id: "c1", by: "세현", text: "hi", at: 1 }] };
   assert.deepEqual(mergeStates(b, l, r).state.photoComments, l.photoComments);
 });
+
+test("moving an item keeps a simultaneous edit from the other device exactly once", () => {
+  const [b, l, r] = three();
+  const days = l.destinations[0].days;
+  const item = days[0].items.shift();
+  days[1].items.push({ ...item, time: "16:33" });
+  r.destinations[0].days[0].items[0].memo = "changed";
+  for (const [a, z] of [[l, r], [r, l]]) {
+    const { state, clashes } = mergeStates(b, a, z);
+    const merged = state.destinations[0].days;
+    assert.equal(clashes, 0);
+    assert.equal(merged.flatMap(d => d.items).filter(x => x.id === item.id).length, 1);
+    assert.deepEqual(merged[1].items.at(-1), { ...item, time: "16:33", memo: "changed" });
+  }
+});
+
+test("simultaneous moves prefer the local day and merge edits", () => {
+  const [b, l, r] = three();
+  for (const version of [b, l, r]) version.destinations[0].days.push({ items: [] });
+  const local = l.destinations[0].days, remote = r.destinations[0].days;
+  const item = local[0].items.shift();
+  local[1].items.push(item);
+  remote[2].items.push({ ...remote[0].items.shift(), memo: "changed" });
+  const { state, clashes } = mergeStates(b, l, r);
+  const days = state.destinations[0].days;
+  assert.equal(clashes, 1);
+  assert.equal(days[2].items.length, 0);
+  assert.deepEqual(days[1].items.at(-1), { ...item, memo: "changed" });
+});

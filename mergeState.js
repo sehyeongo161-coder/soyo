@@ -55,12 +55,41 @@ function mergeObject(base, local, remote, stats) {
   }
   for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
     if (done.has(k)) continue;
-    const value = merge3(base[k], local[k], remote[k], stats);
+    const value = k === "days" ? mergeDays(base[k], local[k], remote[k], stats)
+      : merge3(base[k], local[k], remote[k], stats);
     if (value !== undefined) out[k] = value;
   }
   // 원래 필드 순서를 유지해 불필요한 차이를 만들지 않는다.
   const order = [...new Set([...Object.keys(remote), ...Object.keys(local)])];
   return Object.fromEntries(order.filter(k => k in out).map(k => [k, out[k]]));
+}
+// 일차별 병합 전에 이동한 일정의 위치와 편집 내용을 ID 기준으로 한 번만 결정한다.
+function mergeDays(base, local, remote, stats) {
+  const versions = [base, local, remote];
+  if (!versions.every(days => Array.isArray(days) && days.length === base.length &&
+    days.every(day => Array.isArray(day?.items)))) return merge3(base, local, remote, stats);
+  const [original, here, there] = versions.map(days => {
+    const index = new Map();
+    days.forEach((day, i) => day.items.forEach(item => {
+      if (item?.id) index.set(item.id, index.has(item.id) ? null : { i, item });
+    }));
+    return index;
+  });
+  const moves = new Map();
+  for (const [id, b] of original) {
+    const l = here.get(id), r = there.get(id);
+    if (!b || !l || !r || (l.i === b.i && r.i === b.i)) continue;
+    moves.set(id, { i: merge3(b.i, l.i, r.i, stats), item: merge3(b.item, l.item, r.item, stats) });
+  }
+  if (!moves.size) return merge3(base, local, remote, stats);
+  const aligned = versions.map(days => days.map((day, i) => ({
+    ...day, items: day.items.flatMap(item => {
+      const move = moves.get(item?.id);
+      if (!move) return [item];
+      return move.i === i ? [move.item] : [];
+    }),
+  })));
+  return merge3(...aligned, stats);
 }
 function mergeOrder(base, local, remote) {
   const l = new Set(local), r = new Set(remote);

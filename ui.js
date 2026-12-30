@@ -345,6 +345,7 @@ function StripArrow({ label, disabled, hoverBg, width, color, size, icon, onPres
 
 export function CategoryStrip({
   children,
+  selectedIndex,
   gap = 7,
   prevLabel = "이전 카테고리",
   nextLabel = "다음 카테고리",
@@ -364,6 +365,17 @@ export function CategoryStrip({
   const overflow = width > 0 && content > width + 1;
   const viewport = Math.max(0, width - (overflow ? arrowWidth * 2 : 0));
   const limit = Math.max(0, content - viewport);
+  const positions = useRef([]);
+  const revealSelected = React.useCallback(() => {
+    const box = positions.current[selectedIndex];
+    if (!overflow || !box || !viewport) return;
+    const left = offset.current;
+    if (box.x >= left && box.x + box.width <= left + viewport) return;
+    const x = Math.min(limit, Math.max(0, box.x - (viewport - box.width) / 2));
+    target.current.until = 0;
+    list.current?.scrollTo({ x, animated: false });
+  }, [selectedIndex, overflow, viewport, limit]);
+  useEffect(revealSelected, [revealSelected]);
   const update = React.useCallback(x => {
     offset.current = Math.max(0, Math.min(x, limit));
     const start = offset.current <= 1, end = offset.current >= limit - 1;
@@ -402,7 +414,11 @@ export function CategoryStrip({
         update(x);
       }}
       scrollEventThrottle={32}>
-      {children}
+      {selectedIndex == null ? children : React.Children.toArray(children).map((child, index) =>
+        <View key={child.key} onLayout={e => {
+          positions.current[index] = e.nativeEvent.layout;
+          if (index === selectedIndex) revealSelected();
+        }}>{child}</View>)}
     </ScrollView>
     {overflow && <StripArrow label={nextLabel} disabled={edges.end} hoverBg={arrowHoverBg} width={arrowWidth} color={arrowColor} size={arrowSize} icon="chevron-right" onPress={() => step(1)} />}
   </View>;

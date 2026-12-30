@@ -410,3 +410,62 @@ test("대표 여행 장면은 지명 표지판의 톨게이트이고 섬은 뱃�
   assert.deepEqual(roadScene({ name: "발리", province: "기타 해외" }), flight("발리"));
   assert.deepEqual(roadScene({ name: "괌", scope: "overseas", province: "" }), flight("괌"));
 });
+
+const dayIds = days => days.map(d => d.items.map(x => x.id));
+test("일정을 다른 날로 옮겨도 번호와 기록, 장소 연결, 두 날의 직접 정한 순서를 유지한다", () => {
+  const { updateItineraryItem } = require("./model");
+  const trip = create("test", "서울", 3);
+  assert.equal(trip.basic.travelDate, "");
+  trip.candidates = { places: [{ id: "p", name: "카페", type: "카페", position: [37, 127] }] };
+  const b = { id: "b", place: "카페", time: "09:00", memo: "창가", completed: true, savedPlaceKey: "places:p", extra: 1 };
+  trip.days[0].items = [{ id: "a", place: "A", time: "18:00" }, b, { id: "c", place: "C" }];
+  trip.days[1].items = [{ id: "d", place: "D", time: "20:00" }, { id: "e", place: "E", time: "08:00" }];
+  const before = structuredClone(trip.days);
+  const days = updateItineraryItem(trip.days, 0, 1, { ...b, memo: "예약함" });
+  assert.deepEqual(dayIds(days), [["a", "c"], ["d", "e", "b"], []]);
+  assert.deepEqual(days[1].items[2], { ...b, memo: "예약함" });
+  assert.equal(days[2], trip.days[2]);
+  assert.deepEqual(trip.days, before);
+  const synced = syncScheduledPlaces({ ...trip, days });
+  assert.equal(savedPlaces(synced).filter(x => x.name === "카페").length, 1);
+  assert.deepEqual(savedPlaceDays(synced, savedPlaces(synced).find(x => x.name === "카페")), [2]);
+});
+test("시간순인 날로 옮기면 시간에 맞는 자리에, 시간이 없으면 끝에 넣는다", () => {
+  const { updateItineraryItem } = require("./model");
+  const x = { id: "x", time: "10:00" };
+  const days = [{ items: [x] }, { items: [{ id: "a", time: "09:00" }, { id: "b", time: "12:00" }] }];
+  assert.deepEqual(dayIds(updateItineraryItem(days, 0, 1, x)), [[], ["a", "x", "b"]]);
+  assert.deepEqual(dayIds(updateItineraryItem(days, 0, 1, { ...x, time: "" })), [[], ["a", "b", "x"]]);
+});
+test("이동 정보는 되돌리면 복원되고 양 끝 일정이 같은 날로 모이면 따라간다", () => {
+  const { updateItineraryItem } = require("./model");
+  const a = { id: "a" }, b = { id: "b" }, c = { id: "c" };
+  const ab = { fromId: "a", toId: "b", mode: "도보", minutes: 5 }, bc = { fromId: "b", toId: "c", mode: "택시", minutes: "10~20" };
+  const days = [{ items: [a, b, c], transfers: [ab, bc] }, { items: [] }, { items: [] }];
+  const once = updateItineraryItem(days, 0, 1, b);
+  assert.deepEqual(once[0].transfers, [ab, bc]);
+  assert.equal(once[1].transfers, undefined);
+  assert.deepEqual(updateItineraryItem(once, 1, 0, b)[0].transfers, [ab, bc]);
+  const both = updateItineraryItem(once, 0, 1, a);
+  assert.deepEqual(both[0].transfers, [bc]);
+  assert.deepEqual(both[1].transfers, [ab]);
+  // 서로 다른 날을 거쳐 만나도 처음 날에 남은 정보를 찾는다.
+  const apart = updateItineraryItem(once, 0, 2, a);
+  const met = updateItineraryItem(apart, 1, 2, b);
+  assert.deepEqual(met.map(d => d.transfers || []), [[bc], [], [ab]]);
+});
+test("같은 일정을 두 번 넣거나 옮겨도 복제되지 않고 잘못된 요청은 기록을 바꾸지 않는다", () => {
+  const { updateItineraryItem } = require("./model");
+  const a = { id: "a", memo: "old" }, days = [{ items: [a] }, { items: [] }];
+  assert.equal(appendItineraryItem(days, 1, a), days);
+  const moved = updateItineraryItem(days, 0, 1, a);
+  assert.equal(updateItineraryItem(moved, 0, 1, a), moved);
+  for (const target of [-1, 2, NaN, undefined]) assert.equal(updateItineraryItem(days, 0, target, a), days);
+  assert.equal(updateItineraryItem(days, 0, 1, { id: "none" }), days);
+  const duplicated = [{ items: [a] }, { items: [{ id: "a", memo: "other" }, { id: "b" }] }];
+  const merged = updateItineraryItem(duplicated, 0, 1, { id: "a", memo: "new" });
+  assert.deepEqual(merged.map(d => d.items), [[], [{ id: "a", memo: "new" }, { id: "b" }]]);
+  const edited = updateItineraryItem(days, 0, 0, { id: "a", memo: "new" });
+  assert.equal(edited[0].items[0].memo, "new");
+  assert.equal(edited[1], days[1]);
+});
