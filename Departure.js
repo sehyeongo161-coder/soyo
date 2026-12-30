@@ -276,7 +276,11 @@ export function Departure({ flight, sign, height }) {
       {flight?<Airport/>:<Road/>}
     </Svg>
     {flight ? ready && <Animated.View style={{position:"absolute",width:"100%",height,opacity:vehicleOpacity}}>
-      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.28,.26,.24,.38]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.93,.85,.79,.74,1])}]}]}>
+      {/* 활주 중에는 그림자를 유지하고 주바퀴 수납이 끝날 때 사라진다. */}
+      <Animated.View style={[center(-67*k,153*k),{
+        opacity:step(run,[.38,.38,.38,.36,.19,0,0,0,.38]),
+        transform:[{translateX:advance},{scale:step(run,[1,1,1,.96,.62,.18,.18,.18,1])}],
+      }]}>
         <Svg width={134*k} height={9*k}><Ellipse cx={67*k} cy={4*k} rx={66*k} ry={4*k} fill={ink}/></Svg>
       </Animated.View>
       <Animated.View style={[center(-94*k,96*k),{width:188*k,height:64*k,transform:[
