@@ -74,18 +74,44 @@ function Road() {
   </>;
 }
 
+// LF 쏘나타 초기형. 좌우가 같은 부품은 차체 중심을 기준으로 반사한다.
 function Car() {
-  return <Svg width="100%" height="100%" viewBox="0 0 80 70">
-    <Ellipse cx={40} cy={65} rx={39} ry={4} fill={ink} opacity={.36}/>
-    <G {...outline} strokeWidth={2.2}>
-      {[7,58].map(x=><Rect key={x} x={x} y={49} width={15} height={17} rx={4} fill="#34333E"/>)}
-      <Path d="M4 49V38Q4 33 10 29L16 12Q18 5 27 5H53Q62 5 64 12L70 29Q76 33 76 38V49Q76 57 69 57H11Q4 57 4 49Z" fill={gold}/>
-      <Path d="M16 29L22 14Q23 11 28 11H52Q57 11 58 14L64 29Z" fill="#719BB6"/>
-      <Path d="M21 28Q21 18 29 18Q37 18 37 28M43 28Q43 18 51 18Q59 18 59 28" fill="#37455D" stroke="none"/>
-      <Path d="M8 50H72" stroke="#E59324" strokeWidth={5}/>
-      {[8,57].map(x=><Rect key={x} x={x} y={34} width={15} height={10} rx={4} fill="#FF5642"/>)}
-      <Rect x={27} y={45} width={26} height={9} rx={2} fill={white}/>
-      <Path d="M36 36H44" strokeWidth={3}/>
+  return <Svg width="100%" height="100%" viewBox="0 0 240 192">
+    <Defs>
+      <LinearGradient id="sonataMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+        <Stop offset="0" stopColor="#B7B7B6"/>
+        <Stop offset=".35" stopColor="#999999"/>
+        <Stop offset=".58" stopColor="#858485"/>
+        <Stop offset=".78" stopColor="#A5A4A3"/>
+        <Stop offset="1" stopColor="#808083"/>
+      </LinearGradient>
+    </Defs>
+    <Ellipse cx={120} cy={179} rx={112} ry={10} fill={ink} opacity={.4}/>
+    <G {...outline} strokeWidth={3}>
+      {[19,185].map(x=><G key={x}>
+        <Rect x={x} y={144} width={36} height={37} rx={8} fill="#29272A"/>
+        <Path d={`M${x+10} 158v19m13-19v19`} stroke="#414045" strokeWidth={2}/>
+      </G>)}
+      <Path d="M24 76L13 72Q5 70 8 62Q10 56 24 57Q30 57 31 66H209Q210 57 216 57Q230 56 232 62Q235 70 227 72L216 76Z" fill="#999999"/>
+      <Path d="M23 161H217L209 136H31Z" fill="#302F33"/>
+      <Path d="M17 143Q14 119 21 82Q22 74 31 64L44 27Q47 18 58 17Q120 10 182 17Q193 18 196 27L209 64Q218 74 219 82Q226 119 223 143Q221 158 214 158H207L199 151H41L33 158H26Q19 158 17 143Z" fill="url(#sonataMetal)"/>
+      <Path d="M112 19L117 7Q120 3 123 7L128 19Z" fill="#929090"/>
+      <Path d="M39 61L49 33Q50 29 56 29Q120 25 184 29Q190 29 191 33L201 61Q120 58 39 61Z" fill="#405970"/>
+      <Path d="M63 58L97 29H111L77 58ZM81 58L115 29H121L87 58Z" fill="#64849D" stroke="none"/>
+      <Path d="M33 67Q120 61 207 67M48 121H192M55 145H185" fill="none" stroke="#CFCECC" strokeWidth={2.5}/>
+      <Path d="M32 65L52 108Q55 116 64 116H176Q185 116 188 108L208 65M78 88H162" strokeWidth={2} fill="none"/>
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"} strokeWidth={2}>
+        <Path d="M26 74Q46 75 77 81Q85 82 87 88H62L48 97Q24 98 24 85Q23 77 26 74Z" fill="#E83735"/>
+        <Path d="M30 81L58 84L48 89L32 87Z" fill="#FFEEE0" stroke="none"/>
+        <Path d="M36 75L45 97"/>
+        <Path d="M29 136L61 139L68 143H34Z" fill="#F24B40"/>
+      </G>)}
+      <Rect x={91} y={92} width={58} height={17} rx={3} fill={white} strokeWidth={2.5}/>
+      <Ellipse cx={120} cy={79} rx={11} ry={6} fill="#413E40" stroke="none"/>
+      <G stroke={white} strokeWidth={1.8} fill="none">
+        <Ellipse cx={120} cy={79} rx={10} ry={5}/>
+        <Path d="M114 82L118 75M122 83L126 76M116 79H124"/>
+      </G>
     </G>
   </Svg>;
 }
@@ -184,8 +210,8 @@ export function Departure({ flight, sign, height }) {
         <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
-      <Animated.View style={[center(-40*k,0),{width:80*k,height:70*k,transform:[
-        {translateY:step([0,.24,.5,.8,1],[210*k,132*k,113*k,104*k,102*k])},
+      <Animated.View style={[center(-60*k,0),{width:120*k,height:96*k,transform:[
+        {translateY:step([0,.24,.5,.8,1],[211*k,128*k,107*k,97*k,95*k])},
         {scale:step([0,.24,.5,.8,1],[1.55,1.1,.82,.68,.63])},
       ]}]}><Car/></Animated.View>
     </>}
