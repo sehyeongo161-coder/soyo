@@ -32,7 +32,10 @@ function positionOf(x, y) {
     : null;
 }
 
-function categoryType(category) {
+function categoryType(category, mainCategory = category) {
+  if (/술집|주점|호프|이자카야|포장마차|와인바|칵테일바|맥주집|위스키바|맥주홀|펍|居酒屋|\b(?:bar|pub|izakaya|brewpub|beer garden|beer hall)\b/i.test(
+    mainCategory.replace(/_/g, " ").replace(/\b(?:juice|salad|snack|sushi|coffee|dessert) bar\b/gi, "")
+  )) return "술집";
   if (/카페|디저트|베이커리|cafe|coffee|bakery/i.test(category)) return "카페";
   if (/숙박|호텔|펜션|리조트|모텔|hotel|lodging|resort|hostel/i.test(category))
     return "숙소";
@@ -96,7 +99,7 @@ function normalizeGooglePlace(item, index = 0) {
     name,
     address: plain(item?.formattedAddress || ""),
     category,
-    type: categoryType(primary + " " + typesText),
+    type: categoryType(primary + " " + typesText, primary + " " + (item?.types?.[0] || "")),
     position,
     link: safeUrl(item?.googleMapsUri),
     source: "google",

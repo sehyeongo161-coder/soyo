@@ -248,7 +248,15 @@ test("category matching excludes history, regions and barber shops",()=>{
  assert.equal(normalizeGooglePlace({types:['electric_vehicle_charging_station']}).type,'관광');
  assert.equal(normalizeGooglePlace({types:['bus_stop']}).type,'교통');
  assert.equal(normalizeGooglePlace({types:['ferry_terminal']}).type,'교통');
- assert.equal(normalizePlace({category:'bar'}).type,'식사');
+});
+test("pub categories are distinct from restaurants and non-alcoholic bars",()=>{
+ const {normalizeGooglePlace}=require("./placeResult");
+ for(const category of ["음식점>술집>호프,요리주점","일식>이자카야","펍","와인바","bar","pub","居酒屋"])
+   assert.equal(normalizePlace({category}).type,"술집");
+ for(const category of ["barber_shop","juice_bar","sushi bar","커피바"])
+   assert.notEqual(normalizePlace({category}).type,"술집");
+ assert.equal(normalizeGooglePlace({types:["wine_bar","restaurant"]}).type,"술집");
+ assert.equal(normalizeGooglePlace({types:["restaurant","bar"]}).type,"식사");
 });
 test("empty Google coordinates never introduce a zero location bias",async()=>{
  for(const coords of ['lat=&lng=','lat=%20&lng=%20','lat=0&lng=0']){
