@@ -218,7 +218,8 @@ function Airliner() {
 export const TollPassContext = React.createContext(null);
 
 export function Departure({ flight, sign, height }) {
-  const onPassed = React.useContext(TollPassContext);
+  const toll = React.useContext(TollPassContext);
+  const onPassed = toll?.onPassed;
   const [width,setWidth] = useState(0);
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width>0;
@@ -235,6 +236,14 @@ export function Departure({ flight, sign, height }) {
   const run = [0,.24,.46,.61,.74,.88,1];
   // 진입 직전 감속 구간(.34~.56)에서만 후미등과 뒷유리 보조등을 밝힌다.
   const drive = [0,.16,.34,.44,.56,.66,.82,1];
+  // 큰 통행권 뒤에서만 차를 앞으로 옮겨 후진처럼 보이지 않게 한다.
+  const stamp = !flight && toll?.stamp;
+  const carOpacity = stamp ? stamp.interpolate({
+    inputRange:[0,.08,.15,1,toll.end], outputRange:[1,1,0,0,1], extrapolate:"clamp"
+  }) : 1;
+  const carStep = (values, parked) => stamp ? Animated.add(step(drive, values),
+    stamp.interpolate({inputRange:[.2,.3],outputRange:[0,parked-values[values.length-1]],extrapolate:"clamp"}))
+    : step(drive, values);
   const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,width*.05,width*.14,width*.17]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
   return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
@@ -256,10 +265,10 @@ export function Departure({ flight, sign, height }) {
         <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
-      <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,transform:[
+      <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,opacity:carOpacity,transform:[
         // 부스 사이를 통과한 뒤 뒷바퀴가 출구 차로에 닿는다 (y=123).
-        {translateY:step(drive,[211,128,107,101,99,94,76,60].map(y=>y*k))},
-        {scale:step(drive,[1.55,1.1,.82,.71,.68,.6,.4,.34])},
+        {translateY:carStep([211,128,107,101,99,94,76,60].map(y=>y*k),87*k)},
+        {scale:carStep([1.55,1.1,.82,.71,.68,.6,.4,.34],.9)},
       ]}]}>
         <Car/>
         <BrakeLights opacity={step([0,.32,.35,.55,.59,1],[0,0,1,1,0,0])}/>
