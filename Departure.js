@@ -66,6 +66,10 @@ function Road() {
     <Path fill="#85BD54" d="M-340 108H-14Q1 90 16 105Q31 95 48 116Q58 101 72 112Q87 103 95 117Q109 104 120 118Q137 107 145 115Q159 106 171 116Q187 104 209 113Q230 96 245 111Q268 91 280 108Q291 86 308 101Q324 83 340 100L660 93V134H-340Z"/>
     <Path fill="#ACA7B1" d="M-340 141L55 121H265L660 141V180H-340Z"/>
     <Path fill="#86808E" d="M-340 143L38 125H282L660 143V180H-340Z"/>
+    {/* 요금소 너머로 이어지는 출구 차로 */}
+    <Path fill="#86808E" d="M109 126L146 100H174L211 126Z"/>
+    <Path d="M121 125L148 100M199 125L172 100" stroke={white} strokeWidth={2}/>
+    <Path d="M137 136H183" stroke="#645F70" strokeWidth={4}/>
     <Path d="M-90 180L46 125M410 180L274 125M56 180L133 124M264 180L187 124" stroke={white} strokeWidth={5} fill="none"/>
     <Path d="M58 180L134 124M262 180L186 124" stroke="#39B2FF" strokeWidth={3} fill="none"/>
     <Path d="M160 180V166M160 156V149M16 178L34 166M47 157L58 149M304 178L286 166M273 157L262 149" stroke={white} strokeWidth={4}/>
@@ -196,16 +200,21 @@ function Airliner() {
 
 // All moving parts use the same 180-unit vertical canvas. Keep the key features
 // in the centre on wide cards and extend the landscape to the edges.
+export const TollPassContext = React.createContext(null);
+
 export function Departure({ flight, sign, height }) {
+  const onPassed = React.useContext(TollPassContext);
   const [width,setWidth] = useState(0);
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width>0;
   useEffect(()=>{
     if (!ready || reducedMotion()) { if (ready) progress.setValue(1); return; }
-    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:1800,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
-    motion.start();
+    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:2450,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
+    motion.start(({finished}) => {
+      if (finished && !flight) onPassed?.();
+    });
     return ()=>motion.stop();
-  },[ready,progress,flight]);
+  },[ready,progress,flight,onPassed]);
   const k = height/180;
   const step = (inputRange,outputRange)=>progress.interpolate({inputRange,outputRange,extrapolate:"clamp"});
   const run = [0,.24,.46,.61,.74,.88,1];
@@ -231,8 +240,9 @@ export function Departure({ flight, sign, height }) {
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
       <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,transform:[
-        {translateY:step([0,.24,.5,.8,1],[211*k,128*k,107*k,97*k,95*k])},
-        {scale:step([0,.24,.5,.8,1],[1.55,1.1,.82,.68,.63])},
+        // 부스 사이를 통과한 뒤 뒷바퀴가 출구 차로에 닿는다 (y=123).
+        {translateY:step([0,.18,.38,.56,.76,1],[211*k,128*k,107*k,96*k,78*k,60*k])},
+        {scale:step([0,.18,.38,.56,.76,1],[1.55,1.1,.82,.63,.4,.34])},
       ]}]}><Car/></Animated.View>
     </>}
   </View>;

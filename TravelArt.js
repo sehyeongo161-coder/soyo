@@ -3,7 +3,7 @@ import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { G, Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { AppIcon, TossPressable, theme as c, cardShadow } from "./ui";
 import FerryScene, { SAIL_MS } from "./FerryScene";
-import { Departure } from "./Departure";
+import { Departure, TollPassContext } from "./Departure";
 import { reducedMotion } from "./motion";
 
 const { roadScene } = require("./model");
@@ -179,14 +179,17 @@ function StampCard({ trip, from, small, style, children }) {
   const ferry = kind === "ferry", flight = kind === "flight", sceneHeight = sceneSize(small);
   const [width, setWidth] = useState(0);
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
+  const [passed, setPassed] = useState(false);
+  const onPassed = React.useCallback(() => setPassed(true), []);
   useEffect(() => {
     if (reducedMotion()) { progress.setValue(1); return; }
-    // 차가 요금소에 다다르거나 배가 멈추거나 비행기가 이륙한 뒤 떨어진다.
-    const motion = Animated.timing(progress, { toValue: 1, duration: STAMP_MS, delay: ferry ? SAIL_MS : flight ? 2200 : 1800,
+    // 도로는 실제 주행 완료 후 한 박자 쉬고 통행권을 찍는다.
+    if (kind === "tollgate" && !passed) return;
+    const motion = Animated.timing(progress, { toValue: 1, duration: STAMP_MS, delay: ferry ? SAIL_MS : flight ? 2200 : 140,
       easing: Easing.linear, useNativeDriver: Platform.OS !== "web", isInteraction: false });
     motion.start();
     return () => motion.stop();
-  }, [progress, ferry, flight]);
+  }, [progress, ferry, flight, kind, passed]);
   const times = STAMP.map(f => f.t);
   const at = pick => progress.interpolate({ inputRange: times, outputRange: STAMP.map(pick), extrapolate: "clamp" });
   const w = small ? 218 : 246, h = 128, letters = from.length + sign.length;
@@ -195,7 +198,7 @@ function StampCard({ trip, from, small, style, children }) {
   const dx = width / 2 - w * STAMP_SMALL / 2 - 12;
   const dy = sceneHeight / 2 + 53;
   return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
-    {children}
+    <TollPassContext.Provider value={onPassed}>{children}</TollPassContext.Provider>
     {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
       backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),
       opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: "-6deg" }, { scale: at(f => f.scale) }] }}>
