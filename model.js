@@ -220,6 +220,29 @@ function roadScene(trip) {
   return { kind: "tollgate", sign: area || String(trip?.name || "").trim() };
 }
 
+// 표에만 실제 출도착지를 사용한다. 배경 표지판은 여행 지역을 유지한다.
+function ticketRoute(trip, scene = roadScene(trip)) {
+  const fallback = { from: String(trip?.basic?.departure || "").trim(), to: scene.sign };
+  if (scene.kind === "tollgate") return fallback;
+  const flight = scene.kind === "flight";
+  const suffix = flight
+    ? /\s*(?:국제\s*|국내\s*)?공항(?:\s*(?:제?\d+\s*여객)?터미널.*|\s*\(.*\))?$/i
+    : /\s*(?:(?:항\s*)?(?:(?:국제|연안)?\s*여객선?\s*터미널|선착장)|항구|항)$/;
+  for (const day of trip.days || []) {
+    const items = day.items || [];
+    for (let i = 1; i < items.length; i++) {
+      const a = items[i - 1], b = items[i];
+      const leg = day.transfers?.find(t => t?.fromId === a.id && t?.toId === b.id);
+      if (flight && leg?.mode !== "항공") continue;
+      const names = [a, b].map(item => String(item.place || "").trim());
+      if (!flight && !names.every(name => suffix.test(name) && !/공항|^..?$/.test(name))) continue;
+      const [from, to] = names.map(name => name.replace(suffix, "").trim());
+      if (from && to && from !== to) return { from, to };
+    }
+  }
+  return fallback;
+}
+
 function dated(date) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) return false;
   const d = new Date(date + "T00:00:00Z");
@@ -552,4 +575,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

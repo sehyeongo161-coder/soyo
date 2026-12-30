@@ -6,7 +6,7 @@ import FerryScene, { SAIL_MS } from "./FerryScene";
 import { Departure, TollPassContext } from "./Departure";
 import { reducedMotion } from "./motion";
 
-const { roadScene } = require("./model");
+const { roadScene, ticketRoute } = require("./model");
 
 const ink = "#392F26", cream = "#FFF9E7", yellow = "#FFDA70", red = "#FA7767";
 const stroke = { stroke: ink, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -174,8 +174,7 @@ const STAMP = Array.from({ length: 101 }, (_, i) => {
 });
 
 // 표가 찍힌 뒤 여행 정보 옆으로 이동한다.
-function StampCard({ trip, from, small, style, children }) {
-  const { kind, sign } = roadScene(trip);
+function StampCard({ kind, from, to, small, style, children }) {
   const ferry = kind === "ferry", flight = kind === "flight", sceneHeight = sceneSize(small);
   const [width, setWidth] = useState(0);
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
@@ -192,9 +191,17 @@ function StampCard({ trip, from, small, style, children }) {
   }, [progress, ferry, flight, kind, passed]);
   const times = STAMP.map(f => f.t);
   const at = pick => progress.interpolate({ inputRange: times, outputRange: STAMP.map(pick), extrapolate: "clamp" });
-  const w = small ? 218 : 246, h = 128, letters = from.length + sign.length;
-  const size = ferry ? Math.max(15, Math.min(36, Math.floor((w-88)/letters))) : letters <= 4 ? 36 : letters <= 5 ? 31 : letters <= 6 ? 27 : flight && letters > 7 ? 20 : 22;
-  const place = (text, shrink) => <Text numberOfLines={1} style={{...display,fontSize:size,lineHeight:46,letterSpacing:0,flexShrink:shrink}}>{text}</Text>;
+  const w = small ? 218 : 246, h = 128;
+  const gap = 5, right = flight || ferry ? 23 : 14;
+  // 테두리, 절취선, 아이콘과 간격을 뺀 실제 폭을 두 지명이 함께 쓴다.
+  const available = w - 6 - 14 - right - (flight || ferry ? 32 : 26) - 2 * gap;
+  const units = text => Array.from(text).length;
+  const count = units(from) + units(to);
+  const stacked = count * 19 > available;
+  const size = stacked ? Math.min(22, Math.floor(available / Math.max(units(from), units(to))))
+    : Math.min(36, Math.floor(available / count));
+  const place = text => <Text numberOfLines={1} maxFontSizeMultiplier={1}
+    style={{...display,fontSize:Math.max(15,size),lineHeight:stacked?25:46,letterSpacing:0,textAlign:"center"}}>{text}</Text>;
   const dx = width / 2 - w * STAMP_SMALL / 2 - 12;
   const dy = sceneHeight / 2 + 53;
   return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
@@ -206,11 +213,11 @@ function StampCard({ trip, from, small, style, children }) {
         <Text numberOfLines={1} style={{fontSize:flight||ferry?19:24,lineHeight:30,fontWeight:"900",color:ferry?"#073961":ink,fontStyle:ferry?"italic":"normal"}}>{ferry ? "SOYO FERRY" : flight ? "SOYO AIR" : "통행권"}</Text>
         {(flight||ferry)&&<Text numberOfLines={1} style={ferry?{fontSize:19,fontWeight:"900",color:"#073961"}:{...print,fontSize:small?11:13,letterSpacing:0}}>{flight ? "BOARDING PASS" : "승선권"}</Text>}
       </View>
-      <View style={{...row,flex:1,justifyContent:"center",gap:flight||ferry ? 6 : 10,paddingLeft:16,paddingRight:flight||ferry?24:16}}>
-        {place(from, 1)}
+      <View style={{...row,flex:1,justifyContent:"center",gap,paddingLeft:14,paddingRight:right}}>
+        {!stacked && place(from)}
         {ferry ? <FerryIcon/> : flight ? <Svg width={32} height={32} viewBox="0 0 32 32" style={{flexShrink:0}}><Path fill={ink} d="M1 10H4L8 14H14L9 2H13L22 14H28Q34 16 28 18H22L13 30H9L14 18H8L4 22H1L3 16Z"/></Svg>
           : <Svg width={26} height={18} viewBox="0 0 26 18" style={{flexShrink:0}}><Path d="M2 9H23M16 3L23 9L16 15" fill="none" {...stroke} stroke={c.greenDark} strokeWidth={3.4}/></Svg>}
-        {place(sign, sign.length > 4 ? 1 : 0)}
+        {stacked ? <View style={{maxWidth:available}}>{place(from)}{place(to)}</View> : place(to)}
       </View>
       <View style={{alignItems:"center",paddingBottom:11,paddingRight:ferry?12:0}}>
         <Svg width={w-58} height={24} viewBox="0 0 170 24" preserveAspectRatio="none">
@@ -229,13 +236,13 @@ export function TravelPass({trip,metrics,onPress,small,overseas = false}) {
   const flight = scene ? scene.kind === "flight" : overseas;
   const book=small?70:89;
   // 여행이 있으면 여권·접힌 지도 대신 상단 장면(비행 또는 도로)을 싣고 카드 폭을 모두 쓴다.
-  const from=trip?String(trip.basic?.departure||"").trim():"";
+  const {from, to}=trip?ticketRoute(trip,scene):{};
   const Body=from?StampCard:View;
   const ferry = scene?.kind === "ferry";
   const ticket = !!from;
   const key=trip?trip.id+":"+scene.kind:"empty";
   return <TossPressable accessibilityLabel={trip?trip.name+" 일정 열기":"새 여행 만들기"} onPress={onPress} style={{...row,...(!trip&&{paddingLeft:book-6,marginLeft:5}),marginVertical:6}}>
-    <Body key={key} {...(from?{trip,from,small}:null)} style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
+    <Body key={key} {...(from?{kind:scene.kind,from,to,small}:null)} style={{...cardShadow,flex:1,backgroundColor:"#FFFEF9",borderRadius:11}}>
       {trip ? (ferry ? <FerryScene height={sceneSize(small)} ulleung={scene.sign==="울릉"}/> : <Departure flight={flight} sign={scene.sign} height={sceneSize(small)}/>) : <View style={{...row,backgroundColor:flight ? yellow : c.mint,borderTopLeftRadius:9,borderTopRightRadius:9,borderBottomWidth:1.7,borderColor:ink,paddingVertical:6,paddingLeft:18,paddingRight:12,justifyContent:"space-between"}}>
         <Text style={{...print,fontSize:11}}>{flight ? "BOARDING PASS" : "ROAD TRIP"}</Text>
         <Text style={{...print,fontSize:10}}>SOYO</Text>

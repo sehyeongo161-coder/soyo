@@ -3,6 +3,22 @@ const test = require("node:test"),
 const { dated, offset, create, total, merge, reorderDay } = require("./model");
 const { routeFor } = require("./route");
 const { createInitialState } = require("./seed");
+test("tickets use the first active flight, not stale transfers or the return leg", () => {
+  const {ticketRoute} = require("./model");
+  const items = ["집","청주국제공항","히로시마공항","청주국제공항"].map((place,id)=>({place,id}));
+  const transfers = [[2,3],[0,2],[1,2]].map(([fromId,toId])=>({fromId,toId,mode:"항공"}));
+  const trip = {province:"일본",municipality:"히로시마",basic:{departure:"전주"},days:[{items,transfers}]};
+  assert.deepEqual(ticketRoute(trip),{from:"청주",to:"히로시마"});
+  assert.deepEqual(ticketRoute({...trip,days:[{items}]}),{from:"전주",to:"히로시마"});
+  assert.deepEqual(ticketRoute({...trip,province:"전남",municipality:"구례군"}),{from:"전주",to:"구례"});
+});
+test("ferry tickets use paired ports and otherwise keep the trip departure", () => {
+  const {ticketRoute} = require("./model");
+  const ferry = (...places)=>ticketRoute({province:"제주",basic:{departure:"전주"},days:[{items:places.map((place,id)=>({place,id}))}]});
+  assert.deepEqual(ferry("목포항 연안여객선터미널","제주항"),{from:"목포",to:"제주"});
+  assert.deepEqual(ferry("포항항","도동항"),{from:"포항",to:"도동"});
+  assert.deepEqual(ferry("청주국제공항","제주공항"),{from:"전주",to:"제주"});
+});
 test("expense places fill empty titles and preserve custom details when changed or cleared", () => {
   const { expenseWithPlace } = require("./model");
   const values = {title:"", amount:"500", inputCurrency:"JPY", category:"식비", memo:"야식"};
