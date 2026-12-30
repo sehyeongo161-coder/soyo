@@ -194,13 +194,30 @@ function Airport() {
   </>;
 }
 
+// 회전축을 동체 안에 두고 바퀴 위에 기체를 그려 수납되는 깊이를 표현한다.
+function LandingGear({ nose, k, step }) {
+  const hinge = nose ? 159 : 84;
+  const angle = nose ? "90deg" : "-90deg";
+  const rotate = step(
+    nose ? [0,.62,.67,.76,.81,1,2] : [0,.65,.70,.79,.84,1,2],
+    ["0deg","0deg",nose?"12deg":"-12deg",nose?"78deg":"-78deg",angle,angle,"0deg"]
+  );
+  return <Animated.View style={{position:"absolute",left:(hinge-26)*k,top:10*k,
+    width:52*k,height:52*k,transform:[{rotate}]}}>
+    <Svg width="100%" height="100%" viewBox="0 0 52 52">
+      <G {...outline}>
+        <Path d={nose ? "M26 26V46" : "M24 26V46M29 26V46"} strokeWidth={2}/>
+        {(nose ? [26] : [22,30]).map(x=><Circle key={x} cx={x} cy={46} r={3.4} fill="#4E4D5A"/>)}
+      </G>
+    </Svg>
+  </Animated.View>;
+}
+
 function Airliner() {
-  return <Svg width="100%" height="100%" viewBox="0 0 188 64">
+  return <Svg width="100%" height="100%" viewBox="0 0 188 64" style={{position:"absolute"}}>
     <G {...outline}>
       <Path d="M83 32L54 11H64L115 32" fill="#CBD6E3"/>
       <Path d="M24 35L6 4H19L49 32" fill={mint}/>
-      <Path d="M82 42V56M89 42V56M159 41V56" strokeWidth={2}/>
-      {[80,88,159].map(x=><Circle key={x} cx={x} cy={56} r={3.4} fill="#4E4D5A"/>)}
       <Path d="M11 30L154 24Q169 23 175 30Q194 40 171 44Q135 49 58 45Q28 43 11 30Z" fill={white}/>
       <Path d="M32 38Q93 43 180 37Q183 45 115 45Q50 46 32 38Z" fill="#DCE1ED" stroke="none"/>
       <Path d="M27 36Q74 41 162 34" stroke={gold} strokeWidth={2.4} fill="none"/>
@@ -239,8 +256,10 @@ export function Departure({ flight, sign, height }) {
   const run = [0,.24,.46,.61,.74,.88,1,2];
   const drive = [0,.16,.34,.44,.56,.66,.82,1,2];
   const exit = width/2 + 100*k;
+  // 활주로 왼쪽 흰 줄에 주륜을 맞추되 좁은 카드에서도 꼬리가 잘리지 않게 한다.
+  const startLine = Math.min(0, Math.max(-70*k, 102*k-width/2));
   const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,
-    stamp ? width*.1 : width*.05,stamp ? exit*.62 : width*.14,stamp ? exit : width*.17,0]);
+    stamp ? width*.1 : width*.05,stamp ? exit*.62 : width*.14,stamp ? exit : width*.17,startLine]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
   return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
     style={{height,backgroundColor:"#91D7FF",overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9}}>
@@ -255,7 +274,11 @@ export function Departure({ flight, sign, height }) {
       <Animated.View style={[center(-94*k,96*k),{width:188*k,height:64*k,transform:[
         {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-30*k,-66*k,stamp ? -105*k : -76*k,0])},
         {rotate:step(run,["0deg","0deg","0deg","-9deg","-16deg","-17deg","-15deg","0deg"])},
-      ]}]}><Airliner/></Animated.View>
+      ]}]}>
+        <LandingGear nose k={k} step={step}/>
+        <LandingGear k={k} step={step}/>
+        <Airliner/>
+      </Animated.View>
     </Animated.View> : <>
       <View style={[center(-47*k,19*k),{width:94*k,height:38*k,alignItems:"center",justifyContent:"center"}]}>
         <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
