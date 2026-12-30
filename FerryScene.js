@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
+import { TravelPassContext } from "./Departure";
 import { reducedMotion } from "./motion";
 
 const navy = "#073961", paper = "#FFFEF8", red = "#E94E42";
@@ -104,9 +105,10 @@ function Gulls() {
   </G>;
 }
 
-export const SAIL_MS = 2250;
+const SAIL_MS = 2250;
 
 export default function FerryScene({ height, ulleung }) {
+  const { onPassed, vehicleOpacity = 1 } = React.useContext(TravelPassContext) || {};
   const [width, setWidth] = useState(0);
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width > 0;
@@ -117,9 +119,9 @@ export default function FerryScene({ height, ulleung }) {
       toValue:1, duration:SAIL_MS, easing:Easing.linear,
       useNativeDriver:Platform.OS !== "web", isInteraction:false,
     });
-    motion.start();
+    motion.start(({finished}) => { if (finished) onPassed?.(); });
     return ()=>motion.stop();
-  },[progress,ready]);
+  },[progress,ready,onPassed]);
   // 같은 축척을 써서 좁은 화면에서도 선체와 뱃머리 물보라가 맞물린다.
   const k = Math.min(width/350, height/178);
   const art = {...centered, width:350*k, height:178*k, marginLeft:-175*k, top:(height-178*k)/2};
@@ -142,7 +144,7 @@ export default function FerryScene({ height, ulleung }) {
           <G transform={ulleung?"translate(-18 -5)":"translate(0 0)"}><Gulls/></G>
         </Svg>
       </Animated.View>
-      <Animated.View style={[art,{transform:[{translateX:sail}]}]}>
+      <Animated.View style={[art,{opacity:vehicleOpacity,transform:[{translateX:sail}]}]}>
         <Svg width={wakeWidth} height={178*k} viewBox={`${wakeLeft} 0 ${350-wakeLeft} 178`} style={{position:"absolute",right:0}}>
           <Ellipse cx={171} cy={147} rx={133} ry={6} fill="#007699" opacity={.67}/>
           <Path d="M-230 133Q-95 142 56 136L155 145Q37 144 -230 153Q-89 142 -230 133Z" fill="#63DDD9"/>

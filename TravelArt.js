@@ -2,8 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { G, Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { AppIcon, TossPressable, theme as c, cardShadow } from "./ui";
-import FerryScene, { SAIL_MS } from "./FerryScene";
-import { Departure, TollPassContext } from "./Departure";
+import FerryScene from "./FerryScene";
+import { Departure, TravelPassContext } from "./Departure";
 import { reducedMotion } from "./motion";
 
 const { roadScene, ticketRoute } = require("./model");
@@ -163,7 +163,7 @@ function FerryIcon() {
 }
 
 // 통행권이 크게 쿵 떨어지고(0.25초) 잠깐 머문 뒤 작아지며 비켜난다. scale과 aside는 떨어진 크기와 최종 자리 기준이다.
-const STAMP_MS = 2000, STAMP_SMALL = .47, CAR_FADE_MS = 480;
+const STAMP_MS = 2000, STAMP_SMALL = .47, VEHICLE_FADE_MS = 480;
 const STAMP = Array.from({ length: 101 }, (_, i) => {
   const ms = i * STAMP_MS / 100, part = (a, b) => Math.min(1, Math.max(0, (ms - a) / (b - a)));
   const fall = part(0, 240) ** 2, hit = part(240, 660), go = part(1400, 1900), aside = go * go * (3 - 2 * go);
@@ -176,8 +176,8 @@ const STAMP = Array.from({ length: 101 }, (_, i) => {
 // 표가 찍힌 뒤 여행 정보 옆으로 이동한다.
 function StampCard({ kind, from, to, small, style, children }) {
   const ferry = kind === "ferry", flight = kind === "flight", sceneHeight = sceneSize(small);
-  // 표는 1에서 멈추고 남은 시간에는 도로의 차만 다시 나타난다.
-  const duration = STAMP_MS + (kind === "tollgate" ? CAR_FADE_MS : 0);
+  // 표는 1에서 멈추고 남은 시간에는 차, 비행기, 여객선이 다시 나타난다.
+  const duration = STAMP_MS + VEHICLE_FADE_MS;
   const end = duration / STAMP_MS;
   const [width, setWidth] = useState(0);
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? end : 0));
@@ -186,12 +186,15 @@ function StampCard({ kind, from, to, small, style, children }) {
   useEffect(() => {
     if (reducedMotion()) { progress.setValue(end); return; }
     // 도로는 실제 주행 완료 후 한 박자 쉬고 통행권을 찍는다.
-    if (kind === "tollgate" && !passed) return;
-    const motion = Animated.timing(progress, { toValue: end, duration, delay: ferry ? SAIL_MS : flight ? 2200 : 140,
+    if (!passed) return;
+    const motion = Animated.timing(progress, { toValue: end, duration, delay: kind === "tollgate" ? 140 : 0,
       easing: Easing.linear, useNativeDriver: Platform.OS !== "web", isInteraction: false });
     motion.start();
     return () => motion.stop();
-  }, [progress, ferry, flight, kind, passed, duration, end]);
+  }, [progress, kind, passed, duration, end]);
+  const vehicleOpacity = progress.interpolate({
+    inputRange:[0,.08,.15,1,end], outputRange:[1,1,0,0,1], extrapolate:"clamp"
+  });
   const times = STAMP.map(f => f.t);
   const at = pick => progress.interpolate({ inputRange: times, outputRange: STAMP.map(pick), extrapolate: "clamp" });
   const w = small ? 218 : 246, h = 128;
@@ -208,7 +211,7 @@ function StampCard({ kind, from, to, small, style, children }) {
   const dx = width / 2 - w * STAMP_SMALL / 2 - 12;
   const dy = sceneHeight / 2 + 53;
   return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
-    <TollPassContext.Provider value={{onPassed, stamp:progress, end}}>{children}</TollPassContext.Provider>
+    <TravelPassContext.Provider value={{onPassed, stamp:progress, vehicleOpacity}}>{children}</TravelPassContext.Provider>
     {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
       backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),
       opacity: at(f => f.opacity), transform: [{ translateX: at(f => f.aside * dx) }, { translateY: at(f => f.aside * dy) }, { rotate: "-6deg" }, { scale: at(f => f.scale) }] }}>

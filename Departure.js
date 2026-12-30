@@ -215,11 +215,10 @@ function Airliner() {
 
 // All moving parts use the same 180-unit vertical canvas. Keep the key features
 // in the centre on wide cards and extend the landscape to the edges.
-export const TollPassContext = React.createContext(null);
+export const TravelPassContext = React.createContext(null);
 
 export function Departure({ flight, sign, height }) {
-  const toll = React.useContext(TollPassContext);
-  const onPassed = toll?.onPassed;
+  const {onPassed, stamp, vehicleOpacity = 1} = React.useContext(TravelPassContext) || {};
   const [width,setWidth] = useState(0);
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width>0;
@@ -227,24 +226,21 @@ export function Departure({ flight, sign, height }) {
     if (!ready || reducedMotion()) { if (ready) progress.setValue(1); return; }
     const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:2750,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
     motion.start(({finished}) => {
-      if (finished && !flight) onPassed?.();
+      if (finished) onPassed?.();
     });
     return ()=>motion.stop();
   },[ready,progress,flight,onPassed]);
   const k = height/180;
-  const step = (inputRange,outputRange)=>progress.interpolate({inputRange,outputRange,extrapolate:"clamp"});
-  const run = [0,.24,.46,.61,.74,.88,1];
-  // 진입 직전 감속 구간(.34~.56)에서만 후미등과 뒷유리 보조등을 밝힌다.
-  const drive = [0,.16,.34,.44,.56,.66,.82,1];
-  // 큰 통행권 뒤에서만 차를 앞으로 옮겨 후진처럼 보이지 않게 한다.
-  const stamp = !flight && toll?.stamp;
-  const carOpacity = stamp ? stamp.interpolate({
-    inputRange:[0,.08,.15,1,toll.end], outputRange:[1,1,0,0,1], extrapolate:"clamp"
-  }) : 1;
-  const carStep = (values, parked) => stamp ? Animated.add(step(drive, values),
-    stamp.interpolate({inputRange:[.2,.3],outputRange:[0,parked-values[values.length-1]],extrapolate:"clamp"}))
-    : step(drive, values);
-  const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,width*.05,width*.14,width*.17]);
+  // 0~1은 주행 또는 이륙, 2는 표 뒤에서 되돌린 최종 대기 위치다.
+  const phase = stamp ? Animated.add(progress, stamp.interpolate({
+    inputRange:[.2,.3],outputRange:[0,1],extrapolate:"clamp"
+  })) : progress;
+  const step = (inputRange,outputRange)=>phase.interpolate({inputRange,outputRange,extrapolate:"clamp"});
+  const run = [0,.24,.46,.61,.74,.88,1,2];
+  const drive = [0,.16,.34,.44,.56,.66,.82,1,2];
+  const exit = width/2 + 100*k;
+  const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,
+    stamp ? width*.1 : width*.05,stamp ? exit*.62 : width*.14,stamp ? exit : width*.17,0]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
   return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
     style={{height,backgroundColor:"#91D7FF",overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9}}>
@@ -252,23 +248,23 @@ export function Departure({ flight, sign, height }) {
       <Landscape flight={flight}/>
       {flight?<Airport/>:<Road/>}
     </Svg>
-    {flight ? ready && <>
-      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.26,.24]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.9,.79,.74])}]}]}>
+    {flight ? ready && <Animated.View style={{position:"absolute",width:"100%",height,opacity:vehicleOpacity}}>
+      <Animated.View style={[center(-67*k,153*k),{opacity:step(run,[.38,.38,.38,.36,.32,.26,.24,.38]),transform:[{translateX:advance},{scale:step(run,[1,1,1,1,.9,.79,.74,1])}]}]}>
         <Svg width={134*k} height={9*k}><Ellipse cx={67*k} cy={4*k} rx={66*k} ry={4*k} fill={ink}/></Svg>
       </Animated.View>
       <Animated.View style={[center(-94*k,96*k),{width:188*k,height:64*k,transform:[
-        {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-30*k,-66*k,-76*k])},
-        {rotate:step(run,["0deg","0deg","0deg","-9deg","-16deg","-17deg","-15deg"])},
+        {translateX:advance},{translateY:step(run,[0,0,0,-4*k,-30*k,-66*k,stamp ? -105*k : -76*k,0])},
+        {rotate:step(run,["0deg","0deg","0deg","-9deg","-16deg","-17deg","-15deg","0deg"])},
       ]}]}><Airliner/></Animated.View>
-    </> : <>
+    </Animated.View> : <>
       <View style={[center(-47*k,19*k),{width:94*k,height:38*k,alignItems:"center",justifyContent:"center"}]}>
         <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
-      <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,opacity:carOpacity,transform:[
+      <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,opacity:vehicleOpacity,transform:[
         // 부스 사이를 통과한 뒤 뒷바퀴가 출구 차로에 닿는다 (y=123).
-        {translateY:carStep([211,128,107,101,99,94,76,60].map(y=>y*k),87*k)},
-        {scale:carStep([1.55,1.1,.82,.71,.68,.6,.4,.34],.9)},
+        {translateY:step(drive,[211,128,107,101,99,94,76,60,87].map(y=>y*k))},
+        {scale:step(drive,[1.55,1.1,.82,.71,.68,.6,.4,.34,.9])},
       ]}]}>
         <Car/>
         <BrakeLights opacity={step([0,.32,.35,.55,.59,1],[0,0,1,1,0,0])}/>
