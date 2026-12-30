@@ -5,6 +5,7 @@ const tone = (bg, accent) => ({ bg, accent, fg: ink, border: ink });
 const PALETTE = {
   식사: tone("#FFE1D7", coral), 카페: tone("#F6E7D2", mint),
   술집: tone("#FFF0CC", "#FFB736"),
+  집: tone("#FFE8DC", coral),
   관광: tone("#DDF4F5", blue), 산책: tone("#E6F3CF", "#B4D772"),
   숙소: tone("#F0E9FB", lilac), 이동: tone("#D5EEE5", mint),
   쇼핑: tone("#FFE2E6", "#FFABAE"), 기타: tone("#FFEEBE", gold),
@@ -53,6 +54,10 @@ function glyphParts(type, inverted = false) {
     case "산책":
       return [path("M8 16C1 16 1 9 6 8C6 0 18 0 18 8C23 9 23 16 16 16Z", a),
         path("M12 10V21M8 12L12 15L16 11M5 21H19")];
+    case "집":
+      return [path("M4 10L12 4L20 10V20Q20 21 19 21H5Q4 21 4 20Z", glass),
+        path("M2 10L12 2L22 10L20 12L12 6L4 12Z", a),
+        path("M9 21V14H15V21Z", mint), dot(13, 17.5, .7, ink, 0)];
     case "숙소":
       return [box(4, 6, 6, 6, 2, glass), path("M10 12V7H17Q21 7 21 12", a),
         box(2, 12, 20, 5, 1, a), path("M2 5V20M22 16V20")];

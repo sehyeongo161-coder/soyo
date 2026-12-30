@@ -85,7 +85,7 @@ async function saveLocal(state) {
 }
 const footprintsBackupKey = "soyo.footprints.backup.v1";
 const areas = REGIONS.map(x => x.name);
-const kinds = ["이동", "교통", "관광", "산책", "카페", "식사", "술집", "숙소", "쇼핑", "기타"];
+const kinds = ["집", "숙소", "교통", "관광", "산책", "카페", "식사", "술집", "쇼핑", "기타"];
 const row = {
   flexDirection: "row",
   alignItems: "center",

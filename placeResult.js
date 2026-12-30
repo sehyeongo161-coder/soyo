@@ -57,7 +57,7 @@ function categoryType(category, mainCategory = category) {
     )
   )
     return "교통";
-  if (/\b(?:transit|subway|train|bus)\b/i.test(normalized)) return "이동";
+  if (/\b(?:transit|subway|train|bus)\b/i.test(normalized)) return "교통";
   return "관광";
 }
 

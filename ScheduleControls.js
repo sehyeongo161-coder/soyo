@@ -866,8 +866,10 @@ function CategoryChip({ type, active, field, onSelect }) {
 }
 
 export function CategoryPicker({ options, value, onChange, field }) {
+  // 이전 일정의 이동 분류는 직접 다른 분류를 선택할 때까지 표시한다.
+  const choices = field === "type" && value === "이동" ? [...options, value] : options;
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-    {options.map((type) => (
+    {choices.map((type) => (
       <CategoryChip key={type} type={type} active={value === type} field={field} onSelect={onChange} />
     ))}
   </View>;

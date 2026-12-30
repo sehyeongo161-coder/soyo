@@ -3,6 +3,13 @@ const test = require("node:test"),
 const { dated, offset, create, total, merge, reorderDay } = require("./model");
 const { routeFor } = require("./route");
 const { createInitialState } = require("./seed");
+test("home and lodging stay distinct without reclassifying legacy travel records", () => {
+  const { savedPlaces, candidateFields, saveCandidate } = require("./model");
+  const trip = { candidates: {} };
+  for (const [place, type] of [["집 출발","집"],["호텔","숙소"],["기존 출발","이동"]])
+    trip.candidates = saveCandidate(trip, { place, type });
+  assert.deepEqual(savedPlaces(trip).map(p => candidateFields(p).type), ["집","숙소","이동"]);
+});
 test("transfer labels show hours and minutes for single values and ranges", () => {
   const { formatTransferMinutes } = require("./model");
   for (const [value, expected] of [

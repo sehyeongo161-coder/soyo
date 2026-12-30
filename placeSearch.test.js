@@ -247,6 +247,8 @@ test("category matching excludes history, regions and barber shops",()=>{
  for(const category of ['기차역','지하철역','전철역','교통,수송>지하철,전철','교통,수송>여객선>선착장','KTX','SRT','공항','버스터미널','train_station','bus_terminal','bus_stop','ferry_terminal'])assert.equal(normalizePlace({category}).type,'교통');
  assert.equal(normalizeGooglePlace({types:['electric_vehicle_charging_station']}).type,'관광');
  assert.equal(normalizeGooglePlace({types:['bus_stop']}).type,'교통');
+ for (const type of ["train","transit","bus","subway"])
+   assert.equal(normalizeGooglePlace({types:[type]}).type,"교통");
  assert.equal(normalizeGooglePlace({types:['ferry_terminal']}).type,'교통');
 });
 test("pub categories are distinct from restaurants and non-alcoholic bars",()=>{
