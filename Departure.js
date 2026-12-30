@@ -78,6 +78,7 @@ function Road() {
   </>;
 }
 
+const tailLamp = "M26 74Q46 75 77 81Q85 82 87 88H62L48 97Q24 98 24 85Q23 77 26 74Z";
 // LF 쏘나타 초기형. 좌우가 같은 부품은 차체 중심을 기준으로 반사한다.
 function Car() {
   return <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
@@ -125,7 +126,7 @@ function Car() {
       <Path d="M55 145H185" fill="none" stroke="#CFCECC" strokeWidth={2.5}/>
       <Path d="M32 65L52 108Q55 116 64 116H176Q185 116 188 108L208 65M78 88H162" strokeWidth={2} fill="none"/>
       {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"} strokeWidth={2}>
-        <Path d="M26 74Q46 75 77 81Q85 82 87 88H62L48 97Q24 98 24 85Q23 77 26 74Z" fill="#E83735"/>
+        <Path d={tailLamp} fill="#E83735"/>
         <Path d="M30 81L58 84L48 89L32 87Z" fill="#FFEEE0" stroke="none"/>
         <Path d="M36 75L45 97"/>
         <Path d="M29 136L61 139L68 143H34Z" fill="#F24B40"/>
@@ -138,6 +139,20 @@ function Car() {
       </G>
     </G>
   </Svg>;
+}
+
+function BrakeLights({ opacity }) {
+  return <Animated.View style={{position:"absolute",left:0,top:0,width:"100%",height:"100%",opacity}}>
+    <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d={tailLamp} fill="#FF2318" stroke="#FF291D" strokeWidth={15} strokeLinejoin="round" strokeOpacity={.22}/>
+        <Path d="M29 80L56 83L47 91L31 88Z" fill="#FFF3C6"/>
+        <Path d="M52 80L78 85" stroke="#FFB15C" strokeWidth={4} strokeLinecap="round"/>
+      </G>)}
+      <Rect x={95} y={49} width={50} height={10} rx={4} fill="#FF3829" stroke="#FF2214" strokeWidth={7} strokeOpacity={.28}/>
+      <Rect x={100} y={52} width={40} height={4} rx={2} fill="#FFE3A8"/>
+    </Svg>
+  </Animated.View>;
 }
 
 function Airport() {
@@ -209,7 +224,7 @@ export function Departure({ flight, sign, height }) {
   const ready = width>0;
   useEffect(()=>{
     if (!ready || reducedMotion()) { if (ready) progress.setValue(1); return; }
-    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:2450,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
+    const motion = Animated.timing(progress,{toValue:1,duration:flight?2200:2750,easing:Easing.linear,useNativeDriver:Platform.OS!=="web",isInteraction:false});
     motion.start(({finished}) => {
       if (finished && !flight) onPassed?.();
     });
@@ -218,6 +233,8 @@ export function Departure({ flight, sign, height }) {
   const k = height/180;
   const step = (inputRange,outputRange)=>progress.interpolate({inputRange,outputRange,extrapolate:"clamp"});
   const run = [0,.24,.46,.61,.74,.88,1];
+  // 진입 직전 감속 구간(.34~.56)에서만 후미등과 뒷유리 보조등을 밝힌다.
+  const drive = [0,.16,.34,.44,.56,.66,.82,1];
   const advance = step(run,[-width/2-96*k,-width*.46,-width*.26,-width*.1,width*.05,width*.14,width*.17]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
   return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
@@ -241,9 +258,12 @@ export function Departure({ flight, sign, height }) {
       </View>
       <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,transform:[
         // 부스 사이를 통과한 뒤 뒷바퀴가 출구 차로에 닿는다 (y=123).
-        {translateY:step([0,.18,.38,.56,.76,1],[211*k,128*k,107*k,96*k,78*k,60*k])},
-        {scale:step([0,.18,.38,.56,.76,1],[1.55,1.1,.82,.63,.4,.34])},
-      ]}]}><Car/></Animated.View>
+        {translateY:step(drive,[211,128,107,101,99,94,76,60].map(y=>y*k))},
+        {scale:step(drive,[1.55,1.1,.82,.71,.68,.6,.4,.34])},
+      ]}]}>
+        <Car/>
+        <BrakeLights opacity={step([0,.32,.35,.55,.59,1],[0,0,1,1,0,0])}/>
+      </Animated.View>
     </>}
   </View>;
 }
