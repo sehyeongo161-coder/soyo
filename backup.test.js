@@ -2,6 +2,22 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const {createInitialState}=require("./seed");
 const {syncStatePlaces}=require("./model");
 const {validateState,repairState}=require("./backup");
+
+test("undated footprint trips remain readable after repairing invalid detail fields", () => {
+  const state = createInitialState();
+  const trip = state.destinations[0];
+  trip.basic.travelDate = true;
+  trip.days[0].transfers = [null, {fromId:"a",toId:"b",minutes:5}];
+  trip.ledger.day1 = [null, {id:"fee",amount:3000}];
+  trip.candidates.toString = [{id:"p",name:"산책길"}];
+  assert.throws(() => validateState(state));
+  const fixed = validateState(repairState(state)).destinations[0];
+  const {total, savedPlaces} = require("./model");
+  assert.equal(fixed.basic.travelDate, "");
+  assert.equal(fixed.days[0].transfers[0].minutes, 5);
+  assert.equal(total(fixed), 3000);
+  assert.equal(savedPlaces(fixed).find(x => x.id === "p").type, "관광");
+});
 test("a healthy itinerary survives repair and a saved round trip unchanged",()=>{
  const state=syncStatePlaces(createInitialState());
  state.destinations[0].notes="휴대폰에서도 보일 메모";

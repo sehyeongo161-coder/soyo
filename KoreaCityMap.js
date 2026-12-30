@@ -3,7 +3,7 @@ import { View, Image, Text, ScrollView, Pressable, Platform, useWindowDimensions
 import Svg, { Path, Text as SvgText } from "react-native-svg";
 import { theme, CategoryStrip, SegmentedControl, cardShadow, floatShadow, TossPressable, TossButton, Field, AppIcon as Icon } from "./ui";
 import RegionIcon from "./RegionIcon";
-import { usePhotoUrl } from "./PhotoAlbum";
+import { usePhotoUrl } from "./usePhotoUrl";
 import { MotionPop, Sheet } from "./motion";
 
 const mapData = require("./koreaCitiesMap.json");

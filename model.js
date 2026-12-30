@@ -297,7 +297,7 @@ function savedPlaces(trip) {
   return Object.entries(trip.candidates || {}).flatMap(([group, entries]) =>
     Array.isArray(entries) ? entries.filter(x => x && x.id && x.name).map(x => ({
       ...x,
-      type: PLACE_KINDS.includes(x.type) ? x.type : LEGACY_PLACE_TYPES[group] || "관광",
+      type: PLACE_KINDS.includes(x.type) ? x.type : Object.hasOwn(LEGACY_PLACE_TYPES, group) ? LEGACY_PLACE_TYPES[group] : "관광",
       candidateGroup: group,
       savedPlaceKey: group + ":" + x.id,
     })) : []
@@ -448,9 +448,10 @@ function syncScheduledPlaces(trip) {
         // Other legacy buckets can follow the primary "places" bucket.
         const added = candidates.places[candidates.places.length - 1];
         candidate = places.find(c => c.candidateGroup === "places" && c.id === added.id);
-      } else if ((!valid(candidate.position) && position) || (!candidate.address && item.address)) {
+      } else if (!candidate.name.trim() || (!valid(candidate.position) && position) || (!candidate.address && item.address)) {
         candidates = saveCandidate({candidates}, {
-          ...candidateFields(candidate), position: valid(candidate.position) ? candidate.position : position,
+          ...candidateFields(candidate), place: candidate.name.trim() || item.place,
+          position: valid(candidate.position) ? candidate.position : position,
           address: candidate.address || item.address, source: candidate.source || item.source,
           sourceLink: candidate.link || item.sourceLink,
         }, candidate);

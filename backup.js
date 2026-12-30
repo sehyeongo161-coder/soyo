@@ -32,7 +32,10 @@ function repairTrip(t, i) {
     if (out[k] !== undefined && out[k] !== null && typeof out[k] !== "string") out[k] = scalar(out[k]) ? String(out[k]) : "";
   }
   out.basic = Object.fromEntries(Object.entries(isObject(t.basic) ? t.basic : {}).filter(([, v]) => scalar(v)));
-  for (const k of ["travelDate","departure","status"]) if (typeof out.basic[k] === "number") out.basic[k] = String(out.basic[k]);
+  for (const k of ["travelDate","departure","status"]) {
+    if (typeof out.basic[k] === "number") out.basic[k] = String(out.basic[k]);
+    if (typeof out.basic[k] === "boolean") out.basic[k] = "";
+  }
   const days = (Array.isArray(t.days) ? t.days : []).map(d => isObject(d) ? d : {items:[]});
   out.days = (days.length ? days : [{items:[]}]).map(d => ({
     ...d, items:repairList(d.items, "place"), ...(d.transfers === undefined ? {} : {transfers:repairList(d.transfers)}),
@@ -124,6 +127,7 @@ function repairState(state) {
     .filter(([, v]) => isObject(v)).map(([k, v]) => [k, repairCityMetaEntry(v)]));
   return JSON.stringify(out) === JSON.stringify(state) ? state : out;
 }
+const recordList = list => Array.isArray(list) && list.every(isObject);
 function validateState(state) {
   if (!isObject(state) || state.version !== 7 || !Array.isArray(state.destinations) ||
       !state.destinations.length || state.destinations.length > 1000) {
@@ -132,12 +136,14 @@ function validateState(state) {
   const ids = new Set();
   for (const t of state.destinations) {
     if (!hasId(t) || ids.has(t.id) || typeof t.name !== "string" || !t.name.trim() ||
-        !isObject(t.basic) || !Array.isArray(t.days) || !t.days.length ||
+        !isObject(t.basic) || (t.basic.travelDate != null && typeof t.basic.travelDate !== "string") ||
+        !Array.isArray(t.days) || !t.days.length ||
         !t.days.every(d => isObject(d) && Array.isArray(d.items) &&
+          (d.transfers === undefined || recordList(d.transfers)) &&
           d.items.every(x => hasId(x) && typeof x.place === "string")) ||
         !Array.isArray(t.checklist) || !t.checklist.every(hasId) ||
-        !isObject(t.ledger) || !Object.values(t.ledger).every(Array.isArray) ||
-        !isObject(t.candidates) || !Object.values(t.candidates).every(Array.isArray)) {
+        !isObject(t.ledger) || !Object.values(t.ledger).every(recordList) ||
+        !isObject(t.candidates) || !Object.values(t.candidates).every(recordList)) {
       throw Error("여행 데이터 형식이 올바르지 않아요.");
     }
     ids.add(t.id);

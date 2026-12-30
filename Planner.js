@@ -6,6 +6,7 @@ import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
 import PlaceInfoPopup from "./PlaceInfoPopup";
 import RecoveryScreen from "./RecoveryScreen";
+import ErrorBoundary from "./PlannerRecovery";
 import PasswordScreen from "./PasswordScreen";
 import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
@@ -21,7 +22,7 @@ import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator, useWind
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
-import MapHome, { locationOf } from "./MapHome";
+import TripDetail, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
@@ -344,7 +345,6 @@ function Planner() {
   const [photoView, setPhotoView] = useState(ALL_PHOTOS);
   const all = data?.destinations || [];
   const t = all.find(x => x.id === data?.selectedId) || all[0];
-  const photoDays = React.useMemo(() => t && mode === "사진" ? dayViews(t, photoView) : [], [t, mode, photoView]);
   const [photoDayView, setPhotoDayView] = useState("all");
   const [photoAlbumMode, setPhotoAlbumMode] = useState("모아보기");
   const [photoBatch, setPhotoBatch] = useState(false);
@@ -575,15 +575,40 @@ function Planner() {
   }}>
         {notice ? <Text style={txt(15, "600", theme.inkSub)}>{notice}</Text> : <ActivityIndicator size="large" color={theme.green} />}
       </View>;
+  const backToList = () => {
+    // 상세에서 실패한 편집/선택 상태만 닫고 여행 데이터와 동기화 상태는 유지한다.
+    formRef.current = null;
+    F(null);
+    showPlaces(null);
+    setPlaceInfo(null);
+    focusOn(null);
+    setDragging(false);
+    setMobileMap(false);
+    setEditingChecklist(false);
+    exitPhotoBatch();
+    D(0);
+    M("일정");
+    setHomeTab("trips");
+    // 넓은 화면은 목록 옆에 발자취도 그리므로 오류가 난 지역을 다시 열지 않는다.
+    handleVisitEditingChange(false);
+    handleDailyEditingChange(false);
+    setFootprint({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
+    router.replace("/");
+  };
+  return <ErrorBoundary trip={page === 0 ? t : null} scope={page === 0 ? "상세 준비" : "화면 준비"}
+    resetKey={path + ":" + t?.id} onBack={backToList}>
+    <PlannerScreen trip={t} mode={mode} photoView={photoView} detail={page === 0} render={photoDays => {
+  // 상세에서 쓰는 계산도 경계 아래에서 실행해야 Planner의 저장/동기화 상태가 살아 있다.
+  const detail = page === 0;
   const b = t.basic;
   const days = t.days;
   const safeDay = Math.min(day, days.length - 1);
   const items = days[safeDay].items;
-  const places = savedPlaces(t).sort((a,b)=>Number(savedPlaceDays(t,a).length>0)-Number(savedPlaceDays(t,b).length>0));
+  const places = detail ? savedPlaces(t).sort((a,b)=>Number(savedPlaceDays(t,a).length>0)-Number(savedPlaceDays(t,b).length>0)) : [];
   const isPrepExpense = mode === "경비" && expenseScope === "prep";
-  const expenses = isPrepExpense ? (t.ledger?.prep || []) : (t.ledger["day" + (safeDay + 1)] || []);
-  const spent = total(t);
-  const delta = offset(b.travelDate);
+  const expenses = !detail ? [] : isPrepExpense ? (t.ledger?.prep || []) : (t.ledger["day" + (safeDay + 1)] || []);
+  const spent = detail ? total(t) : 0;
+  const delta = detail ? offset(b.travelDate) : null;
   const select = (x, initialMode = "일정") => {
     set(current => ({
       ...current,
@@ -872,7 +897,7 @@ function Planner() {
   };
   const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
   const dayDateAt = (idx) => {
-    if (!dated(b.travelDate)) return null;
+    if (!detail || !dated(b.travelDate)) return null;
     const [y, m, d] = b.travelDate.split("-").map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + idx));
     return {
@@ -977,7 +1002,7 @@ function Planner() {
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
-  const photoGroups = mode === "사진" && photoAlbumMode === "모아보기" ? albumGroups(t, photoView, albumDay) : [];
+  const photoGroups = detail && mode === "사진" && photoAlbumMode === "모아보기" ? albumGroups(t, photoView, albumDay) : [];
   const visiblePhotoList = photoGroups.flatMap(g => g.photos);
   const photoSel = photoBatch && photoAlbumMode === "모아보기"
     ? photoSelection(photoGroups, photoSelectedIds)
@@ -1037,7 +1062,7 @@ function Planner() {
     removePhotos(ids).catch(() => {});
   };
 
-  const homeContent = mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
+  const homeContent = !detail ? null : mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
     onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
       if (allVisible && albumDay !== "all") setPhotoDayView(day ?? "all");
@@ -1170,7 +1195,7 @@ function Planner() {
     />}
  </View>;
   const resolvedPlaceInfo = (() => {
-    if (!placeInfo) return null;
+    if (!detail || !placeInfo) return null;
     if (placeInfo.kind === "item") {
       const idx = items.findIndex(x => x.id === placeInfo.id);
       if (idx < 0) return null;
@@ -1302,10 +1327,10 @@ function Planner() {
   };
   // 사진은 넓게 보도록 지도를 함께 두지 않는다.
   const showMapForMode = mode !== "사진" && (isDesktop ? mapVisible : mobileMap);
-  const packed = mode === "준비물" ? t.checklist.filter(x => x.checked).length : 0;
-  const ownerPhotoCount = mode === "사진" ? photosOf(t, photoView).length : 0;
+  const packed = detail && mode === "준비물" ? t.checklist.filter(x => x.checked).length : 0;
+  const ownerPhotoCount = detail && mode === "사진" ? photosOf(t, photoView).length : 0;
   const visiblePhotoCount = mode === "사진" ? (photoDays.find(d => d.view === albumDay)?.count || 0) : 0;
-  const homeToolbar = <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
+  const homeToolbar = !detail ? null : <View style={{paddingHorizontal:isDesktop?24:14,paddingTop:4,paddingBottom:10,gap:8,backgroundColor:theme.surface}}>
     <View style={{...space,borderBottomWidth:1,borderColor:theme.line,gap:8}}>
       <TripTabs key={isDesktop?"wide":width<380?"small":"regular"} mode={mode} gap={isDesktop?16:width<380?8:12}
         select={tab=>{M(tab);if(tab==="장소")focusOn(null);if(tab!=="준비물")setEditingChecklist(false);if(tab!=="사진")exitPhotoBatch();}}/>
@@ -1553,7 +1578,7 @@ function Planner() {
         else delete dailyPhotos[k];
       }
       return pruneComments({ ...current, dailyPhotos });
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, city ? city.replace(/(시|군)$/, "") : "", province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
@@ -1726,15 +1751,19 @@ function Planner() {
           </>}
       </AnimatedFormModal>
     </View>;
+    }} />
+  </ErrorBoundary>;
 }
-class ErrorBoundary extends React.Component {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed
-      ? <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey, commentsKey]} onRetry={() => this.setState({ failed: false })} />
-      : this.props.children;
-  }
+// 상세 화면의 오류로 저장본 복구를 유도하지 않는다. 일정은 읽기 전용으로 계속 보여 준다.
+function PlannerScreen({ render, trip, mode, photoView, detail }) {
+  const photoDays = React.useMemo(() => detail && mode === "사진" ? dayViews(trip, photoView) : [], [detail, trip, mode, photoView]);
+  return render(photoDays);
+}
+
+function MapHome(props) {
+  return <ErrorBoundary trip={props.trip} scope="상세 화면" resetKey={props.trip?.id} onBack={props.onBack}>
+    <TripDetail {...props} />
+  </ErrorBoundary>;
 }
 export default function App() {
   const [fontsReady,fontError]=useFonts({
@@ -1747,7 +1776,7 @@ export default function App() {
       flex: 1,
       backgroundColor: theme.bg
     }}>
-        <ErrorBoundary><Planner /></ErrorBoundary>
+        <ErrorBoundary scope="앱" onBack={() => router.replace("/")}><Planner /></ErrorBoundary>
       </SafeAreaView>
     </SafeAreaProvider>;
 }

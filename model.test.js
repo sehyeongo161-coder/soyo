@@ -195,6 +195,20 @@ test("manual saved places keep category and memo without map coordinates", () =>
 });
 
 const { syncScheduledPlaces, syncStatePlaces, candidatePins } = require("./model");
+test("a linked blank place keeps its key and metadata when enriched from the itinerary", () => {
+  for (const extra of [{position:[35.1,127.5]}, {address:"구례군"}, {}]) {
+    const item = {id:"a", place:"구례 산책", savedPlaceKey:"places:p", ...extra};
+    const trip = {days:[{items:[item]}], candidates:{places:[{id:"p",name:"   ",memo:"기록"}]}};
+    const next = syncScheduledPlaces(trip);
+    const [saved] = savedPlaces(next);
+    assert.equal(saved.name, item.place);
+    assert.equal(saved.savedPlaceKey, item.savedPlaceKey);
+    assert.equal(saved.memo, "기록");
+    assert.deepEqual(saved.position, extra.position || null);
+    assert.equal(saved.address, extra.address || "");
+    assert.equal(syncScheduledPlaces(next), next);
+  }
+});
 test("existing and newly scheduled places are automatically saved, linked, and retained after removing an itinerary item",()=>{
  const trip=create("부산","부산",2);
  const a={id:"first",place:"카페 A",type:"카페",position:[35.1,129.1],address:"부산 A",memo:"테라스"};
