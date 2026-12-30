@@ -76,7 +76,7 @@ function Road() {
 
 // LF 쏘나타 초기형. 좌우가 같은 부품은 차체 중심을 기준으로 반사한다.
 function Car() {
-  return <Svg width="100%" height="100%" viewBox="0 0 240 192">
+  return <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
     <Defs>
       <LinearGradient id="sonataMetal" x1="0%" y1="0%" x2="0%" y2="100%">
         <Stop offset="0" stopColor="#A6A6A9"/>
@@ -109,21 +109,21 @@ function Car() {
         <Path d="M12 68L19 60H25L17 70Z" fill="#EDF7FB" stroke="none"/>
       </G>)}
       <Path d="M23 161H217L209 136H31Z" fill="#302F33"/>
-      <Path d="M17 143Q14 119 21 82Q22 74 31 64L44 27Q47 18 58 17Q120 10 182 17Q193 18 196 27L209 64Q218 74 219 82Q226 119 223 143Q221 158 214 158H207L199 151H41L33 158H26Q19 158 17 143Z" fill="url(#sonataMetal)"/>
+      <Path d="M16 143V112L20 77L31 64L45 24L55 17Q120 10 185 17L195 24L209 64L220 77L224 112V143L217 158H207L199 151H41L33 158H23Z" fill="url(#sonataMetal)"/>
       <G fill="url(#sonataReflection)" stroke="none">
         <Path d="M39 46L46 26Q48 20 60 19Q120 12 181 19L192 24Q122 18 60 24Q50 25 39 46Z"/>
         <Path d="M25 76Q30 65 43 64Q120 58 199 65Q209 66 215 76Q205 69 192 70Q112 65 45 70Q31 70 25 76Z"/>
-        <Path d="M20 108Q38 122 120 120Q201 122 220 108L219 112Q196 125 120 123Q44 125 21 112Z"/>
+        <Path d="M20 108L49 119H191L220 108V113L191 123H49L20 113Z"/>
       </G>
       <Path d="M113 18L117 11Q120 8 123 11L127 18Z" fill="#77787D" strokeWidth={2.5}/>
       <Path d="M39 61L49 33Q50 29 56 29Q120 25 184 29Q190 29 191 33L201 61Q120 58 39 61Z" fill="#405970"/>
       <Path d="M63 58L97 29H111L77 58ZM81 58L115 29H121L87 58Z" fill="#64849D" stroke="none"/>
       <Path d="M55 145H185" fill="none" stroke="#CFCECC" strokeWidth={2.5}/>
-      <Path d="M32 65L52 108Q55 116 64 116H176Q185 116 188 108L208 65M78 88H162" strokeWidth={2} fill="none"/>
+      <Path d="M35 65L45 98L53 111L61 115H179L187 111L195 98L205 65M78 88H162" strokeWidth={2} fill="none"/>
       {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"} strokeWidth={2}>
-        <Path d="M26 74Q46 75 77 81Q85 82 87 88H62L48 97Q24 98 24 85Q23 77 26 74Z" fill="#E83735"/>
-        <Path d="M30 81L58 84L48 89L32 87Z" fill="#FFEEE0" stroke="none"/>
-        <Path d="M36 75L45 97"/>
+        <Path d="M23 78L29 73L51 75L80 81L88 88H63L49 99L29 95L23 88Z" fill="#E83735"/>
+        <Path d="M28 81L57 84L48 92L30 88Z" fill="#FFEEE0" stroke="none"/>
+        <Path d="M38 74L45 98"/>
         <Path d="M29 136L61 139L68 143H34Z" fill="#F24B40"/>
       </G>)}
       <Rect x={91} y={92} width={58} height={17} rx={3} fill={white} strokeWidth={2.5}/>
@@ -230,7 +230,7 @@ export function Departure({ flight, sign, height }) {
         <Text numberOfLines={1} style={{fontFamily:"BlackHan",color:white,fontSize:(sign.length<4?24:sign.length<5?21:sign.length<7?14:11)*k,lineHeight:25*k,paddingTop:3*k}}>{sign}</Text>
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
-      <Animated.View style={[center(-60*k,0),{width:120*k,height:96*k,transform:[
+      <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,transform:[
         {translateY:step([0,.24,.5,.8,1],[211*k,128*k,107*k,97*k,95*k])},
         {scale:step([0,.24,.5,.8,1],[1.55,1.1,.82,.68,.63])},
       ]}]}><Car/></Animated.View>
