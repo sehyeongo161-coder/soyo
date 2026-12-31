@@ -203,7 +203,23 @@ function sortTripsForHome(trips) {
   });
 }
 
-function MinimalTripRow({ trip, onPress, last, featured = false }) {
+// 여백까지 줄에 넣어 커서를 올리거나 누를 때 카드 끝까지 색이 찬다. 모서리는 카드 테두리 안쪽에 맞춘다.
+const tripRowStyle = (first, last) => ({
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 13,
+  minHeight: 74 + (first ? 4 : 0) + (last ? 4 : 0),
+  paddingTop: first ? 18 : 14,
+  paddingBottom: last ? 18 : 14,
+  paddingHorizontal: 22,
+  borderTopLeftRadius: first ? 12 : 0,
+  borderTopRightRadius: first ? 12 : 0,
+  borderBottomLeftRadius: last ? 12 : 0,
+  borderBottomRightRadius: last ? 12 : 0,
+});
+const rowDivider = { position: "absolute", left: 16, right: 16, bottom: 0, height: 1, backgroundColor: theme.line };
+
+function MinimalTripRow({ trip, onPress, first, last, featured = false }) {
   const m = tripMetrics(trip);
   const overseas = isOverseasTrip(trip);
   const detail = [areaLabel(trip), m.duration, `일정 ${m.itemCount}곳`].filter(Boolean).join(" / ");
@@ -215,18 +231,10 @@ function MinimalTripRow({ trip, onPress, last, featured = false }) {
       onPress={onPress}
       hoverBg="#FFF6DB"
       pressBg="#F9EED7"
-      scaleTo={0.98}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 13,
-        minHeight: 74,
-        paddingVertical: 14,
-        paddingHorizontal: 6,
-        borderBottomWidth: last ? 0 : 1,
-        borderColor: theme.line,
-      }}
+      scaleTo={1}
+      style={tripRowStyle(first, last)}
     >
+      {!last && <View style={rowDivider} />}
       <RegionIcon trip={trip} size={48} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -301,7 +309,7 @@ function visitRows(areas) {
   }));
 }
 
-function MapVisitRow({ visit, onPress, last }) {
+function MapVisitRow({ visit, onPress, first, last }) {
   const spotPreview = Array.isArray(visit.spots) && visit.spots.length ? visit.spots.join(", ") : "";
   const detail = [visit.province, visit.duration, spotPreview || visit.note || "발자취 기록"]
     .filter(Boolean)
@@ -314,18 +322,10 @@ function MapVisitRow({ visit, onPress, last }) {
       onPress={onPress}
       hoverBg="#FFF6DB"
       pressBg="#F9EED7"
-      scaleTo={0.98}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 13,
-        minHeight: 74,
-        paddingVertical: 14,
-        paddingHorizontal: 6,
-        borderBottomWidth: last ? 0 : 1,
-        borderColor: theme.line,
-      }}
+      scaleTo={1}
+      style={tripRowStyle(first, last)}
     >
+      {!last && <View style={rowDivider} />}
       <RegionIcon trip={{ name: visit.name, province: visit.province, scope: "domestic" }} size={48} />
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -835,8 +835,6 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                 style={{
                   backgroundColor: theme.surface,
                   borderRadius: 14,
-                  paddingHorizontal: 16,
-                  paddingVertical: 4,
                   ...cardShadow,
                 }}
               >
@@ -846,6 +844,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                       key={t.id}
                       visit={t}
                       onPress={() => focusCityOnMap(t.cityId)}
+                      first={idx === 0}
                       last={idx === group.items.length - 1}
                     />
                   ) : (
@@ -854,6 +853,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                       trip={t}
                       featured={t.id === featuredTripId}
                       onPress={() => select(t)}
+                      first={idx === 0}
                       last={idx === group.items.length - 1}
                     />
                   ),
