@@ -1,81 +1,117 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, View, Text, Platform } from "react-native";
-import { AppIcon as Icon, floatShadow, theme, TossPressable } from "./ui";
+import { floatShadow, theme } from "./ui";
 import { TIME, ease, reducedMotion, webTransition } from "./motion";
 
 const web = Platform.OS === "web";
 
-function DragHandle({ label, start, move, finish, cancel, shift, active, expanded, toggle, close, canMoveUp, canMoveDown, disabled }) {
-  const callbacks = useRef({ start, move, finish, cancel, shift }), gesture = useRef(null), timer = useRef(null);
-  useLayoutEffect(() => { callbacks.current = { start, move, finish, cancel, shift }; }, [start, move, finish, cancel, shift]);
-  const clear = () => { clearTimeout(timer.current); timer.current = null; };
-  const begin = (y, x) => {
-    clear();
-    if (disabled) return;
-    gesture.current = { y, x, active: false, moved: false };
-    timer.current = setTimeout(() => {
-      if (!gesture.current) return;
-      gesture.current.active = true;
-      callbacks.current.start(gesture.current.y);
-    }, 350);
-  };
-  const update = (y, x) => {
+const HOLD = 350, SLOP = 9;
+// 네이티브에서 카드 버튼이 받아 쓰는 길게 누르기와 접근성 동작. 웹에서는 비어 있다.
+export const DragPress = createContext(undefined);
+
+// 카드 어디든 길게 누르면 끌기를 시작한다. 짧게 누르기와 목록 넘기기는 그대로 둔다.
+function WebDragSurface({ enabled, active, start, move, finish, cancel, shift, children }) {
+  const callbacks = useRef({ start, move, finish, cancel });
+  useLayoutEffect(() => { callbacks.current = { start, move, finish, cancel }; }, [start, move, finish, cancel]);
+  const node = useRef(null), gesture = useRef(null), suppressClick = useRef(false);
+  const end = useCallback((aborted) => {
     const g = gesture.current;
     if (!g) return;
-    if (g.active) callbacks.current.move(y);
-    else if (Math.abs(y - g.y) + Math.abs(x - g.x) > 9) { g.moved = true; clear(); }
-  };
-  const end = (aborted = false) => {
-    clear();
-    const g = gesture.current;
     gesture.current = null;
-    if (g?.active) {
-      if (aborted) callbacks.current.cancel(); else callbacks.current.finish();
-    } else if (g && !g.moved && !aborted) toggle();
+    g.dispose();
+    if (g.active) callbacks.current[aborted ? "cancel" : "finish"]();
+  }, []);
+  useEffect(() => {
+    // 터치가 시작된 뒤에 붙이면 브라우저가 넘기기를 막지 못할 수 있어 미리 붙여 둔다.
+    const element = node.current;
+    const holdScroll = (e) => { if (gesture.current?.active && e.cancelable) e.preventDefault(); };
+    element.addEventListener("touchmove", holdScroll, { passive: false });
+    return () => { element.removeEventListener("touchmove", holdScroll); end(true); };
+  }, [end]);
+  const down = (e) => {
+    if (e.button !== 0 || e.isPrimary === false) return;
+    suppressClick.current = false;
+    end(true);
+    if (!enabled) return;
+    const g = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
+    const abort = () => { suppressClick.current = true; end(true); };
+    const listeners = {
+      pointermove: (ev) => {
+        if (ev.pointerId !== g.id) return;
+        if (g.active) callbacks.current.move(ev.clientY);
+        else if (Math.hypot(ev.clientX - g.x, ev.clientY - g.y) > SLOP) abort();
+      },
+      pointerup: (ev) => { if (ev.pointerId === g.id) end(false); },
+      pointercancel: (ev) => { if (ev.pointerId === g.id) end(true); },
+      pointerdown: (ev) => { if (ev.pointerId !== g.id) abort(); },
+      keydown: (ev) => { if (ev.key === "Escape") { ev.preventDefault(); abort(); } },
+      selectstart: (ev) => ev.preventDefault(),
+      blur: () => end(true),
+    };
+    const timer = setTimeout(() => {
+      g.active = true;
+      suppressClick.current = true;
+      callbacks.current.start(g.y);
+    }, HOLD);
+    g.dispose = () => {
+      clearTimeout(timer);
+      for (const [type, listener] of Object.entries(listeners)) window.removeEventListener(type, listener);
+    };
+    for (const [type, listener] of Object.entries(listeners)) window.addEventListener(type, listener);
+    gesture.current = g;
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const icon = <><Icon name="reorder-three-outline" size={21} color={active ? theme.greenDark : theme.inkSub} /><Text style={{ fontSize: 11, lineHeight: 16, color: theme.inkSub }}>순서</Text></>;
-  const handle = web ? <div role="button" tabIndex={disabled ? -1 : 0} aria-label={label + " 순서 변경"}
-    aria-expanded={expanded} aria-disabled={disabled}
-    title="탭하여 위로·아래로 이동 버튼 열기, 길게 눌러 드래그, 화살표 키로 한 칸 이동"
-    style={{ width: 44, minHeight: 52, flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: expanded ? theme.surfaceTint : "transparent", touchAction: "none", userSelect: "none", cursor: active ? "grabbing" : "grab" }}
-    onPointerDown={(e) => { if (e.button !== 0 || disabled || e.isPrimary === false) return; e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY, e.clientX); }}
-    onPointerMove={(e) => update(e.clientY, e.clientX)} onPointerUp={() => end()}
-    onPointerCancel={() => end(true)} onLostPointerCapture={() => end(true)}
-    onClick={(e) => { if (e.detail === 0 && !disabled) toggle(); }}
-    onContextMenu={(e) => e.preventDefault()}
-    onKeyDown={(e) => {
-      if (e.key === "Escape") { end(true); close(); return; }
-      if (disabled) return;
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!e.repeat) toggle(); }
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); callbacks.current.shift(e.key === "ArrowUp" ? -1 : 1); }
-    }}>{icon}</div> : <View onStartShouldSetResponder={() => !disabled} onMoveShouldSetResponder={() => !disabled}
-    onResponderGrant={(e) => begin(e.nativeEvent.pageY, e.nativeEvent.pageX)}
-    onResponderMove={(e) => update(e.nativeEvent.pageY, e.nativeEvent.pageX)}
-    onResponderRelease={() => end()} onResponderTerminate={() => end(true)}
-    onResponderTerminationRequest={() => !gesture.current?.active}
-    accessible accessibilityRole="button" accessibilityLabel={label + " 순서 변경"}
-    accessibilityState={{ expanded, disabled }}
-    accessibilityHint="탭하면 위로·아래로 이동 버튼이 열려요. 길게 누른 뒤 끌어서 이동할 수도 있어요"
-    accessibilityActions={[{ name: "activate", label: "이동 버튼 열기 또는 닫기" }, ...(canMoveDown ? [{ name: "increment", label: "아래로 이동" }] : []), ...(canMoveUp ? [{ name: "decrement", label: "위로 이동" }] : [])]}
-    onAccessibilityAction={(e) => {
-      if (disabled) return;
-      const action = e.nativeEvent.actionName;
-      if (action === "activate") toggle();
-      if (action === "increment" || action === "decrement") callbacks.current.shift(action === "increment" ? 1 : -1);
+  return <div ref={node}
+    style={{ display: "flex", flexDirection: "column", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", cursor: active ? "grabbing" : undefined }}
+    onPointerDown={down}
+    onClickCapture={(e) => {
+      // 끌거나 길게 누른 뒤에 따라오는 클릭으로 창이 열리지 않게 한다. 키보드 클릭(detail 0)은 통과시킨다.
+      if (suppressClick.current && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); }
+      suppressClick.current = false;
     }}
-    style={{ width: 44, minHeight: 52, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: expanded ? theme.surfaceTint : "transparent" }}>{icon}</View>;
-  return <View style={{ width: 44, flexShrink: 0, gap: 4 }}>
-    {handle}
-    {expanded && <>
-      {[{ delta: -1, enabled: canMoveUp, name: "chevron-up", text: "위로" }, { delta: 1, enabled: canMoveDown, name: "chevron-down", text: "아래로" }].map(({ delta, enabled, name, text }) => <TossPressable
-        key={delta} accessibilityLabel={`${label} ${text} 한 칸 이동`} disabled={!enabled || disabled}
-        onPress={() => callbacks.current.shift(delta)} scaleTo={0.96} hoverBg="#E4F1E9" pressBg="#D3E7DB"
-        style={{ minWidth: 44, minHeight: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: theme.line, borderRadius: 10, backgroundColor: theme.surfaceTint, opacity: enabled && !disabled ? 1 : 0.45 }}
-      ><Icon name={name} size={16} color={theme.greenDark} /><Text style={{ fontSize: 11, lineHeight: 16, color: theme.greenDark }}>{text}</Text></TossPressable>)}
-    </>}
-  </View>;
+    onContextMenu={(e) => e.preventDefault()}
+    onDragStart={(e) => e.preventDefault()}
+    onKeyDown={(e) => {
+      if (!enabled || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const focused = e.target;
+      shift(e.key === "ArrowUp" ? -1 : 1);
+      // 행이 옮겨지면 초점이 풀릴 수 있어 되돌린다.
+      requestAnimationFrame(() => { if (focused.isConnected) focused.focus(); });
+    }}>{children}</div>;
 }
+
+function NativeDragSurface({ enabled, start, move, finish, cancel, shift, canMoveUp, canMoveDown, children }) {
+  const callbacks = useRef({ finish, cancel });
+  useLayoutEffect(() => { callbacks.current = { finish, cancel }; }, [finish, cancel]);
+  const gesture = useRef(null);
+  const end = useCallback((aborted) => {
+    if (!gesture.current) return;
+    gesture.current = null;
+    callbacks.current[aborted ? "cancel" : "finish"]();
+  }, []);
+  useEffect(() => () => end(true), [end]);
+  // 길게 누르기는 카드 버튼이 알려 주고, 그 뒤의 움직임만 이 View가 가져온다.
+  const press = enabled ? {
+    delayLongPress: HOLD,
+    onLongPress: (e) => { gesture.current = { owned: false }; start(e.nativeEvent.pageY); },
+    onPressOut: () => { if (gesture.current && !gesture.current.owned) end(false); },
+    accessibilityActions: [...(canMoveUp ? [{ name: "moveUp", label: "위로 이동" }] : []), ...(canMoveDown ? [{ name: "moveDown", label: "아래로 이동" }] : [])],
+    onAccessibilityAction: (e) => {
+      const action = e.nativeEvent.actionName;
+      if (action === "moveUp" || action === "moveDown") shift(action === "moveUp" ? -1 : 1);
+    },
+  } : undefined;
+  return <View
+    onTouchStart={(e) => { if (e.nativeEvent.touches.length > 1) end(true); }}
+    onMoveShouldSetResponderCapture={() => !!gesture.current}
+    onResponderGrant={() => { if (gesture.current) gesture.current.owned = true; }}
+    onResponderMove={(e) => { if (gesture.current) move(e.nativeEvent.pageY); }}
+    onResponderRelease={() => end(false)} onResponderTerminate={() => end(true)}
+    onResponderTerminationRequest={() => !gesture.current}
+  ><DragPress.Provider value={press}>{children}</DragPress.Provider></View>;
+}
+
+const DragSurface = web ? WebDragSurface : NativeDragSurface;
 
 const activeUnderlayStyle = {
   position: "absolute",
@@ -113,7 +149,7 @@ function WebSortableSlot({ active, dragging, dy, shift, showBetween, onHeight, c
       </View>
       {showBetween && (
         <View
-          style={[{ height: 44, opacity: dragging ? 0 : 1 }, webTransition("opacity", TIME.press)]}
+          style={[{ minHeight: 28, opacity: dragging ? 0 : 1 }, webTransition("opacity", TIME.press)]}
           pointerEvents={dragging ? "none" : "auto"}
         >
           {between}
@@ -176,7 +212,7 @@ function NativeSortableSlot({ active, dragging, dy, shift, showBetween, onHeight
       </Animated.View>
       {showBetween && (
         <Animated.View
-          style={{ height: 44, opacity: betweenOpacity }}
+          style={{ minHeight: 28, opacity: betweenOpacity }}
           pointerEvents={dragging ? "none" : "auto"}
         >
           {between}
@@ -193,7 +229,6 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
   const latest = useRef({ items, onReorder, onDragging });
   useLayoutEffect(() => { latest.current = { items, onReorder, onDragging }; }, [items, onReorder, onDragging]);
   const [preview, setPreview] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
     if (!announcement) return;
@@ -282,17 +317,12 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
   return <View>
     {items.length > 1 && <Text numberOfLines={1} accessibilityLiveRegion={web ? "polite" : "none"}
       style={{ fontSize: 12, lineHeight: 18, color: announcement ? theme.greenDark : theme.inkSub, marginBottom: 8 }}>
-      {announcement || "‘순서’를 눌러 한 칸 이동 · 길게 눌러 끌기"}
+      {announcement || "길게 눌러 끌면 순서를 바꿀 수 있어요"}
     </Text>}
     {items.map((item, index) => {
       const active = preview?.id === item.id;
       const shift = !preview || active ? 0 : preview.from < preview.target && index > preview.from && index <= preview.target ? -preview.height :
         preview.from > preview.target && index >= preview.target && index < preview.from ? preview.height : 0;
-      const handle = items.length > 1 && <DragHandle label={item.place || "일정"} active={active}
-        expanded={expandedId === item.id} toggle={() => setExpandedId((id) => id === item.id ? null : item.id)} close={() => setExpandedId(null)}
-        canMoveUp={index > 0} canMoveDown={index < items.length - 1} disabled={!!preview}
-        start={(y) => start(item, index, y)} move={(y) => { if (drag.current) { drag.current.pointer = y; refresh(); } }}
-        finish={() => stop(true)} cancel={() => stop(false)} shift={(delta) => shiftItem(item.id, delta)} />;
       return <SortableSlot
         key={item.id}
         active={active}
@@ -303,7 +333,11 @@ export default function SortableItinerary({ items, renderItem, renderBetween, on
         onHeight={(height) => layouts.current.set(item.id, height)}
         between={index < items.length - 1 ? renderBetween(item, items[index + 1]) : null}
       >
-        {renderItem(item, index, handle)}
+        <DragSurface enabled={items.length > 1} active={active} canMoveUp={index > 0} canMoveDown={index < items.length - 1}
+          start={(y) => start(item, index, y)} move={(y) => { if (drag.current) { drag.current.pointer = y; refresh(); } }}
+          finish={() => stop(true)} cancel={() => stop(false)} shift={(delta) => shiftItem(item.id, delta)}>
+          {renderItem(item, index)}
+        </DragSurface>
       </SortableSlot>;
     })}
   </View>;

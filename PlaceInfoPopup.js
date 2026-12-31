@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Keyboard,
   Linking,
   Platform,
@@ -176,6 +177,7 @@ export default function PlaceInfoPopup({
   onAddToSchedule,
   onToggleComplete,
   onSaveMemo,
+  onMove,
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -248,6 +250,11 @@ export default function PlaceInfoPopup({
         setTimeout(() => setCopied(false), 1800);
       }
     } catch {}
+  };
+
+  const move = (delta) => {
+    onMove(delta);
+    if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(`${name}, 전체 ${target.count}개 중 ${target.index + delta + 1}번째로 이동했어요.`);
   };
 
   const handleSaveMemo = () => {
@@ -539,6 +546,33 @@ export default function PlaceInfoPopup({
                 </Text>
               </View>
             </View>
+
+            {isItem && onMove && target.count > 1 && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <View style={{ flex: 1, minWidth: 96 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>방문 순서</Text>
+                  <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: theme.gray }}>
+                    {`${target.count}곳 중 ${target.index + 1}번째`}
+                  </Text>
+                </View>
+                {[{ delta: -1, icon: "chevron-up", text: "위로", end: 0 }, { delta: 1, icon: "chevron-down", text: "아래로", end: target.count - 1 }].map(({ delta, icon, text, end }) => (
+                  <TossPressable
+                    key={delta}
+                    accessibilityLabel={`${name} 방문 순서 ${text}`}
+                    disabled={target.index === end}
+                    onPress={() => move(delta)}
+                    hoverBg="#EDDEBD"
+                    style={{
+                      minWidth: 76, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4,
+                      paddingHorizontal: 10, borderRadius: 12, backgroundColor: theme.inputBg, opacity: target.index === end ? 0.45 : 1,
+                    }}
+                  >
+                    <Icon name={icon} size={15} color={theme.ink} />
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>{text}</Text>
+                  </TossPressable>
+                ))}
+              </View>
+            )}
 
             {/* 메모 섹션 (인라인 확인 및 바로 편집) */}
             <View

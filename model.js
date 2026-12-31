@@ -271,17 +271,21 @@ function tripTodayIndex(trip, now = new Date()) {
   const index = 0 - d;
   return index >= 0 && index < (trip.days?.length || 0) ? index : null;
 }
-function nextItineraryItem(items, now = new Date()) {
+// 시간이 30분 넘게 지난 일정은 지난 것이다. 시간이 없는 일정은 뒤의 일정 시간이 지났다면 함께 지난 것으로 본다.
+function pastItems(items, now = new Date()) {
   const current = now.getHours() * 60 + now.getMinutes();
   const minutesOf = item => {
     const m = String(item?.time || "").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   };
-  const past = item => minutesOf(item) !== null && current - minutesOf(item) > 30;
-  const lastPast = items.reduce((last, item, i) => past(item) ? i : last, -1);
-  // 시간이 없는 일정은 뒤의 일정 시간이 이미 지났다면 지나간 것으로 본다.
-  return items.find((item, i) => item && !item.completed &&
-    (minutesOf(item) === null ? i > lastPast : !past(item))) || null;
+  const minutes = items.map(minutesOf);
+  const past = value => value !== null && current - value > 30;
+  const lastPast = minutes.reduce((last, value, i) => past(value) ? i : last, -1);
+  return minutes.map((value, i) => value === null ? i <= lastPast : past(value));
+}
+function nextItineraryItem(items, now = new Date()) {
+  const past = pastItems(items, now);
+  return items.find((item, i) => item && !item.completed && !past[i]) || null;
 }
 
 // 삭제 되돌리기는 통째 복원 대신 지운 기록만 다시 넣어, 그사이 다른 기기·탭의 변경을 지킨다.
@@ -688,4 +692,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { tripTodayIndex, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

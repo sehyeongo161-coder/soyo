@@ -882,11 +882,12 @@ export function TransferRow({ from, to, transfer, estimate, onPress }) {
     : "";
   const label = transfer ? `${transfer.mode} ${formatTransferMinutes(transfer.minutes)}` : guess || "이동 설정";
   const palette = transfer ? getCategoryStyle(transfer.mode) : null;
-  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 68, gap: 8 }}>
-    <View style={{ width: 1, alignSelf: "stretch", backgroundColor: "#B1906A", minHeight: 32 }} />
+  // 선은 카드 사진 가운데에 맞춘다.
+  return <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 42, gap: 6, minHeight: 28 }}>
+    <View style={{ width: 1.5, alignSelf: "stretch", backgroundColor: "#B1906A" }} />
     <TossPressable accessibilityRole="button" accessibilityLabel={`${from.place}에서 ${to.place} 이동 설정` + (guess ? `, 예상 ${guess}` : "")} onPress={onPress}
-      scaleTo={0.96} hoverBg="#F5EAD2" pressBg="#ECDEC0"
-      style={{ flexShrink: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, borderRadius: 10 }}>
+      scaleTo={0.96} hoverBg="#F5EAD2" pressBg="#ECDEC0" hitSlop={{ top: 6, bottom: 6, right: 12 }}
+      style={{ flexShrink: 1, minHeight: 36, marginVertical: -4, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, borderRadius: 10 }}>
       {transfer ? <CategoryGlyph type={transfer.mode} size={21} /> : <Icon name={guess ? "edit-2" : "add"} size={guess ? 13 : 17} color={guess ? theme.gray : "#67523D"} />}
       <Text style={{ flexShrink: 1, fontSize: 12, fontWeight: transfer ? "600" : guess ? "400" : "500", color: palette ? palette.fg : guess ? theme.gray : "#67523D" }}>{label}</Text>
     </TossPressable>

@@ -1,5 +1,5 @@
 // 여행 사진을 찍은 순서대로 묶어 경로의 지점을 만든다.
-const { groupPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER } = require("./photos");
+const { groupPhotos, tripPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER } = require("./photos");
 const { locationOf, valid } = require("./route");
 const { savedPlaces } = require("./model");
 const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
@@ -108,10 +108,10 @@ function assignPhotoDay(trip, ids, day) {
 
 function placeOf(trip, photo, items, saved, legacy, today, byKey, byId) {
   const manual = byKey.get(photo.stop);
-  if (manual) return { ...manual, guess: false };
+  if (manual) return { ...manual, guess: false, manual: true };
   const fromItem = (item, guess) => ({ key: itemKey(item), name: item.place.trim(), p: locationOf(trip, item) || null, guess });
   const picked = photo.stop && (items.find(x => x.id === photo.stop) || byId.get(photo.stop));
-  if (picked) return fromItem(picked, false);
+  if (picked) return { ...fromItem(picked, false), manual: true };
   if (valid(photo.gps)) {
     const near = nearest(saved, photo.gps, today) || nearest(legacy, photo.gps, today);
     // 이름만 빌리고 거리 계산은 촬영 위치로 한다.
@@ -122,7 +122,8 @@ function placeOf(trip, photo, items, saved, legacy, today, byKey, byId) {
   return before ? fromItem(before, true) : null;
 }
 
-function photoRoute(trip, owner, view) {
+// 사진을 장소에 맞출 때 쓰는 여행 전체의 색인.
+function placeContext(trip) {
   const choices = photoPlaces(trip, 0);
   const byKey = new Map(choices.map(x => [x.key, x]));
   const saved = choices.filter(x => x.p);
@@ -133,6 +134,11 @@ function photoRoute(trip, owner, view) {
   const legacy = allItems
     .map(x => ({ key: itemKey(x), name: x.place.trim(), p: locationOf(trip, x) }))
     .filter(x => x.p && !linked.has(x.key));
+  return { byKey, saved, legacy, byId };
+}
+
+function photoRoute(trip, owner, view) {
+  const { byKey, saved, legacy, byId } = placeContext(trip);
   return groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
     const stops = [], unplaced = [];
     const items = stopItems(trip, day);
@@ -167,6 +173,30 @@ function photoRoute(trip, owner, view) {
     return { key, day, label, stops, unplaced };
   });
 }
+// 일정 카드의 대표 사진(일정 번호 → 사진 번호). 그 장소에서 찍은 것이 확실한 사진만 쓰고 시각 추정은 쓰지 않는다.
+// 직접 지정, 같은 일차, 이른 촬영 순서로 고른다. day는 1부터 센다.
+function itineraryCovers(trip, day) {
+  const covers = new Map(), cards = stopItems(trip, day);
+  if (!cards.length || !tripPhotos(trip).length) return covers;
+  const { byKey, saved, legacy, byId } = placeContext(trip);
+  const best = new Map();
+  for (const group of groupPhotos(trip)) {
+    const items = stopItems(trip, group.day);
+    const today = new Set(items.map(itemKey));
+    for (const photo of group.photos) {
+      const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
+      if (!place?.key || place.guess) continue;
+      const rank = [place.manual ? 0 : 1, group.day === day ? 0 : 1, photo.takenAt || "~", photo.id].join("|");
+      const current = best.get(place.key);
+      if (!current || rank < current.rank) best.set(place.key, { id: photo.id, rank });
+    }
+  }
+  for (const item of cards) {
+    const cover = best.get(itemKey(item));
+    if (cover) covers.set(item.id, cover.id);
+  }
+  return covers;
+}
 // 업로드 시 보관한 GPS 정밀도와 같게 한다.
 const spotKey = p => p.map(x => x.toFixed(4)).join();
 
@@ -196,4 +226,4 @@ function stopTapeOwner(photos) {
   if (owners.size > 1) return TOGETHER_OWNER;
   return owners.size === 1 ? [...owners][0] : "";
 }
-module.exports = { spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { itineraryCovers, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };

@@ -1,7 +1,6 @@
 import React from "react";
 import { View } from "react-native";
 import Svg, { Path, Rect, Circle } from "react-native-svg";
-import { AppIcon as Icon } from "./ui";
 
 const { resolveCategoryKey, getCategoryStyle, glyphParts } = require("./categoryArt");
 
@@ -20,16 +19,11 @@ export function CategoryBadge({
   type,
   size = 34,
   radius = 11,
-  completed = false,
   selected = false,
   selectedColor,
 }) {
   const style = getCategoryStyle(type);
-  const bg = completed
-    ? "#EDE3CC"
-    : selected
-      ? selectedColor || style.fg
-      : style.bg;
+  const bg = selected ? selectedColor || style.fg : style.bg;
   const glyphSize = Math.round(size * 0.81);
 
   return (
@@ -45,11 +39,7 @@ export function CategoryBadge({
         justifyContent: "center",
       }}
     >
-      {completed ? (
-        <Icon name="check" size={glyphSize} color="#665645" />
-      ) : (
-        <CategoryGlyph type={type} size={glyphSize} inverted={selected} />
-      )}
+      <CategoryGlyph type={type} size={glyphSize} inverted={selected} />
     </View>
   );
 }

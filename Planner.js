@@ -4,7 +4,7 @@ import RegionIcon from "./RegionIcon";
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
-import NextStopCard from "./NextStopCard";
+import NextStopCard, { WithNow } from "./NextStopCard";
 import PlaceInfoPopup from "./PlaceInfoPopup";
 import RecoveryScreen from "./RecoveryScreen";
 import ErrorBoundary from "./PlannerRecovery";
@@ -53,11 +53,12 @@ const {
   placeSearchProvider, expenseWithPlace,
   placeCategoryOrder, savedPlaces, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems,
-  tripTodayIndex, removedEntries, restoreEntries
+  tripTodayIndex, pastItems, removedEntries, restoreEntries
 } = require("./model");
 const {
   tint, valid, estimateTransfer
 } = require("./route");
+const { itineraryCovers } = require("./routeStops");
 const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments } = require("./photos");
 const { importTripPhotos } = require("./photos");
 const failedRestores = new Set();
@@ -723,13 +724,14 @@ function Planner() {
   };
   return <ErrorBoundary trip={page === 0 ? t : null} scope={page === 0 ? "상세 준비" : "화면 준비"}
     resetKey={path + ":" + t?.id} onBack={backToList}>
-    <PlannerScreen trip={t} mode={mode} photoView={photoView} detail={page === 0} render={photoDays => {
+    <PlannerScreen trip={t} mode={mode} photoView={photoView} detail={page === 0} day={day} render={(photoDays, covers) => {
   // 상세에서 쓰는 계산도 경계 아래에서 실행해야 Planner의 저장/동기화 상태가 살아 있다.
   const detail = page === 0;
   const b = t.basic;
   const days = t.days;
   const safeDay = Math.min(day, days.length - 1);
   const items = days[safeDay].items;
+  const reorderItem = (id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }));
   const places = detail ? savedPlaces(t).sort((a,b)=>Number(savedPlaceDays(t,a).length>0)-Number(savedPlaceDays(t,b).length>0)) : [];
   const isPrepExpense = mode === "경비" && expenseScope === "prep";
   const expenses = !detail ? [] : isPrepExpense ? (t.ledger?.prep || []) : (t.ledger["day" + (safeDay + 1)] || []);
@@ -1342,21 +1344,14 @@ function Planner() {
  {items.length === 0 ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
       <Icon name="map-pin" size={26} color={theme.inkSub} />
       <Text style={bold}>{safeDay + 1}일차, 어디부터 갈까요?</Text>
-    </View> : <><NextStopCard key={t.id} trip={t} day={safeDay} onInspect={id => setPlaceInfo({ kind: "item", id })} /><SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
-      onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
-      renderItem={(x, i, handle) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
-      id: x.id
-    }); }} onEdit={() => entry("일정", x)} onComplete={() => patch({
-      days: days.map((d, j) => j === safeDay ? {
-        ...d,
-        items: items.map(y => y === x ? {
-          ...y,
-          completed: !y.completed
-        } : y)
-      } : d)
-    })} /></RevealRow>}
+    </View> : <WithNow key={t.id}>{now => {
+      const today = tripTodayIndex(t, now) === safeDay, past = today ? pastItems(items, now) : [];
+      return <><NextStopCard trip={t} day={safeDay} now={now} onInspect={id => setPlaceInfo({ kind: "item", id })} /><SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+      onReorder={reorderItem}
+      renderItem={(x, i) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} state={!today ? "" : x.completed ? "다녀온 일정" : past[i] ? "지난 일정" : ""} coverId={covers.get(x.id)} photosOnline={photosOnline} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} /></RevealRow>}
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} estimate={estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) })} onPress={()=>editTransfer(from,to)} />}
-    /></>}
+    /></>;
+    }}</WithNow>}
  </View>;
   const resolvedPlaceInfo = (() => {
     if (!detail || !placeInfo) return null;
@@ -1364,7 +1359,7 @@ function Planner() {
       const idx = items.findIndex(x => x.id === placeInfo.id);
       if (idx < 0) return null;
       const it = items[idx];
-      return { kind: "item", data: it, index: idx, hasPin: !!locationOf(t, it) };
+      return { kind: "item", data: it, index: idx, count: items.length, hasPin: !!locationOf(t, it) };
     }
     if (placeInfo.kind === "place") {
       const c = places.find(x => x.savedPlaceKey === placeInfo.savedPlaceKey);
@@ -1775,6 +1770,7 @@ function Planner() {
      const fields = candidateFields(resolvedPlaceInfo.data);
      entry("일정", null, fields, fields.manualPlace);
    } : undefined}
+   onMove={resolvedPlaceInfo?.kind === "item" ? delta => reorderItem(resolvedPlaceInfo.data.id, resolvedPlaceInfo.index + delta) : undefined}
    onToggleComplete={resolvedPlaceInfo?.kind === "item" ? () => {
      const targetItem = resolvedPlaceInfo.data;
      patch({
@@ -1939,9 +1935,11 @@ function Planner() {
   </ErrorBoundary>;
 }
 // 상세 화면의 오류로 저장본 복구를 유도하지 않는다. 일정은 읽기 전용으로 계속 보여 준다.
-function PlannerScreen({ render, trip, mode, photoView, detail }) {
+function PlannerScreen({ render, trip, day, mode, photoView, detail }) {
   const photoDays = React.useMemo(() => detail && mode === "사진" ? dayViews(trip, photoView) : [], [detail, trip, mode, photoView]);
-  return render(photoDays);
+  // 입력하거나 끄는 동안 다시 계산하지 않게 여행과 일차가 바뀔 때만 고른다.
+  const covers = React.useMemo(() => detail && mode === "일정" ? itineraryCovers(trip, Math.min(day, trip.days.length - 1) + 1) : new Map(), [detail, trip, day, mode]);
+  return render(photoDays, covers);
 }
 
 function MapHome(props) {

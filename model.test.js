@@ -663,3 +663,9 @@ test("undo restores the exact record when legacy ids repeat", () => {
     assert.deepEqual(texts, ["우산", "충전기"]);
   }
 });
+test("past items follow the next stop rule, including untimed ones before a passed time", () => {
+  const { pastItems } = require("./model");
+  const items = [stop("u"), stop("a", "11:29"), stop("b", "11:30"), stop("v"), stop("c", "15:00", { completed: true })];
+  assert.deepEqual(pastItems(items, clock(12, 0)), [true, true, false, false, false]);
+  assert.deepEqual(pastItems([stop("u"), stop("v")], clock(23, 0)), [false, false]);
+});

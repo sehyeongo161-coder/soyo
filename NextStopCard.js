@@ -5,8 +5,8 @@ import { theme, cardShadow, TossPressable, AppIcon as Icon } from "./ui";
 
 const { nextItineraryItem, tripTodayIndex } = require("./model");
 
-export default function NextStopCard({ trip, day, onInspect }) {
-  const isDesktop = useWindowDimensions().width >= 900;
+// 일정 화면의 시계 하나를 다음 일정 카드와 일정 카드들이 함께 쓴다.
+export function WithNow({ children }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -18,7 +18,11 @@ export default function NextStopCard({ trip, day, onInspect }) {
       subscription?.remove();
     };
   }, []);
+  return children(now);
+}
 
+export default function NextStopCard({ trip, day, now, onInspect }) {
+  const isDesktop = useWindowDimensions().width >= 900;
   if (tripTodayIndex(trip, now) !== day) return null;
   const item = nextItineraryItem(trip.days[day].items, now);
   if (!item) return null;

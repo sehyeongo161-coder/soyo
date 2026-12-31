@@ -54,7 +54,7 @@ const lines = {
   "arrow-back": "M21 12H3M11 4L3 12L11 20", "arrow-forward": "M3 12H21M13 4L21 12L13 20",
   "open-outline": "M10 5H4V20H19V14M11 13L21 3M14 3H21V10",
   expand: "M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15",
-  "swap-horizontal": "M3 8H21L16 3M21 16H3L8 21", "reorder-three-outline": "M4 6H20M4 12H20M4 18H20",
+  "swap-horizontal": "M3 8H21L16 3M21 16H3L8 21",
   sync: "M3 9Q10 -4 21 8M21 3V9H15M21 15Q14 28 3 16M3 21V15H9",
   refresh: "M20 10A8 8 0 1 0 19 17M20 4V10H14",
   "download-outline": "M12 3V15M6 9L12 15L18 9M3 16V21H21V16",

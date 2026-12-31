@@ -203,7 +203,7 @@ test("transport drawings are distinct, use ink outlines and work in both rendere
 });
 test("all screen icons have a drawing and the photo viewer controls keep their contrast",()=>{
  const {iconParts}=require("./appArt");
- for(const name of "location map compass calendar earth settings camera search star star-outline checkbox checkmark-circle ellipse-outline square-outline time document-text card images-outline cloud-offline-outline cloud-download-outline cloud-upload-outline navigate pricetag pencil build-outline lock-closed-outline eye-outline eye-off-outline swap-horizontal close-circle add remove refresh sync checkmark close open-outline expand locate reorder-three-outline download-outline trash-outline chevron-back chevron-forward chevron-up chevron-down arrow-back".split(" ")){
+ for(const name of "location map compass calendar earth settings camera search star star-outline checkbox checkmark-circle ellipse-outline square-outline time document-text card images-outline cloud-offline-outline cloud-download-outline cloud-upload-outline navigate pricetag pencil build-outline lock-closed-outline eye-outline eye-off-outline swap-horizontal close-circle add remove refresh sync checkmark close open-outline expand locate download-outline trash-outline chevron-back chevron-forward chevron-up chevron-down arrow-back".split(" ")){
   assert.ok(iconParts(name,"#392F26")?.length,name);
  }
  assert.equal(iconParts("trash-outline","#FFFFFF")[0][1].stroke,"#FFFFFF");

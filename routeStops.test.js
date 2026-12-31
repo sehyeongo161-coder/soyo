@@ -261,3 +261,20 @@ test("broken coordinates are ignored and saved data keeps the route fields", () 
   assert.deepEqual(repairState(state).destinations[0].photos, kept);
   assert.deepEqual([distanceText(0.234), distanceText(3.25), distanceText(42.4)], ["230m", "3.3km", "42km"]);
 });
+test("일정 대표 사진은 직접 지정, GPS 순서로 고르고 시각 추정은 쓰지 않는다", () => {
+  const { itineraryCovers } = require("./routeStops");
+  const covers = photos => Object.fromEntries(itineraryCovers(nearby(photos), 1));
+  // 시각만 맞는 사진은 대표로 쓰지 않는다.
+  assert.deepEqual(covers([shot("guess", "13:30")]), {});
+  assert.deepEqual(covers([shot("gps", "08:00", { gps: A, owner: "세현" }), shot("manual", "20:00", { stop: "saved:places:a", owner: "함께" })]), { i1: "manual" });
+  assert.deepEqual(covers([shot("late", "12:00", { gps: A }), shot("early", "09:00", { gps: A })]), { i1: "early" });
+  // 같은 일차의 사진이 다른 날의 이른 사진보다 먼저다.
+  assert.deepEqual(covers([shot("other", "07:00", { gps: A, day: 2 }), shot("same", "18:00", { gps: A, day: 1 })]), { i1: "same" });
+  assert.deepEqual(covers([shot("other", "07:00", { gps: A, day: 2 })]), { i1: "other" });
+});
+test("일정 대표 사진은 저장 장소 연결이 없는 옛 일정과 사진 없는 여행도 처리한다", () => {
+  const { itineraryCovers } = require("./routeStops");
+  assert.deepEqual(Object.fromEntries(itineraryCovers(trip([shot("x", "10:00", { stop: "i2" }), shot("y", "09:00", { gps: A })]), 1)), { i1: "y", i2: "x" });
+  assert.equal(itineraryCovers(trip(undefined), 1).size, 0);
+  assert.equal(itineraryCovers(trip([shot("y", "09:00", { gps: A })]), 2).size, 0);
+});

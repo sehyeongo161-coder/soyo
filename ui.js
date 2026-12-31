@@ -161,6 +161,11 @@ export function TossPressable({
   accessibilityRole = "button",
   accessibilityState,
   hitSlop,
+  onLongPress,
+  delayLongPress,
+  onPressOut,
+  accessibilityActions,
+  onAccessibilityAction,
 }) {
   const [scale] = useState(() => new Animated.Value(1));
   const [hovered, setHovered] = useState(false);
@@ -190,7 +195,9 @@ export function TossPressable({
 
   return (
     <AnimatedPressable
-      disabled={disabled} onPress={onPress} onPressIn={()=>press(true)} onPressOut={()=>press(false)}
+      disabled={disabled} onPress={onPress} onPressIn={()=>press(true)} onPressOut={()=>{press(false);onPressOut?.();}}
+      onLongPress={onLongPress} delayLongPress={delayLongPress}
+      accessibilityActions={accessibilityActions} onAccessibilityAction={onAccessibilityAction}
       onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)}
       hitSlop={hitSlop} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, ...(disabled !== undefined ? { disabled: !!disabled } : {}) }}
