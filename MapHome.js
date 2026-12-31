@@ -39,6 +39,7 @@ export default function MapHome({
   mode = "일정",
   scrollInfo: scrollInfoRef,
   scrollEnabled = true,
+  overlay,
 }) {
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
@@ -343,6 +344,7 @@ export default function MapHome({
       >
         {children}
       </ScrollView>
+      <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>{overlay}</View>
     </View>
   );
 
@@ -416,5 +418,9 @@ export default function MapHome({
     );
   }
 
-  return <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>{map}</View>;
+  return <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+    {map}
+    {/* 지도만 보일 때는 아래쪽 장소 카드를 가리지 않게 위에 띄운다. */}
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 108 }}>{overlay}</View>
+  </View>;
 }

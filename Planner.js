@@ -4,6 +4,7 @@ import RegionIcon from "./RegionIcon";
 import { router, usePathname } from "expo-router";
 import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
+import NextStopCard from "./NextStopCard";
 import PlaceInfoPopup from "./PlaceInfoPopup";
 import RecoveryScreen from "./RecoveryScreen";
 import ErrorBoundary from "./PlannerRecovery";
@@ -18,7 +19,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator, AppState, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
@@ -50,11 +51,12 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider, expenseWithPlace,
-  placeCategoryOrder, savedPlaces, candidateFields, placeChanges, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
-  removeSelectedPlaces, removeSelectedItems
+  placeCategoryOrder, savedPlaces, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
+  removeSelectedPlaces, removeSelectedItems,
+  tripTodayIndex, removedEntries, restoreEntries
 } = require("./model");
 const {
-  tint, valid
+  tint, valid, estimateTransfer
 } = require("./route");
 const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments } = require("./photos");
 const { importTripPhotos } = require("./photos");
@@ -328,6 +330,29 @@ function SelectForRemoval({ trip, day, category, records, onRemove }) {
   </>;
 }
 
+// 목록을 밀지 않도록 아래에 띄워, X를 이어서 누를 때 잘못 눌리지 않게 한다.
+function UndoBar({ undo, onUndo, onClose }) {
+  return <View pointerEvents="box-none" accessibilityLiveRegion="polite" style={{ alignItems: "center", paddingHorizontal: 12, paddingBottom: undo ? 8 : 0 }}>
+    {!!undo && <View style={{ ...row, gap: 6, width: "100%", maxWidth: 520, paddingLeft: 14, paddingRight: 4, paddingVertical: 6, borderRadius: 14, backgroundColor: theme.surface, ...floatShadow }}>
+      <Text numberOfLines={2} style={{ ...txt(13, "600"), flex: 1, minWidth: 0 }}>{undo.message}</Text>
+      <TossPressable accessibilityLabel="삭제 되돌리기" onPress={onUndo} hoverBg={theme.greenSoftHover}
+        style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.greenSoft }}>
+        <Text style={txt(13, "800", theme.greenDark)}>되돌리기</Text>
+      </TossPressable>
+      <TossPressable accessibilityLabel="삭제 알림 닫기" onPress={onClose} hoverBg={theme.bg}
+        style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="x" size={17} color={theme.inkSub} />
+      </TossPressable>
+    </View>}
+  </View>;
+}
+const shortName = name => {
+  const text = String(name || "").trim();
+  return text.length > 20 ? text.slice(0, 20) + "…" : text;
+};
+// 번호가 없는 옛 기록은 내용이 같은 것을 지운다.
+const without = (list, target) => (list || []).filter(y => target.id ? y.id !== target.id : JSON.stringify(y) !== JSON.stringify(target));
+
 function Planner() {
   const {
     width
@@ -367,6 +392,7 @@ function Planner() {
     dailyEditingRef.current = flag;
     setDailyEditing(flag);
   }, []);
+  function isEditing() { return !!formRef.current || visitEditingRef.current || dailyEditingRef.current; }
   const [homeTab, setHomeTab] = useState("trips");
   const [footprint, setFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
   const externalRef = useRef(null);
@@ -385,6 +411,12 @@ function Planner() {
     }, 6000);
     return () => clearTimeout(timer);
   }, [placed]);
+  const [undo, setUndo] = useState(null);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 8000);
+    return () => clearTimeout(timer);
+  }, [undo]);
   const scroll = useRef();
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
   const queue = useRef(Promise.resolve());
@@ -445,6 +477,41 @@ function Planner() {
     photoCloud.current = { shared: cloud.supported, canUpload: photosOnline, settled: cloud.status.kind === "linked" };
   }, [cloud.supported, photosOnline, cloud.status.kind]);
   const hasData = !!data;
+  // 상세 주소로 바로 열거나 새로고침하면 처음 한 번 오늘 일차를 보여 준다.
+  const openedPath = useRef(path);
+  const openedToday = useRef(false);
+  useEffect(() => {
+    if (!hasData || openedToday.current) return;
+    openedToday.current = true;
+    if (openedPath.current !== "/trip") return;
+    const state = latestData.current;
+    const current = state.destinations.find(x => x.id === state.selectedId) || state.destinations[0];
+    D(tripTodayIndex(current) ?? 0);
+  }, [hasData]);
+  // 밤새 열어 둔 앱으로 다른 날 돌아오면 오늘 일차로 옮긴다.
+  const seenDate = useRef(null);
+  const resume = useRef(null);
+  useEffect(() => {
+    resume.current = () => {
+      const today = new Date().toDateString();
+      if (today === seenDate.current) return;
+      // 편집 중이면 날짜를 남겨 두고 다음에 돌아올 때 다시 본다.
+      if (page === 0 && (isEditing() || placePicker || placeInfo || dragging)) return;
+      seenDate.current = today;
+      const state = latestData.current;
+      const current = state?.destinations.find(x => x.id === state.selectedId) || state?.destinations[0];
+      const index = page === 0 ? tripTodayIndex(current) : null;
+      if (index === null) return;
+      focusOn(null);
+      setPlaced(null);
+      D(index);
+    };
+  });
+  useEffect(() => {
+    seenDate.current = new Date().toDateString();
+    const subscription = AppState.addEventListener("change", state => { if (state === "active") resume.current(); });
+    return () => subscription?.remove();
+  }, []);
   // 동기화가 끝날 때마다 밀린 사진 작업을 바로 이어서 한다.
   const linkedStatus = cloud.status.kind === "linked" ? cloud.status : null;
   const photoKey = data ? [...photoIds(data)].join() : "";
@@ -586,7 +653,6 @@ function Planner() {
       animated: false
     });
   }, [page, data?.selectedId, day, mode]);
-  function isEditing() { return !!formRef.current || visitEditingRef.current || dailyEditingRef.current; }
   async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
@@ -674,7 +740,7 @@ function Planner() {
     setPhotoAlbumMode("모아보기");
     exitPhotoBatch();
     if (initialMode === "사진") setPhotoView(ALL_PHOTOS);
-    D(0);
+    D(tripTodayIndex(x) ?? 0);
     P(0);
     M(initialMode);
   };
@@ -691,6 +757,25 @@ function Planner() {
         ...(typeof change === "function" ? change(x) : change)
       } : x)
     }));
+  };
+  const removeWithUndo = (change, message) => {
+    const targetId = t.id;
+    const before = latestData.current.destinations.find(x => x.id === targetId);
+    if (!before) return;
+    const removed = removedEntries(before, { ...before, ...change(before) });
+    patch(change);
+    if (removed.length) setUndo({ tripId: targetId, message: typeof message === "function" ? message(removed.length) : message, removed });
+  };
+  const applyUndo = () => {
+    if (!undo) return;
+    const { tripId, removed } = undo;
+    setUndo(null);
+    set(current => {
+      const target = current.destinations.find(x => x.id === tripId);
+      if (!target) return current;
+      const restored = restoreEntries(target, removed);
+      return restored === target ? current : { ...current, destinations: current.destinations.map(x => x === target ? restored : x) };
+    });
   };
   const open = (title, fields, values, save, remove, extra = {}) => {
     E("");
@@ -805,8 +890,11 @@ function Planner() {
   }
   function editTransfer(from, to) {
     const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
+    const guess = existing ? null : estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) });
     open("이동 설정", [["mode", "교통수단", transportModes], ["minutes", "이동 시간 (분, 예: 15, 55~70)", "text"]],
-      existing ? { ...existing, minutes: String(existing.minutes) } : { mode: "도보", minutes: "10" }, (v) => {
+      existing ? { ...existing, minutes: String(existing.minutes) }
+        : guess ? { mode: guess.mode || "대중교통", minutes: guess.minutes ? String(guess.minutes) : "" }
+        : { mode: "도보", minutes: "10" }, (v) => {
         const rawMin = String(v.minutes ?? "").trim();
         const single = rawMin.match(/^(\d{1,4})$/);
         const range = rawMin.match(/^(\d{1,4})\s*[~-]\s*(\d{1,4})$/);
@@ -823,7 +911,7 @@ function Planner() {
           return "1~1,440분 사이로 입력해 주세요. 55~70처럼 범위도 가능해요.";
         }
         patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: savedMinutes }] } : d) });
-      }, existing ? () => patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }) : null,
+      }, existing ? () => removeWithUndo(current => ({ days: current.days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }), "이동 설정을 지웠어요.") : null,
       { submitLabel: "이동 설정 저장" });
   }
   function entry(type, x, initial = {}, manualPlace = false) {
@@ -870,6 +958,17 @@ function Planner() {
           }
         : { inputCurrency: localOpt })
       : {};
+    const removeEntry = () => removeWithUndo(current => {
+      if (plan) {
+        // 그사이 다른 기기에서 날짜를 옮겼어도 같은 일정을 찾아 지운다.
+        const has = d => d?.items.some(y => y.id === x.id);
+        const at = has(current.days[safeDay]) ? safeDay : current.days.findIndex(has);
+        return { days: current.days.map((d, i) => i === at ? { ...d, items: without(d.items, x) } : d) };
+      }
+      if (cost) return { ledger: { ...current.ledger, [ledgerKey]: without(current.ledger?.[ledgerKey], x) } };
+      if (pack) return { checklist: without(current.checklist, x) };
+      return { candidates: { ...current.candidates, places: without(current.candidates?.places, x) } };
+    }, `${shortName(x[field])} ${plan ? "일정을" : cost ? "지출을" : pack ? "준비물을" : "장소를"} 지웠어요.`);
     open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace, targetDay: safeDay } : {}) } : {
       [field]: "",
       ...(plan ? {
@@ -920,7 +1019,7 @@ function Planner() {
       } else {
         store(x ? list.map(y => y === x ? next : y) : [...list, next]);
       }
-    }, x ? () => store(list.filter(y => y !== x)) : null, { kind: plan ? "itinerary" : undefined, fromDay: x ? safeDay : null, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가" });
+    }, x ? removeEntry : null, { kind: plan ? "itinerary" : undefined, fromDay: x ? safeDay : null, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가" });
   }
   function candidateForm(original, initial = {}, manual = false) {
     const values = original ? candidateFields(original) : {
@@ -933,7 +1032,7 @@ function Planner() {
       if (!v.place?.trim()) return "장소 이름을 입력해 주세요.";
       if (duplicatePlace(places, v, original)) return "이미 저장된 장소예요.";
       patch(current => placeChanges(current, v, original));
-    }, original && savedPlaceDays(t,original).length === 0 ? () => patch({ candidates: removeCandidate(t, original) }) : null,
+    }, original && savedPlaceDays(t,original).length === 0 ? () => removeWithUndo(current => removeSelectedPlaces(current, [original.savedPlaceKey]), `${shortName(original.name)} 장소를 지웠어요.`) : null,
     { kind: "candidate", linked: !!original && savedPlaceDays(t, original).length > 0, manualPlace: !!values.manualPlace, submitLabel: original ? "저장하기" : "장소 저장하기" });
   }
   const changeDay = i => {
@@ -1215,7 +1314,7 @@ function Planner() {
       ...muted,
       marginBottom: 4
     }}>화살표로 순서를 바꾸거나 X를 눌러 지울 수 있어요.</Text>}
- {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} editing={editingChecklist} canMoveUp={i > 0} canMoveDown={i < t.checklist.length - 1} onMoveUp={() => moveChecklist(i, i - 1)} onMoveDown={() => moveChecklist(i, i + 1)} onRemove={() => patch({ checklist: t.checklist.filter(y => y !== x) })} last={i === t.checklist.length - 1} toggle={() => patch({
+ {t.checklist.map((x, i) => <ListRow key={x.id} title={x.text} onPress={() => entry("준비물", x)} check={x.checked} editing={editingChecklist} canMoveUp={i > 0} canMoveDown={i < t.checklist.length - 1} onMoveUp={() => moveChecklist(i, i - 1)} onMoveDown={() => moveChecklist(i, i + 1)} onRemove={() => removeWithUndo(current => ({ checklist: without(current.checklist, x) }), `${shortName(x.text)} 준비물을 지웠어요.`)} last={i === t.checklist.length - 1} toggle={() => patch({
       checklist: t.checklist.map(y => y === x ? {
         ...y,
         checked: !y.checked
@@ -1232,7 +1331,7 @@ function Planner() {
  {items.length === 0 ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
       <Icon name="map-pin" size={26} color={theme.inkSub} />
       <Text style={bold}>{safeDay + 1}일차, 어디부터 갈까요?</Text>
-    </View> : <SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
+    </View> : <><NextStopCard key={t.id} trip={t} day={safeDay} onInspect={id => setPlaceInfo({ kind: "item", id })} /><SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={(id, target) => set(current => ({ ...current, destinations: current.destinations.map(trip => trip.id === t.id ? { ...trip, days: trip.days.map((d,j) => j === safeDay ? reorderDay(d,id,target) : d) } : trip) }))}
       renderItem={(x, i, handle) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow dragHandle={handle} item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} hasPin={!!locationOf(t, x)} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onFocus={() => { if (isDesktop) setMapVisible(true); else setMobileMap(true); focusOn({
       id: x.id
@@ -1245,8 +1344,8 @@ function Planner() {
         } : y)
       } : d)
     })} /></RevealRow>}
-      renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} onPress={()=>editTransfer(from,to)} />}
-    />}
+      renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} estimate={estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) })} onPress={()=>editTransfer(from,to)} />}
+    /></>}
  </View>;
   const resolvedPlaceInfo = (() => {
     if (!detail || !placeInfo) return null;
@@ -1493,7 +1592,7 @@ function Planner() {
     </View> : mode === "장소" ? <View style={space}>
       <Text style={txt(13,"600",theme.inkSub)}>저장한 장소 {places.length}곳</Text>
       <SelectForRemoval key={t.id + activePlaceCategory} trip={t} category={activePlaceCategory} records={visiblePlaceGroups.flatMap(g => g.items)}
-        onRemove={keys => { patch(x => removeSelectedPlaces(x, keys)); if (keys.includes(focus?.candidateId)) focusOn(null); }} />
+        onRemove={keys => { removeWithUndo(x => removeSelectedPlaces(x, keys), n => `장소 ${n}곳을 지웠어요.`); if (keys.includes(focus?.candidateId)) focusOn(null); }} />
     </View> : mode === "준비물" ? <View style={space}>
       <View style={{flex:1, maxWidth:210, gap:5}}>
         <Text style={txt(13,"600",theme.inkSub)}>{packed} / {t.checklist.length}개 챙겼어요</Text>
@@ -1509,7 +1608,7 @@ function Planner() {
       <Text style={txt(12,"500",theme.inkSub)}>{items.length ? `일정 ${items.length}곳, 지도 ${items.filter(x=>locationOf(t,x)).length}곳` : ""}</Text>
       <View style={{flexDirection:"row",alignItems:"center",gap:4,flexWrap:"wrap"}}>
         <SelectForRemoval key={t.id + ":" + safeDay} trip={t} day={safeDay} records={items}
-          onRemove={ids => { patch(x => removeSelectedItems(x, safeDay, ids)); if (ids.includes(focus?.id)) focusOn(null); }} />
+          onRemove={ids => { removeWithUndo(x => removeSelectedItems(x, safeDay, ids), n => `일정 ${n}개를 지웠어요.`); if (ids.includes(focus?.id)) focusOn(null); }} />
         {items.length > 1 && sortItemsByTime(items).some((it, idx) => it !== items[idx]) && (
           <TossPressable
             accessibilityLabel="일정 시간순 정렬"
@@ -1638,7 +1737,7 @@ function Planner() {
         else delete dailyPhotos[k];
       }
       return pruneComments({ ...current, dailyPhotos });
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

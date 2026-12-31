@@ -538,3 +538,91 @@ test("같은 일정을 두 번 넣거나 옮겨도 복제되지 않고 잘못된
   assert.equal(edited[0].items[0].memo, "new");
   assert.equal(edited[1], days[1]);
 });
+
+const day = (...items) => ({ items });
+const stop = (id, time = "", extra = {}) => ({ id, place: id, time, ...extra });
+const clock = (h, m) => new Date(2026, 4, 2, h, m);
+test("today index covers only the trip period of an unfinished trip", () => {
+  const { tripTodayIndex } = require("./model");
+  const trip = { basic: { travelDate: "2026-05-01" }, days: [day(), day(), day()] };
+  const at = d => tripTodayIndex(trip, new Date(2026, 4, d, 23, 59));
+  assert.equal(tripTodayIndex(trip, new Date(2026, 3, 30, 23, 59)), null);
+  assert.ok(Object.is(tripTodayIndex(trip, new Date(2026, 4, 1, 0, 0)), 0));
+  assert.deepEqual([at(2), at(3), at(4)], [1, 2, null]);
+  assert.equal(tripTodayIndex({ ...trip, basic: { ...trip.basic, status: "여행 완료" } }, clock(9, 0)), null);
+  for (const travelDate of ["", "2026-02-30", undefined])
+    assert.equal(tripTodayIndex({ ...trip, basic: { travelDate } }, clock(9, 0)), null);
+});
+test("next stop skips completed and passed items, including untimed ones before a passed time", () => {
+  const { nextItineraryItem } = require("./model");
+  const next = (items, h = 12, m = 0) => nextItineraryItem(items, clock(h, m))?.id || null;
+  assert.equal(next([stop("a", "11:30")]), "a");
+  assert.equal(next([stop("a", "11:29")]), null);
+  assert.equal(next([stop("a", "13:00", { completed: true }), stop("b", "14:00")]), "b");
+  assert.equal(next([stop("u"), stop("a", "09:00"), stop("v"), stop("b", "15:00")]), "v");
+  assert.equal(next([stop("u"), stop("a", "13:00")]), "u");
+  assert.equal(next([stop("u"), stop("a", "09:00", { completed: true })]), null);
+  assert.equal(next([stop("a", "25:00")]), "a");
+  assert.equal(next([]), null);
+});
+
+const sample = () => ({
+  days: [{ items: ["a", "b", "c", "d"].map(id => stop(id)), transfers: [{ fromId: "a", toId: "b", mode: "도보", minutes: 5 }] }, day(stop("z"))],
+  candidates: { places: [{ id: "p", name: "P" }, { id: "q", name: "Q" }] },
+  ledger: { prep: [{ id: "l1", amount: 1 }], day2: [{ amount: 2 }, { amount: 3 }] },
+  checklist: [{ id: "c1" }, { id: "c2" }, { id: "c3" }],
+});
+const ids = list => list.map(x => x.id);
+test("undo restores adjacent removals in order and is idempotent", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const before = sample(), after = sample();
+  after.days[0].items = after.days[0].items.filter(x => !["b", "c"].includes(x.id));
+  after.days[0].transfers = [];
+  after.candidates.places.shift();
+  after.ledger.prep = [];
+  after.ledger.day2 = [{ amount: 3 }];
+  after.checklist = [{ id: "c2" }];
+  const removed = removedEntries(before, after);
+  assert.equal(removed.length, 8);
+  const restored = restoreEntries(after, removed);
+  assert.deepEqual(restored, before);
+  assert.equal(restoreEntries(restored, removed), restored);
+  assert.deepEqual(removedEntries(before, sample()), []);
+});
+test("undo keeps concurrent edits and additions and never duplicates a moved item", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const after = sample();
+  after.days[0].items = after.days[0].items.filter(x => x.id !== "b");
+  const removed = removedEntries(sample(), after);
+  const current = { ...after, days: [{ ...after.days[0], items: [stop("new"), stop("a", "10:00"), stop("x"), stop("c"), stop("d")] }, after.days[1]] };
+  const restored = restoreEntries(current, removed);
+  assert.deepEqual(ids(restored.days[0].items), ["new", "a", "b", "x", "c", "d"]);
+  assert.equal(restored.days[0].items[1].time, "10:00");
+  const moved = { ...after, days: [after.days[0], day(stop("z"), stop("b"))] };
+  assert.equal(restoreEntries(moved, removed), moved);
+  // 앞 일정이 모두 사라졌으면 맨 앞에 넣는다.
+  const gone = { ...after, days: [day(stop("d")), after.days[1]] };
+  assert.deepEqual(ids(restoreEntries(gone, removed).days[0].items), ["b", "d"]);
+});
+test("undo tolerates missing lists and days, repeated legacy ids, and moved transfers", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const twoDays = { days: [day(stop("fixed-1")), day(stop("fixed-1", "09:00"))] };
+  const after = { days: [twoDays.days[0], day()] };
+  const removed = removedEntries(twoDays, after);
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].at, 1);
+  assert.deepEqual(restoreEntries(after, removed), twoDays);
+  const full = sample();
+  full.ledger = { day2: [{ id: "l" }] };
+  const empty = { days: [day()] };
+  const all = restoreEntries(empty, removedEntries(full, { days: [day(), day()] }));
+  assert.deepEqual(ids(all.days[0].items).sort(), ["a", "b", "c", "d", "z"]);
+  assert.deepEqual(ids(all.ledger.day1), ["l"]);
+  assert.equal(all.checklist.length, 3);
+  assert.equal(all.candidates.places.length, 2);
+  const noLeg = sample();
+  noLeg.days[0].transfers = [];
+  const legs = removedEntries(sample(), noLeg);
+  const swapped = { ...noLeg, days: [noLeg.days[1], noLeg.days[0]] };
+  assert.equal(restoreEntries(swapped, legs).days[1].transfers.length, 1);
+});

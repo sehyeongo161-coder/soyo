@@ -114,6 +114,57 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
   };
 }
 
+function openUrl(url) {
+  if (!url) return;
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  Linking.openURL(url).catch(() => {});
+}
+
+// 장소 팝업과 다음 일정 카드가 함께 쓴다.
+export function openDirections(trip, place, isDesktop, currentPos, onPosition) {
+  if (
+    !currentPos &&
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    navigator.geolocation
+  ) {
+    // 동기 클릭 시점에 새 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
+    const pending = window.open("", "_blank");
+    if (pending) pending.opener = null;
+    let settled = false;
+    const finish = (pos) => {
+      if (settled) return;
+      settled = true;
+      const url = buildDirectionUrl(trip, place, isDesktop, pos);
+      if (pending && !pending.closed) {
+        pending.location.href = url;
+      } else {
+        openUrl(url);
+      }
+    };
+    const timer = setTimeout(() => finish(null), 2500);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        clearTimeout(timer);
+        const coords = p?.coords ? [p.coords.latitude, p.coords.longitude] : null;
+        if (coords) onPosition?.(coords);
+        finish(coords);
+      },
+      () => {
+        clearTimeout(timer);
+        finish(null);
+      },
+      { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 },
+    );
+    return;
+  }
+  openUrl(buildDirectionUrl(trip, place, isDesktop, currentPos));
+}
+
 export default function PlaceInfoPopup({
   visible,
   target,
@@ -180,62 +231,12 @@ export default function PlaceInfoPopup({
   const address = data.address || "";
   const assignedDays = target?.assignedDays || [];
   const hasPin = !!target?.hasPin;
-  const { mapLabel, mapUrl, directionUrl, reviewUrl } = buildExternalUrls(
+  const { mapLabel, mapUrl, reviewUrl } = buildExternalUrls(
     trip,
     data,
     isDesktop,
     currentPos,
   );
-
-  const openUrl = (url) => {
-    if (!url) return;
-    if (Platform.OS === "web" && typeof window !== "undefined") {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    Linking.openURL(url).catch(() => {});
-  };
-
-  const openDirections = () => {
-    if (
-      !currentPos &&
-      Platform.OS === "web" &&
-      typeof window !== "undefined" &&
-      typeof navigator !== "undefined" &&
-      navigator.geolocation
-    ) {
-      // 동기 클릭 시점에 새 탭을 먼저 열어 브라우저 팝업 차단을 방지한다.
-      const pending = window.open("", "_blank");
-      if (pending) pending.opener = null;
-      let settled = false;
-      const finish = (pos) => {
-        if (settled) return;
-        settled = true;
-        const url = buildDirectionUrl(trip, data, isDesktop, pos);
-        if (pending && !pending.closed) {
-          pending.location.href = url;
-        } else {
-          openUrl(url);
-        }
-      };
-      const timer = setTimeout(() => finish(null), 2500);
-      navigator.geolocation.getCurrentPosition(
-        (p) => {
-          clearTimeout(timer);
-          const coords = p?.coords ? [p.coords.latitude, p.coords.longitude] : null;
-          if (coords) setCurrentPos(coords);
-          finish(coords);
-        },
-        () => {
-          clearTimeout(timer);
-          finish(null);
-        },
-        { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 },
-      );
-      return;
-    }
-    openUrl(directionUrl);
-  };
 
   const copyAddress = async () => {
     const text = address || name;
@@ -276,7 +277,7 @@ export default function PlaceInfoPopup({
       key: "dir",
       label: "길찾기",
       icon: "navigation",
-      onPress: openDirections,
+      onPress: () => openDirections(trip, data, isDesktop, currentPos, setCurrentPos),
     },
     ...(reviewUrl
       ? [

@@ -263,6 +263,112 @@ function isTripCompleted(trip, now = new Date()) {
   const dayCount = Math.max(1, trip.days?.length || 1);
   return d + dayCount <= 0;
 }
+// 여행 기간 중이면 오늘이 몇 번째 날인지(0부터) 돌려준다.
+function tripTodayIndex(trip, now = new Date()) {
+  if (!trip || trip.basic?.status === "여행 완료") return null;
+  const d = offset(trip.basic?.travelDate || "", now);
+  if (d === null) return null;
+  const index = 0 - d;
+  return index >= 0 && index < (trip.days?.length || 0) ? index : null;
+}
+function nextItineraryItem(items, now = new Date()) {
+  const current = now.getHours() * 60 + now.getMinutes();
+  const minutesOf = item => {
+    const m = String(item?.time || "").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  const past = item => minutesOf(item) !== null && current - minutesOf(item) > 30;
+  const lastPast = items.reduce((last, item, i) => past(item) ? i : last, -1);
+  // 시간이 없는 일정은 뒤의 일정 시간이 이미 지났다면 지나간 것으로 본다.
+  return items.find((item, i) => item && !item.completed &&
+    (minutesOf(item) === null ? i > lastPast : !past(item))) || null;
+}
+
+// 삭제 되돌리기는 통째 복원 대신 지운 기록만 다시 넣어, 그사이 다른 기기·탭의 변경을 지킨다.
+const entryKey = x => (typeof x?.id === "string" && x.id) || typeof x?.id === "number" ? "id:" + x.id : "json:" + JSON.stringify(x);
+const legKey = x => x?.fromId + "|" + x?.toId;
+function entryLists(trip) {
+  const lists = [];
+  (trip.days || []).forEach((day, i) => {
+    lists.push({ kind: "items", at: i, list: day.items || [], key: entryKey, scope: "items" });
+    lists.push({ kind: "transfers", at: i, list: day.transfers || [], key: legKey, scope: "transfers" });
+  });
+  for (const kind of ["candidates", "ledger"])
+    for (const [name, list] of Object.entries(trip[kind] || {}))
+      if (Array.isArray(list)) lists.push({ kind, at: name, list, key: entryKey, scope: kind + ":" + name });
+  lists.push({ kind: "checklist", at: null, list: trip.checklist || [], key: entryKey, scope: "checklist" });
+  return lists;
+}
+function entryCounts(lists) {
+  const counts = new Map();
+  for (const { list, key, scope } of lists)
+    for (const value of list) {
+      const id = scope + "/" + key(value);
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+  return counts;
+}
+function removedEntries(before, after) {
+  const beforeLists = entryLists(before), afterLists = entryLists(after);
+  const kept = entryCounts(afterLists);
+  const unmatched = new Map(kept);
+  const stayed = beforeLists.map(source => source.list.map(() => false));
+  const match = (n, i, available) => {
+    const id = beforeLists[n].scope + "/" + beforeLists[n].key(beforeLists[n].list[i]);
+    if (stayed[n][i] || !unmatched.get(id) || (available && !available.get(id))) return;
+    unmatched.set(id, unmatched.get(id) - 1);
+    if (available) available.set(id, available.get(id) - 1);
+    stayed[n][i] = true;
+  };
+  // 같은 자리에 남은 기록부터 짝지어, 번호가 겹치는 옛 기록도 지운 쪽을 정확히 고른다.
+  beforeLists.forEach((source, n) => {
+    const here = entryCounts(afterLists.filter(x => x.kind === source.kind && x.at === source.at));
+    source.list.forEach((value, i) => match(n, i, here));
+  });
+  beforeLists.forEach((source, n) => source.list.forEach((value, i) => match(n, i)));
+  return beforeLists.flatMap((source, n) => source.list.flatMap((value, i) => stayed[n][i] ? [] : [{
+    kind: source.kind, at: source.at, value, previous: source.list.slice(0, i).map(source.key),
+    kept: kept.get(source.scope + "/" + source.key(value)) || 0,
+  }]));
+}
+function restoreEntries(trip, removed) {
+  let next = trip;
+  const seen = new Map();
+  for (const { kind, at, value, previous, kept } of removed || []) {
+    const key = kind === "transfers" ? legKey : entryKey;
+    const scope = kind === "candidates" || kind === "ledger" ? kind + ":" + at : kind;
+    const id = scope + "/" + key(value);
+    // 지운 뒤 남아 있던 수와 앞서 되돌린 수보다 많이 있으면 이미 돌아온 기록이다.
+    const expected = kept + (seen.get(id) || 0);
+    seen.set(id, (seen.get(id) || 0) + 1);
+    if ((entryCounts(entryLists(next)).get(id) || 0) > expected) continue;
+    const insert = list => {
+      let position = 0;
+      for (let i = previous.length - 1; i >= 0; i--) {
+        const found = list.map(key).lastIndexOf(previous[i]);
+        if (found >= 0) { position = found + 1; break; }
+      }
+      return [...list.slice(0, position), value, ...list.slice(position)];
+    };
+    if (kind === "items" || kind === "transfers") {
+      const days = next.days || [];
+      if (!days.length) continue;
+      // 이동 설정의 두 일정이 함께 옮겨졌다면 그 날로 따라간다.
+      const together = kind === "transfers"
+        ? days.findIndex(d => [value.fromId, value.toId].every(x => (d.items || []).some(item => item.id === x))) : -1;
+      const target = together >= 0 ? together : Math.min(at, days.length - 1);
+      next = { ...next, days: days.map((d, i) => i === target ? { ...d, [kind]: insert(d[kind] || []) } : d) };
+    } else if (kind === "checklist") {
+      next = { ...next, checklist: insert(next.checklist || []) };
+    } else {
+      const dayNumber = kind === "ledger" && /^day(\d+)$/.exec(at);
+      const name = dayNumber && next.days?.length && Number(dayNumber[1]) > next.days.length ? "day" + next.days.length : at;
+      next = { ...next, [kind]: { ...next[kind], [name]: insert(next[kind]?.[name] || []) } };
+    }
+  }
+  return next;
+}
+
 function total(t) {
   return Object.values(t.ledger)
     .flat()
@@ -575,4 +681,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { tripTodayIndex, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

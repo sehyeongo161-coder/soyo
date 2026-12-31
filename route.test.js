@@ -261,3 +261,28 @@ test("RouteMap inline pastel script parses cleanly and colors 2D/3D buildings, p
  assert.ok(calls.some(([id,p,v])=>id==="building-3d"&&p==="fill-extrusion-color"&&v==="#F0E6CE"));
  assert.ok(calls.some(([id,p,v])=>id==="waterway_river"&&p==="line-color"&&v==="#BCE3EA"));
 });
+
+test('transfer estimates use straight distance, walking up to 2km and driving above',()=>{
+ const {estimateTransfer,formatDistance}=require('./route')
+ const trip={name:'여행'}
+ const at=(lat,lng=127)=>({place:'x',position:[lat,lng]})
+ // 위도 0.01도는 약 1.11km다.
+ const north=km=>at(35+km/111.195)
+ const estimate=(km,options)=>{const e=estimateTransfer(trip,at(35),north(km),options);return[e.mode,e.minutes]}
+ assert.deepEqual(estimate(1.2),['도보',21])
+ assert.deepEqual(estimate(0),['도보',1])
+ assert.deepEqual(estimate(1.99),['도보',35])
+ assert.deepEqual(estimate(5),['자동차',17])
+ assert.deepEqual(estimate(20),['자동차',35])
+ assert.deepEqual(estimate(100),['자동차',110])
+ assert.deepEqual(estimate(501),[null,null])
+ assert.deepEqual(estimate(101,{overseas:true}),[null,null])
+ assert.equal(estimate(99,{overseas:true})[0],'자동차')
+ assert.equal(estimateTransfer(trip,at(34.8,126.4),at(33.5,126.5)).mode,null)
+ assert.equal(estimateTransfer(trip,at(33.5,126.5),at(33.25,126.56)).mode,'자동차')
+ assert.equal(estimateTransfer(trip,at(37.55,129.1),at(37.49,130.9)).mode,null)
+ assert.equal(estimateTransfer(trip,at(35),{place:'x'}),null)
+ assert.equal(estimateTransfer(trip,{place:'x',position:null},at(35)),null)
+ assert.equal(estimateTransfer({name:'구례'},{place:'사성암'},{place:'화엄사'}).mode,'자동차')
+ assert.deepEqual([0,0.354,0.999,1.23,2,450.4].map(formatDistance),['10m','350m','1km','1.2km','2km','450km'])
+})
