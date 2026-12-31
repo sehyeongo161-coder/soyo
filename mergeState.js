@@ -23,13 +23,28 @@ const keyed = list => {
   return !keys.includes(null) && new Set(keys).size === keys.length;
 };
 
+// 구글 사진 횟수와 장소 번호를 뺀 내용. 이것만 바뀐 여행이나 장소는 상대가 지웠으면 지운다.
+const withoutPhotoData = x => Array.isArray(x) ? x.map(withoutPhotoData) : isObject(x)
+  ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "googlePhotos" && k !== "googlePlace").map(([k, v]) => [k, withoutPhotoData(v)])) : x;
+const onlyPhotoData = (base, kept) => base !== undefined && same(withoutPhotoData(base), withoutPhotoData(kept));
+// 사진 횟수는 줄지 않는 값이라 가장 최근 달만 남기고 기기별 최댓값을 쓴다. 충돌로 세지 않는다.
+function mergePhotoUse(local, remote) {
+  if (!isObject(local)) return remote;
+  if (!isObject(remote)) return local;
+  const month = [...Object.keys(local), ...Object.keys(remote)].sort().at(-1);
+  if (month === undefined) return remote;
+  const counts = { ...remote[month] };
+  for (const [id, count] of Object.entries(local[month] || {})) counts[id] = Math.max(count, counts[id] || 0);
+  return { [month]: counts };
+}
+
 function merge3(base, local, remote, stats) {
   if (same(local, remote)) return remote;
   if (same(local, base)) return remote;
   if (same(remote, base)) return local;
   // 한쪽은 지우고 다른 쪽은 고친 경우 고친 내용을 남긴다.
-  if (local === undefined) return remote;
-  if (remote === undefined) return local;
+  if (local === undefined) return onlyPhotoData(base, remote) ? undefined : remote;
+  if (remote === undefined) return onlyPhotoData(base, local) ? undefined : local;
   // 하루 사진을 교체할 때 이전 사진의 메모와 섞이지 않게 한다.
   if (typeof local?.note === "string" && typeof remote?.note === "string" && local.id && remote.id && photoId(local) !== photoId(remote)) {
     stats.clashes++;
@@ -55,7 +70,10 @@ function mergeObject(base, local, remote, stats) {
   }
   for (const k of new Set([...Object.keys(remote), ...Object.keys(local)])) {
     if (done.has(k)) continue;
-    const value = k === "days" ? mergeDays(base[k], local[k], remote[k], stats)
+    // 장소 번호는 다시 받을 수 있는 값이라, 번호와 지문이 섞이지 않게 통째로 고르고 충돌로 세지 않는다.
+    const value = k === "googlePhotos" ? mergePhotoUse(local[k], remote[k])
+      : k === "googlePlace" ? (same(local[k], base[k]) ? remote[k] : local[k] ?? remote[k])
+      : k === "days" ? mergeDays(base[k], local[k], remote[k], stats)
       : merge3(base[k], local[k], remote[k], stats);
     if (value !== undefined) out[k] = value;
   }

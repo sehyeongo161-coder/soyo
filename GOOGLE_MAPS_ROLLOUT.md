@@ -15,7 +15,7 @@
 |---|---|---:|
 | Maps JavaScript API | Map loads per day | 200/일 |
 | Places API (New) | SearchTextRequest per day | 100/일 |
-| Places API (New) | GetPhotoMediaRequest per day | 30/일 |
+| Places API (New) | GetPhotoMediaRequest per day | 100/일 (콘솔 값을 30에서 올려야 해요) |
 
 각 변경을 저장하고 콘솔 quota 표에서 다시 읽어 확인했습니다. Maps API 활성화는 사용자가 명시적으로 승인한 후 진행했습니다.
 
@@ -37,9 +37,10 @@ Google 검색 카운터는 NAVER와 분리됩니다. 기존 NAVER 기본값 500/
 
 ## 장소 사진 ("구글 사진")
 - Google Places 콘텐츠는 네이버 지도와 함께 쓸 수 없어, 국내 여행은 Google 이미지 검색 링크만 열고 API를 호출하지 않습니다.
-- 해외 여행은 버튼을 누를 때만 장소 정보 창 안에 사진 1장을 보여 주며 저장하거나 캐시하지 않습니다.
-- 2026-12-31에 Places API (New)의 GetPhotoMediaRequest per day를 30으로 제한하고 Vercel Production에 GOOGLE_PHOTO_QUOTA_VERIFIED=true를 넣었습니다. 끄려면 이 값을 false로 바꾸고 재배포합니다. (앱 제한 GOOGLE_PHOTO_DAILY_LIMIT은 최대 30)
-- 사진은 월 1,000회까지 무료입니다. 사진을 찾는 Text Search는 기존 100/일 한도를 함께 씁니다.
+- 해외 여행에서 그 장소에 우리 사진이 없으면 장소 정보 창을 열고 0.4초 뒤 사진 1장을 자동으로 보여 줍니다. 우리 사진이 있으면 "구글 사진" 버튼을 누를 때만 보여 줍니다. 사진은 앱이 켜진 동안만 메모리에 두고 저장하지 않습니다.
+- 사진은 월 1,000회까지 무료입니다. 앱이 모든 기기의 횟수를 여행에 기록해 태평양 시간 기준 월 950장에서 요청을 막습니다. 서버의 하루 100장(GOOGLE_PHOTO_DAILY_LIMIT, 최대 100)은 안전장치입니다.
+- 배포 전에 Places API (New)의 GetPhotoMediaRequest per day를 100으로 올립니다. 2026-12-31에 30으로 제한하고 Vercel Production에 GOOGLE_PHOTO_QUOTA_VERIFIED=true를 넣었습니다. 끄려면 이 값을 false로 바꾸고 재배포합니다.
+- 저장한 장소에는 구글 장소 번호를 남깁니다. 번호가 있으면 id,photos 두 필드만 받는 Place Details로 조회해 Text Search(100/일) 횟수를 아낍니다. 번호가 없거나 만료되면 Text Search로 찾습니다.
 
 ## 검증
 - 모의 Google SDK/응답으로 타이베이101 → 용산사 번호·순서·선택·직선 동선·전체 보기·리사이즈·일차 변경 시 지도 1회 생성을 검증했습니다.

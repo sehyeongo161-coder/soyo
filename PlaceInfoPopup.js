@@ -12,7 +12,7 @@ import {
 import { CategoryBadge } from "./CategoryIcon";
 import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInset } from "./ui";
 import { reducedMotion, Sheet } from "./motion";
-import GooglePhoto from "./GooglePhoto";
+import GooglePhoto, { useGooglePhoto } from "./GooglePhoto";
 
 const { placeSearchProvider } = require("./model");
 
@@ -183,6 +183,10 @@ export default function PlaceInfoPopup({
   onToggleComplete,
   onSaveMemo,
   onMove,
+  autoPhoto,
+  photoPlace,
+  photoState,
+  onPhotoData,
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -191,8 +195,12 @@ export default function PlaceInfoPopup({
   const [editingMemo, setEditingMemo] = useState(false);
   const [currentPos, setCurrentPos] = useState(null);
   const memoScroll = useRef(null);
-  // null이면 아직 누르지 않은 상태. 한 번 편 뒤에는 접어도 받아둔 사진을 남긴다.
+  // null이면 아직 누르지 않은 상태. 이때는 우리 사진이 없는 해외 장소만 자동으로 편다.
   const [photoOpen, setPhotoOpen] = useState(null);
+  const auto = photoOpen === null && !!autoPhoto;
+  const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
+    trip, place: photoPlace, open: auto || !!photoOpen, auto, visible, state: photoState, onData: onPhotoData,
+  });
 
   const data = target?.data || null;
   const isItem = target?.kind === "item";
@@ -307,8 +315,8 @@ export default function PlaceInfoPopup({
       key: "gphoto",
       label: "구글 사진",
       icon: "image",
-      state: isGoogle ? { expanded: !!photoOpen } : undefined,
-      onPress: () => (isGoogle ? setPhotoOpen((open) => !open) : openUrl(imageUrl)),
+      state: isGoogle ? { expanded: photoShown } : undefined,
+      onPress: () => (isGoogle ? setPhotoOpen(!photoShown) : openUrl(imageUrl)),
     },
     ...(hasPin && onFocusMap
       ? [
@@ -488,8 +496,8 @@ export default function PlaceInfoPopup({
               ))}
             </View>
 
-            {isGoogle && photoOpen !== null && (
-              <GooglePhoto trip={trip} place={data} open={photoOpen} searchUrl={imageUrl} openUrl={openUrl} />
+            {isGoogle && photoShown && (
+              <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} searchUrl={imageUrl} openUrl={openUrl} />
             )}
 
             {/* 장소 정보 상세 리스트 (주소, 시간, 위치) */}

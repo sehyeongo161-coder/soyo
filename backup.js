@@ -1,4 +1,5 @@
 const { parseDailyKey, cleanComments, coverOf } = require("./photos");
+const { GOOGLE_PLACE_ID, cleanPhotoUse } = require("./googlePhotoUse");
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const hasId = x => isObject(x) && typeof x.id === "string" && x.id.length > 0;
 const scalar = x => x === null || typeof x !== "object";
@@ -17,6 +18,11 @@ function repairRecord(x, i, required) {
     if (out[k] && !/^https?:\/\//i.test(out[k])) out[k] = "";
   }
   if (out.cover !== undefined && out.cover !== "auto" && !coverOf(out.cover)) delete out.cover;
+  if (out.googlePlace !== undefined) {
+    const { id, key } = isObject(out.googlePlace) ? out.googlePlace : {};
+    if (typeof id === "string" && GOOGLE_PLACE_ID.test(id) && typeof key === "string" && key.length <= 300) out.googlePlace = { id, key };
+    else delete out.googlePlace;
+  }
   if (required) {
     if (typeof out.id !== "string" || !out.id) out.id = out.id === undefined || out.id === null || !scalar(out.id) || out.id === "" ? "fixed-" + (i + 1) : String(out.id);
     if (typeof out[required] !== "string") out[required] = "";
@@ -44,6 +50,11 @@ function repairTrip(t, i) {
   out.checklist = repairList(t.checklist, "text");
   out.ledger = repairGroups(t.ledger, list => repairList(list).map(x => Number.isFinite(Number(x.amount)) ? x : {...x, amount:0}));
   out.candidates = repairGroups(t.candidates, list => repairList(list));
+  if (t.googlePhotos !== undefined) {
+    const use = cleanPhotoUse(t.googlePhotos);
+    if (use) out.googlePhotos = use;
+    else delete out.googlePhotos;
+  }
   if (t.photos !== undefined) {
     const seen = new Set();
     out.photos = (Array.isArray(t.photos) ? t.photos : []).filter(x => hasId(x) && !seen.has(x.id) && seen.add(x.id));

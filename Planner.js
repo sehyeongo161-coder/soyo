@@ -6,6 +6,7 @@ import { TripList, ExpensePanel, PlacePicker, TripForm } from "./PhaseScreens";
 import ItineraryRow from "./ItineraryRow";
 import NextStopCard, { WithNow } from "./NextStopCard";
 import PlaceInfoPopup from "./PlaceInfoPopup";
+import { countPhoto } from "./GooglePhoto";
 import RecoveryScreen from "./RecoveryScreen";
 import ErrorBoundary from "./PlannerRecovery";
 import PasswordScreen from "./PasswordScreen";
@@ -52,7 +53,7 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider, expenseWithPlace,
-  placeCategoryOrder, savedPlaces, setPlaceCover, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
+  placeCategoryOrder, savedPlaces, setPlaceCover, applyPhotoRecord, googlePlaceKey, googlePlaceId, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems,
   tripTodayIndex, pastItems, removedEntries, restoreEntries
 } = require("./model");
@@ -60,7 +61,7 @@ const {
   tint, valid, estimateTransfer
 } = require("./route");
 const { itineraryCovers, placePhotoIds } = require("./routeStops");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments, coverOf, fileCoverId, coverFileIds } = require("./photos");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments, coverOf, fileCoverId, coverFileIds, resolveCover } = require("./photos");
 const { importTripPhotos } = require("./photos");
 const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
@@ -400,6 +401,13 @@ function Planner() {
     setDailyEditing(flag);
   }, []);
   function isEditing() { return !!formRef.current || visitEditingRef.current || dailyEditingRef.current; }
+  // 편집 창은 열 때의 내용으로 저장하므로, 받은 구글 사진 기록은 편집이 끝난 뒤에 반영한다.
+  const photoRecords = useRef([]);
+  function flushPhotoRecords() {
+    if (isEditing() || !photoRecords.current.length) return;
+    const records = photoRecords.current.splice(0);
+    set(current => records.reduce(applyPhotoRecord, current));
+  }
   const [homeTab, setHomeTab] = useState("trips");
   const [footprint, setFootprint] = useState({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
   const externalRef = useRef(null);
@@ -661,10 +669,15 @@ function Planner() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
-    if (form || visitEditing || dailyEditing || !pendingExternal.current) return;
-    const { base, value } = pendingExternal.current;
-    pendingExternal.current = null;
-    set(current => mergeTab(base, current, value));
+    if (form || visitEditing || dailyEditing) return;
+    if (pendingExternal.current) {
+      const { base, value } = pendingExternal.current;
+      pendingExternal.current = null;
+      set(current => mergeTab(base, current, value));
+    }
+    // 편집 중에 모아 둔 구글 사진 기록은 보류한 다른 탭의 변경을 합친 뒤에 반영한다.
+    const records = photoRecords.current.splice(0);
+    if (records.length) set(current => records.reduce(applyPhotoRecord, current));
   }, [form, visitEditing, dailyEditing]);
   // 화면, 여행, 일차, 탭이 바뀌면 카드 사진 창을 닫는다.
   const coverScope = [page, data?.selectedId, day, mode].join();
@@ -1452,6 +1465,31 @@ function Planner() {
     }
     return null;
   })();
+  // 해외 장소 정보 창의 구글 사진. 우리 사진이 없는 곳만 자동으로 편다.
+  const googlePhoto = (() => {
+    if (!resolvedPlaceInfo || !isOverseasTrip(t)) return {};
+    const { data: info, kind } = resolvedPlaceInfo;
+    const saved = places.find(x => x.savedPlaceKey === info.savedPlaceKey);
+    const known = saved && { ...info, googlePlace: saved.googlePlace };
+    const place = known && googlePlaceId(t, known) ? known : info;
+    const albumIds = new Set(tripPhotos(t).map(p => p.id));
+    const hasPhoto = kind === "item" ? itineraryCovers(t, safeDay + 1).has(info.id)
+      : !!resolveCover(info.cover, albumIds) || days.some((d, i) => {
+        const items = d.items.filter(x => x.savedPlaceKey === info.savedPlaceKey);
+        if (!items.length) return false;
+        const found = itineraryCovers(t, i + 1);
+        return items.some(x => found.has(x.id));
+      });
+    const tripId = t.id, savedPlaceKey = info.savedPlaceKey, key = googlePlaceKey(t, info);
+    // 사진을 받았거나 받았을 수 있는 응답마다 1을 세고, 장소 번호와 함께 한 번에 저장한다.
+    const record = async response => {
+      const use = response.photo || response.counted ? await countPhoto(() => latestData.current) : null;
+      const googlePlace = response.placeId ? { id: response.placeId, key } : null;
+      photoRecords.current.push({ tripId, savedPlaceKey, googlePlace, use });
+      flushPhotoRecords();
+    };
+    return { autoPhoto: !hasPhoto, photoPlace: place, photoState: data, onPhotoData: record };
+  })();
   // 발자취 기록의 날짜로 여행을 만들어(이미 있으면 그대로) 사진첩을 연다.
   const openVisitPhotos = (cityId, visit) => {
     const found = findVisitTrip(all, cityId, visit), target = found || createVisitTrip(cityId, visit);
@@ -1833,6 +1871,7 @@ function Planner() {
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
    visible={!!resolvedPlaceInfo && !form && !placePicker}
    target={resolvedPlaceInfo}
+   {...googlePhoto}
    trip={t}
    day={safeDay}
    onClose={() => setPlaceInfo(null)}

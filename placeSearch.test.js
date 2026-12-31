@@ -318,7 +318,7 @@ test("photo lookup keeps the key in headers and normalizes attributions",async()
   authors:[{name:"작성자",uri:"https://maps.google.com/contrib/1",avatar:"https://lh3.googleusercontent.com/a"}],link:"https://maps.google.com/?cid=1"});
  assert.equal(r.body.name,"타이베이 101");
  const [search,media]=f.calls;
- assert.equal(search.options.headers["X-Goog-FieldMask"],"places.displayName,places.location,places.googleMapsUri,places.photos");
+ assert.equal(search.options.headers["X-Goog-FieldMask"],"places.id,places.displayName,places.location,places.googleMapsUri,places.photos");
  const sent=JSON.parse(search.options.body);
  assert.equal(sent.pageSize,1);assert.equal(sent.locationBias.circle.radius,500);
  assert.equal(media.url.href,"https://places.googleapis.com/v1/places/abc/photos/def/media?maxWidthPx=1200&maxHeightPx=1200&skipHttpRedirect=true");
@@ -335,8 +335,8 @@ test("missing or distant photos skip the media call and its counter",async()=>{
   assert.equal(f.calls.length,1);assert.equal(f.usage().googlePhoto,undefined);
  }
 });
-test("photo daily limit blocks every upstream call and stays at 30 or less",async()=>{
- let stored={googlePhoto:{day:"2026-12-21",dayCount:30}};
+test("photo daily limit blocks every upstream call and stays at 100 or less",async()=>{
+ let stored={googlePhoto:{day:"2026-12-21",dayCount:100}};
  const f=photoFixture({googlePhotoDailyLimit:500,store:{load:()=>structuredClone(stored),save:v=>{stored=v}}});
  assert.equal((await get(f.handler,photoQuery)).status,429);
  assert.equal(f.calls.length,0);
@@ -359,4 +359,89 @@ test("photos are overseas only and plain search responses stay unchanged",async(
  const r=await get(f.handler,"/api/places/search?provider=google&q=Taipei");
  assert.deepEqual(Object.keys(r.body),["items","source","searchUrl"]);
  assert.equal(f.calls.length,1);
+});
+
+const PLACE_ID="ChIJraeA2rarQjQRPBBjyR3RxKw";
+const idQuery=photoQuery+"&placeId="+PLACE_ID;
+function idFixture({detail=200,...extra}={}){
+ const calls=[];
+ const f=fixture({googleApiKey:"fake-google-key",googlePhotoVerified:true,
+  fetchImpl:async(u,o)=>{
+   calls.push({url:u,options:o});
+   if(u.pathname==="/v1/places/"+PLACE_ID)return {ok:detail===200,status:detail,json:async()=>({id:PLACE_ID,photos:[{...foundPlace.photos[0],googleMapsUri:"https://maps.google.com/photo"}]})};
+   return {ok:true,json:async()=>u.pathname.endsWith("/media")?{photoUri:"https://lh3.googleusercontent.com/p/x"}:{places:[{...foundPlace,id:PLACE_ID+"new"}]}};
+  },...extra});
+ return {...f,calls};
+}
+test("a place number skips text search and its counter, even when search is exhausted",async()=>{
+ let stored={google:{day:"2026-12-21",dayCount:100,month:"2026-12",monthCount:3000}};
+ const f=idFixture({store:{load:()=>structuredClone(stored),save:v=>{stored=structuredClone(v)}}});
+ const r=await get(f.handler,idQuery);
+ assert.equal(r.status,200);assert.equal(r.body.placeId,PLACE_ID);assert.equal(r.body.name,"");
+ assert.equal(r.body.photo.link,"https://maps.google.com/photo");
+ const [detail,media]=f.calls;
+ assert.equal(f.calls.length,2);
+ assert.equal(detail.url.href,"https://places.googleapis.com/v1/places/"+PLACE_ID+"?languageCode=ko");
+ assert.deepEqual(detail.options.headers,{"X-Goog-Api-Key":"fake-google-key","X-Goog-FieldMask":"id,photos"});
+ assert.equal(detail.options.method,undefined);
+ assert.match(media.url.pathname,/media$/);
+ assert.equal(stored.google.dayCount,100);assert.equal(stored.googlePhoto.dayCount,1);
+});
+test("an expired place number falls back to a counted text search",async()=>{
+ for(const detail of [404,400]){
+  const f=idFixture({detail});
+  const r=await get(f.handler,idQuery);
+  assert.equal(r.status,200);assert.equal(r.body.placeId,PLACE_ID+"new");
+  assert.equal(f.calls.length,3);assert.equal(f.usage().google.dayCount,1);
+ }
+ let stored={google:{day:"2026-12-21",dayCount:100,month:"2026-12",monthCount:100}};
+ const full=idFixture({detail:404,store:{load:()=>structuredClone(stored),save:v=>{stored=v}}});
+ assert.equal((await get(full.handler,idQuery)).status,429);
+ assert.equal(full.calls.length,1);
+});
+test("other place lookup errors do not fall back",async()=>{
+ for(const [detail,status] of [[429,429],[403,502],[500,502]]){
+  const f=idFixture({detail});
+  assert.equal((await get(f.handler,idQuery)).status,status);
+  assert.equal(f.calls.length,1);assert.deepEqual(f.usage(),{});
+ }
+});
+test("a malformed place number is ignored and filtered results return no number",async()=>{
+ const f=photoFixture({places:[{...foundPlace,id:PLACE_ID,location:{latitude:25.06,longitude:121.5645}}]});
+ const r=await get(f.handler,photoQuery+"&placeId=../x");
+ assert.equal(f.calls[0].url.pathname,"/v1/places:searchText");
+ assert.equal(r.body.placeId,"");
+});
+test("photo and search requests have separate rate windows",async()=>{
+ const f=photoFixture();
+ for(let i=0;i<20;i++)assert.equal((await get(f.handler,photoQuery)).status,200);
+ assert.equal((await get(f.handler,photoQuery)).status,429);
+ for(let i=0;i<12;i++)assert.equal((await get(f.handler,"/api/places/search?provider=google&q=Taipei")).status,200);
+ assert.equal((await get(f.handler,"/api/places/search?provider=google&q=Taipei")).status,429);
+});
+test("only three photo requests run at once",async()=>{
+ const f=photoFixture();
+ const results=await Promise.all([1,2,3,4].map(()=>get(f.handler,photoQuery)));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,200,200,429]);
+});
+
+test("failures after the media request are marked as counted",async()=>{
+ const failing=media=>photoFixture({fetchImpl:async u=>u.pathname.endsWith("/media")?media():{ok:true,json:async()=>({places:[foundPlace]})}});
+ for(const [media,status] of [[()=>({ok:false,status:500}),502],[()=>({ok:false,status:429}),429],[()=>{throw Error("timeout")},502],[()=>({ok:true,json:async()=>({})}),502]]){
+  const r=await get(failing(media).handler,photoQuery);
+  assert.equal(r.status,status);assert.equal(r.body.counted,true);
+ }
+ const early=photoFixture({fetchImpl:async()=>{throw Error("timeout")}});
+ assert.equal((await get(early.handler,photoQuery)).body.counted,undefined);
+});
+test("a fallback search after midnight counts on the new day",async()=>{
+ let clock=new Date("2026-12-21T14:59:59Z");
+ let stored={};
+ const f=photoFixture({now:()=>clock,store:{load:()=>structuredClone(stored),save:v=>{stored=structuredClone(v)}},
+  fetchImpl:async u=>{
+   if(u.pathname.startsWith("/v1/places/ChIJ")){clock=new Date("2026-12-21T15:00:01Z");return {ok:false,status:404};}
+   return {ok:true,json:async()=>({places:[]})};
+  }});
+ assert.equal((await get(f.handler,photoQuery+"&placeId=ChIJraeA2rarQjQRPBBjyR3RxKw")).status,200);
+ assert.deepEqual(stored.google,{day:"2026-12-22",month:"2026-12",dayCount:1,monthCount:1});
 });

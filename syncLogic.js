@@ -6,7 +6,8 @@ const {syncStatePlaces}=require("./model");
 const {hasExtraDaily,parseDailyKey,cleanComments,withComments,dailyPhotoIds}=require("./photos");
 let pristineSignatures;
 function signature(state) {
-  return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey"].includes(key)?undefined:value);
+  // 샘플 여행에서 사진만 본 것은 손댄 것으로 보지 않는다(구글 사진 횟수와 장소 번호).
+  return JSON.stringify(state.destinations,(key,value)=>["id","savedPlaceKey","googlePhotos","googlePlace"].includes(key)?undefined:value);
 }
 function isPristine(state) {
   // 마지막 하루 사진을 지운 빈 달력도 사용자가 저장한 변경이다.

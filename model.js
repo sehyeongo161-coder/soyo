@@ -2,6 +2,7 @@ const { createDestination, createEmptyDay, makeId, MUNICIPALITIES, areaBaseName,
 
 const { locationOf, valid } = require("./route");
 const japan = require("./japan");
+const { GOOGLE_PLACE_ID, setPhotoUse } = require("./googlePhotoUse");
 
 const OVERSEAS_AREAS = ["일본", "대만", "태국", "베트남", "싱가포르", "홍콩", "미국", "유럽", "기타 해외"];
 const OVERSEAS_REGION_CODES = {
@@ -148,6 +149,22 @@ function placeSearchPath(trip, query) {
   }
   return "/api/places/search?" + params.toString();
 }
+// 저장한 구글 장소 번호는 이름과 좌표가 그대로일 때만 쓴다. 고치면 지우지 않아도 저절로 무효가 된다.
+// 좌표가 없는 장소는 여행지가 다르면 다른 곳이라 여행지를 함께 넣는다.
+function googlePlaceKey(trip, place) {
+  const name = String(place?.place || place?.name || "").trim().slice(0, 200);
+  return name + "|" + (valid(place?.position) ? place.position.slice(0, 2).map(x => Number(x).toFixed(5)).join(",") : "|" + searchArea(trip).slice(0, 80));
+}
+function googlePlaceId(trip, place) {
+  const saved = place?.googlePlace;
+  return saved && GOOGLE_PLACE_ID.test(saved.id) && saved.key === googlePlaceKey(trip, place) ? saved.id : "";
+}
+// 해외 검색 결과의 id는 "google-"+장소 번호다. 번호가 없을 때의 순번은 길이에서 걸러진다.
+function searchedGooglePlace(place) {
+  const id = place.source === "google" && String(place.id || "").startsWith("google-") ? String(place.id).slice(7) : "";
+  // 좌표가 없으면 지문에 여행지가 필요한데 여기서는 알 수 없어 저장하지 않는다.
+  return GOOGLE_PLACE_ID.test(id) && valid(place.position) ? { id, key: googlePlaceKey(null, place) } : null;
+}
 // 해외 장소의 구글 사진. 여행 중심이 아니라 장소 자체의 좌표만 보낸다.
 function placePhotoPath(trip, place) {
   const name = String(place?.place || place?.name || "").trim().slice(0, 100);
@@ -162,6 +179,8 @@ function placePhotoPath(trip, place) {
   }
   if (area) params.set("area", area);
   params.set("photo", "1");
+  const placeId = googlePlaceId(trip, place);
+  if (placeId) params.set("placeId", placeId);
   return "/api/places/search?" + params.toString();
 }
 
@@ -503,7 +522,9 @@ function savedPlaces(trip) {
   );
 }
 function candidateFields(place) {
+  const googlePlace = place.googlePlace || searchedGooglePlace(place);
   return {
+    ...(googlePlace ? { googlePlace } : {}),
     place: place.name || "",
     type: PLACE_KINDS.includes(place.type) ? place.type : "관광",
     address: place.address || "",
@@ -532,6 +553,7 @@ function saveCandidate(trip, values, original) {
     source: values.source || "",
     link: values.sourceLink || "",
     manualPlace: !!values.manualPlace,
+    ...(values.googlePlace ? { googlePlace: values.googlePlace } : {}),
   };
   return {
     ...candidates,
@@ -578,6 +600,24 @@ function setPlaceCover(trip, savedPlaceKey, cover) {
     return cover || x.cover ? { ...x, cover: cover || "auto" } : x;
   });
   return { ...trip, candidates: { ...trip.candidates, [group]: list } };
+}
+// 구글 장소 번호만 저장한다. 지금 맞는 번호를 다른 이름으로 찾은 번호가 덮지 않는다.
+function setGooglePlace(trip, savedPlaceKey, googlePlace) {
+  const place = savedPlaces(trip).find(x => x.savedPlaceKey === savedPlaceKey);
+  if (!place || !GOOGLE_PLACE_ID.test(googlePlace.id)) return trip;
+  if (place.googlePlace?.id === googlePlace.id && place.googlePlace.key === googlePlace.key) return trip;
+  if (googlePlaceId(trip, place) && googlePlace.key !== googlePlaceKey(trip, place)) return trip;
+  const group = place.candidateGroup;
+  const list = trip.candidates[group].map(x => x?.id === place.id ? { ...x, googlePlace } : x);
+  return { ...trip, candidates: { ...trip.candidates, [group]: list } };
+}
+// 사진을 받은 뒤의 기록(이 기기 횟수와 장소 번호)을 한 번에 반영한다.
+function applyPhotoRecord(state, { tripId, savedPlaceKey, googlePlace, use }) {
+  const next = use ? setPhotoUse(state, tripId, use.deviceId, use.month, use.own) : state;
+  const target = next.destinations.find(x => x.id === tripId);
+  if (!target || !savedPlaceKey || !googlePlace) return next;
+  const updated = setGooglePlace(target, savedPlaceKey, googlePlace);
+  return updated === target ? next : { ...next, destinations: next.destinations.map(x => x === target ? updated : x) };
 }
 function removeCandidate(trip, candidate) {
   const group = candidate.candidateGroup;
@@ -726,4 +766,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath };
+module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
