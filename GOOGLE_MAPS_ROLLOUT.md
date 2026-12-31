@@ -15,6 +15,7 @@
 |---|---|---:|
 | Maps JavaScript API | Map loads per day | 200/일 |
 | Places API (New) | SearchTextRequest per day | 100/일 |
+| Places API (New) | GetPhotoMediaRequest per day | 30/일 |
 
 각 변경을 저장하고 콘솔 quota 표에서 다시 읽어 확인했습니다. Maps API 활성화는 사용자가 명시적으로 승인한 후 진행했습니다.
 
@@ -37,7 +38,7 @@ Google 검색 카운터는 NAVER와 분리됩니다. 기존 NAVER 기본값 500/
 ## 장소 사진 ("구글 사진")
 - Google Places 콘텐츠는 네이버 지도와 함께 쓸 수 없어, 국내 여행은 Google 이미지 검색 링크만 열고 API를 호출하지 않습니다.
 - 해외 여행은 버튼을 누를 때만 장소 정보 창 안에 사진 1장을 보여 주며 저장하거나 캐시하지 않습니다.
-- 켜는 방법: Google Cloud에서 Places API (New)의 GetPhotoMediaRequest per day를 30으로 제한한 뒤, Vercel Production에 GOOGLE_PHOTO_QUOTA_VERIFIED=true를 넣고 재배포합니다. (앱 제한 GOOGLE_PHOTO_DAILY_LIMIT은 최대 30)
+- 2026-12-31에 Places API (New)의 GetPhotoMediaRequest per day를 30으로 제한하고 Vercel Production에 GOOGLE_PHOTO_QUOTA_VERIFIED=true를 넣었습니다. 끄려면 이 값을 false로 바꾸고 재배포합니다. (앱 제한 GOOGLE_PHOTO_DAILY_LIMIT은 최대 30)
 - 사진은 월 1,000회까지 무료입니다. 사진을 찾는 Text Search는 기존 100/일 한도를 함께 씁니다.
 
 ## 검증

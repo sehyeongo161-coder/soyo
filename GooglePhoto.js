@@ -16,7 +16,8 @@ export default function GooglePhoto({ trip, place, open, searchUrl, openUrl }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 13000);
+    // 서버는 장소 찾기와 사진 받기에 각각 10초까지 쓴다. 먼저 끊으면 사진 횟수만 줄어든다.
+    const timeout = setTimeout(() => controller.abort(), 22000);
     let alive = true;
     (async () => {
       try {
