@@ -194,12 +194,12 @@ function Airport() {
   </>;
 }
 
-const FLIGHT_MS = 2750;
+const FLIGHT_MS = 2115;
 // 마지막 2는 항공권이 찍힌 뒤 출발선에 대기하는 상태다.
 const flightFrames = (...ms) => [0, ...ms.map(t => t / FLIGHT_MS), 1, 2];
-const run = flightFrames(440, 840, 1120, 1580, 2080, 2440);
-const noseGear = flightFrames(1200, 1370, 1800, 1970);
-const mainGear = flightFrames(1300, 1470, 1900, 2070);
+const run = flightFrames(338, 646, 862, 1215, 1600, 1877);
+const noseGear = flightFrames(923, 1054, 1385, 1515);
+const mainGear = flightFrames(1000, 1131, 1462, 1592);
 
 // 회전축을 동체 안에 두고 바퀴 위에 기체를 그려 수납되는 깊이를 표현한다.
 function LandingGear({ nose, k, step }) {
