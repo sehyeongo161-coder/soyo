@@ -690,3 +690,18 @@ test("카드 사진은 장소 수정, 일정 연결, 삭제 되돌리기에도 �
   assert.equal(savedPlaces(after).length, 0);
   assert.equal(savedPlaces(restoreEntries(after, removedEntries(empty, after)))[0].cover, "file:abc");
 });
+test("place photo path sends only the place's own coordinates", () => {
+  const { placePhotoPath } = require("./model");
+  const trip = {scope:"overseas", province:"대만", name:"타이베이", days:[{items:[{place:"용산사", position:[25.03,121.49]}]}]};
+  const at = new URL(placePhotoPath(trip, {place:"타이베이101", position:[25.034,121.5645]}), "https://example.org").searchParams;
+  assert.deepEqual(Object.fromEntries(at), {provider:"google", q:"타이베이101", region:"TW", lat:"25.034", lng:"121.5645", area:"타이베이 대만", photo:"1"});
+  const none = new URL(placePhotoPath(trip, {name:"가".repeat(120), position:null}), "https://example.org").searchParams;
+  assert.equal(none.has("lat") || none.has("lng"), false);
+  assert.equal(none.get("q").length, 100);
+  assert.equal(none.get("area"), "타이베이 대만");
+});
+test("one-letter places add the destination to the photo query",()=>{
+ const {placePhotoPath}=require("./model");
+ const q=new URL(placePhotoPath({scope:"overseas",province:"대만",name:"타이베이"},{place:"역"}),"http://localhost").searchParams.get("q");
+ assert.equal(q,"역 타이베이 대만");
+});

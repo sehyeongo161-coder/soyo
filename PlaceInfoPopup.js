@@ -12,6 +12,7 @@ import {
 import { CategoryBadge } from "./CategoryIcon";
 import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInset } from "./ui";
 import { reducedMotion, Sheet } from "./motion";
+import GooglePhoto from "./GooglePhoto";
 
 const { placeSearchProvider } = require("./model");
 
@@ -106,8 +107,12 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
       ? `https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query=${encodedReview}`
       : `https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query=${encodedReview}`;
 
+  // 구글 장소 콘텐츠는 네이버 지도와 함께 쓸 수 없어 국내는 이미지 검색 링크만 연다.
+  const imageUrl = `https://www.google.com/search?udm=2&q=${encodeURIComponent([isGoogle ? trip?.name : regionHint, name].filter(Boolean).join(" "))}`;
+
   return {
     isGoogle,
+    imageUrl,
     mapLabel: isGoogle ? "구글 지도" : "네이버 지도",
     mapUrl,
     directionUrl,
@@ -186,6 +191,8 @@ export default function PlaceInfoPopup({
   const [editingMemo, setEditingMemo] = useState(false);
   const [currentPos, setCurrentPos] = useState(null);
   const memoScroll = useRef(null);
+  // null이면 아직 누르지 않은 상태. 한 번 편 뒤에는 접어도 받아둔 사진을 남긴다.
+  const [photoOpen, setPhotoOpen] = useState(null);
 
   const data = target?.data || null;
   const isItem = target?.kind === "item";
@@ -233,7 +240,7 @@ export default function PlaceInfoPopup({
   const address = data.address || "";
   const assignedDays = target?.assignedDays || [];
   const hasPin = !!target?.hasPin;
-  const { mapLabel, mapUrl, reviewUrl } = buildExternalUrls(
+  const { isGoogle, mapLabel, mapUrl, reviewUrl, imageUrl } = buildExternalUrls(
     trip,
     data,
     isDesktop,
@@ -296,6 +303,13 @@ export default function PlaceInfoPopup({
           },
         ]
       : []),
+    {
+      key: "gphoto",
+      label: "구글 사진",
+      icon: "image",
+      state: isGoogle ? { expanded: !!photoOpen } : undefined,
+      onPress: () => (isGoogle ? setPhotoOpen((open) => !open) : openUrl(imageUrl)),
+    },
     ...(hasPin && onFocusMap
       ? [
           {
@@ -323,6 +337,8 @@ export default function PlaceInfoPopup({
         ]
       : []),
   ];
+  // PC에서 6개를 한 줄에 두면 글자가 잘려 3개씩 두 줄로 놓는다.
+  const wrapActions = !isDesktop || quickActions.length > 5;
 
   return (
     <Sheet
@@ -432,17 +448,18 @@ export default function PlaceInfoPopup({
             }}
           >
             {/* 네이버지도 스타일 퀵 액션 버튼 바 */}
-            <View style={{ flexDirection: "row", flexWrap: isDesktop ? "nowrap" : "wrap", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: wrapActions ? "wrap" : "nowrap", gap: 8 }}>
               {quickActions.map((act) => (
                 <TossPressable
                   key={act.key}
                   accessibilityLabel={act.label}
+                  accessibilityState={act.state}
                   onPress={act.onPress}
                   hoverBg={act.accent ? theme.greenSoftHover : "#EDDEBD"}
                   style={{
                     flexGrow: 1,
-                    flexBasis: isDesktop ? 0 : "30%",
-                    minWidth: isDesktop ? 0 : 90,
+                    flexBasis: wrapActions ? "30%" : 0,
+                    minWidth: wrapActions ? 90 : 0,
                     paddingVertical: 11,
                     paddingHorizontal: 6,
                     borderRadius: 14,
@@ -470,6 +487,10 @@ export default function PlaceInfoPopup({
                 </TossPressable>
               ))}
             </View>
+
+            {isGoogle && photoOpen !== null && (
+              <GooglePhoto trip={trip} place={data} open={photoOpen} searchUrl={imageUrl} openUrl={openUrl} />
+            )}
 
             {/* 장소 정보 상세 리스트 (주소, 시간, 위치) */}
             <View

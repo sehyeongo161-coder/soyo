@@ -23,6 +23,8 @@ const searchPlaces = createPlaceSearch({
   googleQuotaVerified: process.env.GOOGLE_QUOTA_VERIFIED === "true",
   googleDailyLimit: positive(process.env.GOOGLE_SEARCH_DAILY_LIMIT, 100),
   googleMonthlyLimit: positive(process.env.GOOGLE_SEARCH_MONTHLY_LIMIT, 3000),
+  googlePhotoVerified: process.env.GOOGLE_PHOTO_QUOTA_VERIFIED === "true",
+  googlePhotoDailyLimit: positive(process.env.GOOGLE_PHOTO_DAILY_LIMIT, 30),
   extraOrigins: (
     process.env.SEARCH_ALLOWED_ORIGINS || "https://sehyeongo161-coder.github.io"
   )

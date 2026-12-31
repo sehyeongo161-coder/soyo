@@ -23,6 +23,20 @@ const row = {
 };
 const caption = { fontSize: 13, color: theme.inkSub, lineHeight: 20 };
 
+// 검색 서버 주소와 요청 옵션. 장소 사진도 함께 쓴다.
+export function searchApiBase() {
+  const base =
+    Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    /^https?:$/.test(window.location.protocol)
+      ? process.env.EXPO_PUBLIC_WEB_SEARCH_API_URL || window.location.origin
+      : process.env.EXPO_PUBLIC_SEARCH_API_URL;
+  return base?.replace(/\/$/, "");
+}
+export function searchApiHeaders() {
+  return Platform.OS === "web" ? {} : { headers: { "X-Soyo-Client": "native" } };
+}
+
 export default function PlaceSearch({
   visible,
   close,
@@ -86,23 +100,15 @@ export default function PlaceSearch({
     setErrorUrl("");
     const timeout = setTimeout(() => controller.abort(), 13000);
     try {
-      const base =
-        Platform.OS === "web" &&
-        typeof window !== "undefined" &&
-        /^https?:$/.test(window.location.protocol)
-          ? process.env.EXPO_PUBLIC_WEB_SEARCH_API_URL || window.location.origin
-          : process.env.EXPO_PUBLIC_SEARCH_API_URL;
+      const base = searchApiBase();
       if (!base) {
         E("여기서는 검색할 수 없어요. 장소를 직접 입력해 주세요.");
         return;
       }
-      const response = await fetch(
-        base.replace(/\/$/, "") + placeSearchPath(trip, text),
-        {
-          signal: controller.signal,
-          ...(Platform.OS === "web" ? {} : { headers: { "X-Soyo-Client": "native" } }),
-        },
-      );
+      const response = await fetch(base + placeSearchPath(trip, text), {
+        signal: controller.signal,
+        ...searchApiHeaders(),
+      });
       let data;
       try {
         data = await response.json();

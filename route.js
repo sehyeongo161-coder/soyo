@@ -41,4 +41,4 @@ function formatDistance(km){
  return (km<10?Number(km.toFixed(1)):Math.round(km))+'km'
 }
 const tint=d=>['#196B62','#AB4F30','#67598C','#226B86','#A33C57'][d%5]
-module.exports={estimateTransfer,formatDistance,routeFor,locationOf,valid,tint}
+module.exports={estimateTransfer,formatDistance,routeFor,locationOf,valid,tint,straightKm}

@@ -123,23 +123,45 @@ function tripSearchCenter(trip) {
   }
   return null;
 }
+function searchRegion(trip) {
+  return OVERSEAS_REGION_CODES[trip.province];
+}
+function searchArea(trip) {
+  return [japan.japanDestination(trip)?.city || trip.name, trip.province && trip.province !== "기타 해외" ? trip.province : ""]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .join(" ");
+}
 function placeSearchPath(trip, query) {
   const provider = placeSearchProvider(trip);
   const params = new URLSearchParams({ provider, q: query });
   if (provider === "google" && trip) {
-    const region = OVERSEAS_REGION_CODES[trip.province];
+    const region = searchRegion(trip);
     if (region) params.set("region", region);
     const center = tripSearchCenter(trip);
     if (center) {
       params.set("lat", String(center[0]));
       params.set("lng", String(center[1]));
     }
-    const area = [japan.japanDestination(trip)?.city || trip.name, trip.province && trip.province !== "기타 해외" ? trip.province : ""]
-      .map((s) => String(s || "").trim())
-      .filter(Boolean)
-      .join(" ");
+    const area = searchArea(trip);
     if (area) params.set("area", area);
   }
+  return "/api/places/search?" + params.toString();
+}
+// 해외 장소의 구글 사진. 여행 중심이 아니라 장소 자체의 좌표만 보낸다.
+function placePhotoPath(trip, place) {
+  const name = String(place?.place || place?.name || "").trim().slice(0, 100);
+  const area = searchArea(trip);
+  // 서버 검색어는 두 글자부터라 한 글자 이름에는 여행지를 붙인다.
+  const params = new URLSearchParams({ provider: "google", q: name.length < 2 ? `${name} ${area}`.trim() : name });
+  const region = searchRegion(trip);
+  if (region) params.set("region", region);
+  if (valid(place?.position)) {
+    params.set("lat", String(place.position[0]));
+    params.set("lng", String(place.position[1]));
+  }
+  if (area) params.set("area", area);
+  params.set("photo", "1");
   return "/api/places/search?" + params.toString();
 }
 
@@ -704,4 +726,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath };

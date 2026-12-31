@@ -284,3 +284,79 @@ test("official map links reject lookalike domains",()=>{
  for(const url of ['https://evilmap.naver.com','https://place.naver.com.evil.com'])assert.equal(naver(url),false);
  assert.equal(google('https://maps.google.com'),true);assert.equal(naver('https://map.naver.com'),true);
 });
+
+const photoQuery="/api/places/search?provider=google&photo=1&q=Taipei101&lat=25.0340&lng=121.5645";
+const foundPlace={
+ displayName:{text:"타이베이 101"},location:{latitude:25.0339,longitude:121.5646},googleMapsUri:"https://maps.google.com/?cid=1",
+ photos:[{name:"places/abc/photos/def",widthPx:4000,heightPx:3000,authorAttributions:[{displayName:"작성자",uri:"//maps.google.com/contrib/1",photoUri:"//lh3.googleusercontent.com/a"}]}],
+};
+function photoFixture({places=[foundPlace],...extra}={}){
+ const calls=[];
+ const f=fixture({googleApiKey:"fake-google-key",googlePhotoVerified:true,
+  fetchImpl:async(u,o)=>{
+   calls.push({url:u,options:o});
+   return {ok:true,json:async()=>u.pathname.endsWith("/media")?{photoUri:"https://lh3.googleusercontent.com/p/x"}:{places}};
+  },...extra});
+ return {...f,calls};
+}
+async function get(handler,path){
+ let status,body="";
+ await handler({method:"GET",headers:{host:"localhost:8190"}},{setHeader(){},writeHead(s){status=s},end(s){body=s}},new URL(path,"http://localhost:8190"));
+ return {status,body:JSON.parse(body),text:body};
+}
+test("unverified photo quota never calls or counts",async()=>{
+ const f=photoFixture({googlePhotoVerified:false});
+ const r=await get(f.handler,photoQuery);
+ assert.equal(r.status,503);assert.match(r.body.searchUrl,/google.com/);
+ assert.equal(f.calls.length,0);assert.deepEqual(f.usage(),{});
+});
+test("photo lookup keeps the key in headers and normalizes attributions",async()=>{
+ const f=photoFixture();
+ const r=await get(f.handler,photoQuery);
+ assert.equal(r.status,200);
+ assert.deepEqual(r.body.photo,{uri:"https://lh3.googleusercontent.com/p/x",width:4000,height:3000,
+  authors:[{name:"작성자",uri:"https://maps.google.com/contrib/1",avatar:"https://lh3.googleusercontent.com/a"}],link:"https://maps.google.com/?cid=1"});
+ assert.equal(r.body.name,"타이베이 101");
+ const [search,media]=f.calls;
+ assert.equal(search.options.headers["X-Goog-FieldMask"],"places.displayName,places.location,places.googleMapsUri,places.photos");
+ const sent=JSON.parse(search.options.body);
+ assert.equal(sent.pageSize,1);assert.equal(sent.locationBias.circle.radius,500);
+ assert.equal(media.url.href,"https://places.googleapis.com/v1/places/abc/photos/def/media?maxWidthPx=1200&maxHeightPx=1200&skipHttpRedirect=true");
+ assert.equal(media.options.headers["X-Goog-Api-Key"],"fake-google-key");
+ assert.equal(media.options.redirect,"error");
+ assert.equal(r.text.includes("fake-google-key"),false);
+ assert.equal(f.usage().googlePhoto.dayCount,1);assert.equal(f.usage().google.dayCount,1);
+});
+test("missing or distant photos skip the media call and its counter",async()=>{
+ for(const places of [[],[{...foundPlace,photos:[]}],[{...foundPlace,location:{latitude:25.06,longitude:121.5645}}],[{...foundPlace,location:undefined}]]){
+  const f=photoFixture({places});
+  const r=await get(f.handler,photoQuery);
+  assert.equal(r.status,200);assert.equal(r.body.photo,null);
+  assert.equal(f.calls.length,1);assert.equal(f.usage().googlePhoto,undefined);
+ }
+});
+test("photo daily limit blocks every upstream call and stays at 30 or less",async()=>{
+ let stored={googlePhoto:{day:"2026-12-21",dayCount:30}};
+ const f=photoFixture({googlePhotoDailyLimit:500,store:{load:()=>structuredClone(stored),save:v=>{stored=v}}});
+ assert.equal((await get(f.handler,photoQuery)).status,429);
+ assert.equal(f.calls.length,0);
+ stored={googlePhoto:{day:"2026-12-21",dayCount:-1}};
+ const broken=photoFixture({store:{load:()=>structuredClone(stored),save(){}}});
+ assert.equal((await get(broken.handler,photoQuery)).status,503);
+ assert.equal(broken.calls.length,0);
+});
+test("concurrent photo requests cannot pass the daily limit",async()=>{
+ const f=photoFixture({googlePhotoDailyLimit:1});
+ const results=await Promise.all([get(f.handler,photoQuery),get(f.handler,photoQuery)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);
+ assert.equal(f.calls.filter(c=>c.url.pathname.endsWith("/media")).length,1);
+ assert.equal(f.usage().googlePhoto.dayCount,1);
+});
+test("photos are overseas only and plain search responses stay unchanged",async()=>{
+ const f=photoFixture();
+ assert.equal((await get(f.handler,"/api/places/search?provider=naver&photo=1&q=Taipei")).status,400);
+ assert.equal(f.calls.length,0);
+ const r=await get(f.handler,"/api/places/search?provider=google&q=Taipei");
+ assert.deepEqual(Object.keys(r.body),["items","source","searchUrl"]);
+ assert.equal(f.calls.length,1);
+});

@@ -107,4 +107,4 @@ function normalizeGooglePlace(item, index = 0) {
   };
 }
 
-module.exports = { plain, positionOf, normalizePlace, normalizeGooglePlace };
+module.exports = { plain, positionOf, safeUrl, normalizePlace, normalizeGooglePlace };
