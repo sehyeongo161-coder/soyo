@@ -1,4 +1,4 @@
-const { parseDailyKey, cleanComments } = require("./photos");
+const { parseDailyKey, cleanComments, coverOf } = require("./photos");
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const hasId = x => isObject(x) && typeof x.id === "string" && x.id.length > 0;
 const scalar = x => x === null || typeof x !== "object";
@@ -16,6 +16,7 @@ function repairRecord(x, i, required) {
   for (const k of ["sourceLink", "link"]) {
     if (out[k] && !/^https?:\/\//i.test(out[k])) out[k] = "";
   }
+  if (out.cover !== undefined && out.cover !== "auto" && !coverOf(out.cover)) delete out.cover;
   if (required) {
     if (typeof out.id !== "string" || !out.id) out.id = out.id === undefined || out.id === null || !scalar(out.id) || out.id === "" ? "fixed-" + (i + 1) : String(out.id);
     if (typeof out[required] !== "string") out[required] = "";

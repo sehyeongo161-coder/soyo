@@ -373,3 +373,17 @@ test("a new comment is not lost when the cloud holds an older format or an old t
  const {state}=require('./mergeState').mergeStates(edited,edited,old);
  assert.deepEqual([state.photoComments,state.dailyPhotos[slot]],[comments,{id:'e1',note:'수정',editOf:'p1'}]);
 });
+test("clearing a card photo on the untouched sample is still a change to share", () => {
+  const { createInitialState } = require("./seed");
+  const { syncStatePlaces, savedPlaces, setPlaceCover } = require("./model");
+  const { isPristine, decideSharedSync, syncPayload, readPayload } = require("./syncLogic");
+  const start = syncStatePlaces(createInitialState());
+  const trip = start.destinations.find(t => savedPlaces(t).length);
+  const key = savedPlaces(trip)[0].savedPlaceKey;
+  const withCover = (state, cover) => ({ ...state, destinations: state.destinations.map(t => t.id === trip.id ? setPlaceCover(t, key, cover) : t) });
+  const cleared = withCover(withCover(start, "file:abc"), "");
+  assert.equal(isPristine(start), true);
+  assert.equal(isPristine(cleared), false);
+  const kept = readPayload(syncPayload(cleared), trip.id).destinations.find(t => t.id === trip.id);
+  assert.equal(savedPlaces(kept)[0].cover, "auto");
+});

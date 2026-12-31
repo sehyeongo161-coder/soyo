@@ -545,6 +545,18 @@ function placeChanges(trip, values, original) {
   });
   return { candidates, days };
 }
+// 대표 사진만 바꾼다. 장소가 없어졌으면 여행을 그대로 돌려준다. 빈 값은 자동으로 고르기다.
+function setPlaceCover(trip, savedPlaceKey, cover) {
+  const place = savedPlaces(trip).find(x => x.savedPlaceKey === savedPlaceKey);
+  if (!place) return trip;
+  const group = place.candidateGroup;
+  const list = trip.candidates[group].map(x => {
+    if (x?.id !== place.id) return x;
+    // 값을 지우면 손대지 않은 샘플 여행과 같아져 동기화가 이전 사진을 되살리므로, 자동으로 되돌린 기록을 남긴다.
+    return cover || x.cover ? { ...x, cover: cover || "auto" } : x;
+  });
+  return { ...trip, candidates: { ...trip.candidates, [group]: list } };
+}
 function removeCandidate(trip, candidate) {
   const group = candidate.candidateGroup;
   const candidates = trip.candidates || {};
@@ -692,4 +704,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };
+module.exports = { tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath };

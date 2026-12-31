@@ -669,3 +669,24 @@ test("past items follow the next stop rule, including untimed ones before a pass
   assert.deepEqual(pastItems(items, clock(12, 0)), [true, true, false, false, false]);
   assert.deepEqual(pastItems([stop("u"), stop("v")], clock(23, 0)), [false, false]);
 });
+
+test("카드 사진은 장소 수정, 일정 연결, 삭제 되돌리기에도 남고 일정에는 복사하지 않는다", () => {
+  const { setPlaceCover, placeChanges, syncScheduledPlaces, savedPlaces, candidateFields, removedEntries, restoreEntries, removeSelectedPlaces, create } = require("./model");
+  const base = syncScheduledPlaces({ ...create("구례", "구례", 1), candidates: {}, days: [{ items: [{ id: "i", place: "A", type: "카페" }] }] });
+  const key = savedPlaces(base)[0].savedPlaceKey;
+  const trip = setPlaceCover(base, key, "file:abc");
+  assert.equal(savedPlaces(trip)[0].cover, "file:abc");
+  assert.equal(setPlaceCover(trip, "places:none", "file:x"), trip);
+  assert.equal(savedPlaces(setPlaceCover(trip, key, ""))[0].cover, "auto");
+  assert.equal("cover" in savedPlaces(setPlaceCover(base, key, ""))[0], false);
+  const place = savedPlaces(trip)[0];
+  assert.equal("cover" in candidateFields(place), false);
+  const changed = { ...trip, ...placeChanges(trip, { ...candidateFields(place), place: "B", memo: "새 메모" }, place) };
+  const synced = syncScheduledPlaces(changed);
+  assert.equal(savedPlaces(synced)[0].cover, "file:abc");
+  assert.equal("cover" in synced.days[0].items[0], false);
+  const empty = { ...trip, days: [{ items: [] }] };
+  const after = { ...empty, ...removeSelectedPlaces(empty, [key]) };
+  assert.equal(savedPlaces(after).length, 0);
+  assert.equal(savedPlaces(restoreEntries(after, removedEntries(empty, after)))[0].cover, "file:abc");
+});

@@ -104,8 +104,24 @@ function pruneComments(state) {
 const tripPhotos = trip => Array.isArray(trip?.photos) ? trip.photos.filter(isPhoto) : [];
 const photoOwner = photo => PHOTO_OWNERS.includes(photo?.owner) ? photo.owner : "";
 const photosOf = (trip, owner = ALL_PHOTOS) => tripPhotos(trip).filter(p => owner === ALL_PHOTOS || photoOwner(p) === owner);
+// 일정 카드의 대표 사진. 저장 장소에 문자열 하나로만 두어 병합이 앞뒤를 섞지 않게 한다.
+// "album:사진번호"는 사진첩 사진, "file:사진번호"는 카드에만 쓰려고 올린 파일이다.
+const COVER = /^(album|file):([a-z0-9]+)$/i;
+const coverOf = value => {
+  const match = typeof value === "string" && COVER.exec(value);
+  return match ? {kind: match[1], id: match[2]} : null;
+};
+const fileCoverId = value => { const cover = coverOf(value); return cover?.kind === "file" ? cover.id : ""; };
+const coverFileIds = trip => Object.values(trip?.candidates || {})
+  .flatMap(list => Array.isArray(list) ? list.map(x => fileCoverId(x?.cover)).filter(Boolean) : []);
+// 직접 고른 사진 번호. 사진첩에서 지운 사진이나 잘못된 값이면 빈 문자열이고, 자동으로 고른 사진을 쓴다.
+const resolveCover = (value, albumIds) => {
+  const cover = coverOf(value);
+  return cover?.kind === "file" || (cover?.kind === "album" && albumIds.has(cover.id)) ? cover.id : "";
+};
+// 사진첩 사진은 여기 넣지 않는다. 카드가 가리킨다는 이유로 지운 사진의 파일이 남으면 안 된다.
 const photoIds = state => new Set([
-  ...(state?.destinations || []).flatMap(t => tripPhotos(t).map(p => p.id)),
+  ...(state?.destinations || []).flatMap(t => [...tripPhotos(t).map(p => p.id), ...coverFileIds(t)]),
   ...Object.values(state?.dailyPhotos || {}).filter(isPhoto).map(p => p.id),
 ]);
 
@@ -568,4 +584,4 @@ function nextStep(entry, {used, canUpload, settled, now}) {
   if (now - entry.at < GRACE || !settled) return "wait";
   return used ? "forget" : "erase";
 }
-module.exports = {periodLabel, albumGroups, ownerSections, albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt};
+module.exports = {periodLabel, albumGroups, ownerSections, albumStart, photoSelection, importTripPhotos, readPhotoMetadata, PHOTO_OWNERS, TOGETHER_OWNER, DAILY_OWNERS, ALL_PHOTOS, dailyKey, extraDailyKey, parseDailyKey, hasExtraDaily, groupDaily, photoOwner, photosOf, MAX_PHOTOS, GRACE, tripPhotos, photoIds, readTakenAt, readExifGps, formatReversePlace, tripPlaceForDate, photoDateOf, planDailyBatch, photoDay, dayLabel, groupPhotos, dayViews, addedMessage, fitSize, removalJob, revivedPhotoIds, nextStep, MAX_COMMENTS, dailyPhotoIds, cleanComments, withComments, addComment, removeComment, pruneComments, commentsOf, withTakenAt, replyId, rootOf, groupComments, previewThreads, dailyTakenAt, coverOf, fileCoverId, coverFileIds, resolveCover};

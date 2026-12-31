@@ -28,13 +28,13 @@ function OwnerHeader({ owner, label, count }) {
   );
 }
 
-const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected }) {
+export const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected, action }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
   const Frame = onOpen ? TossPressable : View;
   return (
     <Frame
       {...(onOpen ? {
-        accessibilityLabel: label + (selected === undefined ? " 크게 보기" : " 선택"),
+        accessibilityLabel: label + (action ?? (selected === undefined ? " 크게 보기" : " 선택")),
         accessibilityState: selected === undefined ? undefined : { selected },
         onPress: () => onOpen(id), scaleTo: 0.97,
       } : { accessible: true, accessibilityRole: "image", accessibilityLabel: label })}
@@ -58,7 +58,7 @@ const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onO
   );
 });
 
-function Page({ id, label, width, height, canDownload }) {
+export function Page({ id, label, width, height, canDownload }) {
   const thumb = usePhotoUrl(id, "thumb", canDownload);
   const full = usePhotoUrl(id, "full", canDownload);
   return (

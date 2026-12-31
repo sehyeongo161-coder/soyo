@@ -13,6 +13,7 @@ import {useCloudSync, META_KEY} from "./CloudSync";
 import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
+import { CoverViewer, CoverPicker } from "./CoverViewer";
 import { assignPhotoPlace, assignPhotoDay } from "./routeStops";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
@@ -51,15 +52,15 @@ const {
   formatForeignMoney,
   formatRateLabel,
   placeSearchProvider, expenseWithPlace,
-  placeCategoryOrder, savedPlaces, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
+  placeCategoryOrder, savedPlaces, setPlaceCover, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems,
   tripTodayIndex, pastItems, removedEntries, restoreEntries
 } = require("./model");
 const {
   tint, valid, estimateTransfer
 } = require("./route");
-const { itineraryCovers } = require("./routeStops");
-const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments } = require("./photos");
+const { itineraryCovers, placePhotoIds } = require("./routeStops");
+const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments, coverOf, fileCoverId, coverFileIds } = require("./photos");
 const { importTripPhotos } = require("./photos");
 const failedRestores = new Set();
 // 다른 탭의 변경과 합친다. 상대가 지운 사진이 되살아나면 파일도 다시 올리도록 남긴다.
@@ -408,6 +409,10 @@ function Planner() {
   const [err, E] = useState("");
   const [focus, focusOn] = useState(null);
   const [placeInfo, setPlaceInfo] = useState(null);
+  // 일정 카드 사진의 크게 보기와 고르기 창. 둘 중 하나라도 열려 있으면 값이 있다.
+  const [coverUi, setCoverUi] = useState(null);
+  const coverUiRef = useRef(null);
+  useEffect(() => { coverUiRef.current = coverUi; }, [coverUi]);
   const [placed, setPlaced] = useState(null);
   useEffect(() => {
     if (!placed) return;
@@ -423,7 +428,12 @@ function Planner() {
     undoRef.current = undo;
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 8000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // 되돌릴 수 있는 동안에는 카드 사진 파일을 남기고, 끝났을 때 아무도 안 쓰는 것만 지운다.
+      const used = photoIds(latestData.current);
+      removePhotos(undo.covers.filter(id => !used.has(id))).catch(() => {});
+    };
   }, [undo]);
   const scroll = useRef();
   const scrollInfo = useRef({ top: 0, height: 0, offset: 0, contentHeight: 0 });
@@ -505,7 +515,7 @@ function Planner() {
       const today = new Date().toDateString();
       if (today === seenDate.current) return;
       // 편집 중이면 날짜를 남겨 두고 다음에 돌아올 때 다시 본다.
-      if (page === 0 && (isEditing() || placePicker || placeInfo || dragging)) return;
+      if (page === 0 && (isEditing() || placePicker || placeInfo || coverUi || dragging)) return;
       seenDate.current = today;
       const state = latestData.current;
       const current = state?.destinations.find(x => x.id === state.selectedId) || state?.destinations[0];
@@ -531,7 +541,7 @@ function Planner() {
       importing: importing.current,
       readSharedIds: cloud.readSharedIds,
       // 편집 중이라 보류한 다른 탭의 기록에서 쓰는 사진 파일도 지우지 않는다.
-      ids: new Set([...photoIds(latestData.current), ...photoIds(pendingExternal.current?.value)]),
+      ids: new Set([...photoIds(latestData.current), ...photoIds(pendingExternal.current?.value), ...(undoRef.current?.covers || [])]),
     }), setUploads); };
     run();
     const timer = setInterval(run, 60000);
@@ -656,6 +666,13 @@ function Planner() {
     pendingExternal.current = null;
     set(current => mergeTab(base, current, value));
   }, [form, visitEditing, dailyEditing]);
+  // 화면, 여행, 일차, 탭이 바뀌면 카드 사진 창을 닫는다.
+  const coverScope = [page, data?.selectedId, day, mode].join();
+  const [seenCoverScope, setSeenCoverScope] = useState(coverScope);
+  if (seenCoverScope !== coverScope) {
+    setSeenCoverScope(coverScope);
+    setCoverUi(null);
+  }
   useEffect(() => {
     scroll.current?.scrollTo({
       y: 0,
@@ -708,6 +725,7 @@ function Planner() {
     F(null);
     showPlaces(null);
     setPlaceInfo(null);
+    setCoverUi(null);
     focusOn(null);
     setDragging(false);
     setMobileMap(false);
@@ -775,7 +793,8 @@ function Planner() {
     const removed = removedEntries(before, { ...before, ...change(before) });
     patch(change);
     if (!removed.length) return;
-    const next = { tripId: targetId, message: typeof message === "function" ? message(removed.length) : message, removed };
+    const covers = removed.map(x => x.kind === "candidates" ? fileCoverId(x.value.cover) : "").filter(Boolean);
+    const next = { tripId: targetId, message: typeof message === "function" ? message(removed.length) : message, removed, covers };
     undoRef.current = next;
     setUndo(next);
   };
@@ -852,7 +871,7 @@ function Planner() {
       }
     }, edit && all.length > 1 ? () => {
       const targetId = t.id;
-      removePhotos(tripPhotos(t).map(p => p.id)).catch(() => {});
+      removePhotos([...tripPhotos(t).map(p => p.id), ...coverFileIds(t)]).catch(() => {});
       focusOn(null);
       setMobileMap(false);
       setPhotoAlbumMode("모아보기");
@@ -1228,6 +1247,71 @@ function Planner() {
     removePhotos(ids).catch(() => {});
   };
 
+  // 그사이 여행이나 장소가 없어졌을 수 있어 지금 상태에서 다시 찾는다.
+  const findPlace = ({ tripId, placeKey }) => {
+    const trip = latestData.current.destinations.find(x => x.id === tripId);
+    return trip && savedPlaces(trip).find(x => x.savedPlaceKey === placeKey);
+  };
+  const applyCover = (target, value) => {
+    const place = findPlace(target);
+    if (!place) return false;
+    const change = current => ({ ...current, destinations: current.destinations.map(x => x.id === target.tripId ? setPlaceCover(x, target.placeKey, value) : x) });
+    const old = fileCoverId(place.cover), unused = !!old && !photoIds(change(latestData.current)).has(old);
+    set(change);
+    if (unused) removePhotos([old]).catch(() => {});
+    return true;
+  };
+  const coverPlace = detail && mode === "일정" && coverUi?.tripId === t.id ? places.find(x => x.savedPlaceKey === coverUi.placeKey) : null;
+  const coverItem = coverPlace ? items.find(x => x.id === coverUi.itemId) : null;
+  const coverId = coverItem ? covers.get(coverItem.id) || "" : "";
+  // 열 때 지금 카드 사진을 맨 앞에 두고, 보는 동안에는 순서를 바꾸지 않는다.
+  const openCover = item => {
+    const target = { tripId: t.id, itemId: item.id, placeKey: item.savedPlaceKey };
+    const current = covers.get(item.id);
+    if (!current) { setCoverUi({ ...target, picker: true }); return; }
+    const chosen = coverOf(places.find(x => x.savedPlaceKey === item.savedPlaceKey)?.cover);
+    const first = { id: current, ref: (chosen?.id === current ? chosen.kind : "album") + ":" + current };
+    const rest = placePhotoIds(t, safeDay + 1, item).filter(id => id !== current).map(id => ({ id, ref: "album:" + id }));
+    setCoverUi({ ...target, photos: [first, ...rest] });
+  };
+  const coverError = (target, error) => {
+    const open = coverUiRef.current;
+    if (open?.picker && open.placeKey === target.placeKey && open.tripId === target.tripId) setCoverUi({ ...open, error });
+    else N(error);
+  };
+  const addCoverFile = async (target, file) => {
+    if (importing.current) { coverError(target, "다른 사진을 담는 중이에요. 끝난 뒤에 다시 골라 주세요."); return; }
+    if (!findPlace(target)) { N("장소가 삭제되어 사진을 담지 않았어요."); return; }
+    if (photoIds(latestData.current).size >= MAX_PHOTOS) {
+      coverError(target, `사진 ${MAX_PHOTOS.toLocaleString("ko-KR")}장이 모두 찼어요. 지난 사진을 정리해 주세요.`);
+      return;
+    }
+    importing.current = true;
+    setPhotoJob({ done: 0, total: 1 });
+    markProgress({ done: 0, total: 1 });
+    try {
+      const { id } = await addPhoto(file);
+      if (applyCover(target, "file:" + id)) setCoverUi(open => open?.placeKey === target.placeKey && open.tripId === target.tripId ? null : open);
+      else {
+        removePhotos([id]).catch(() => {});
+        N("장소가 삭제되어 사진을 담지 않았어요.");
+      }
+    } catch (error) {
+      coverError(target, addedMessage(t, [], [error?.name === "QuotaExceededError" ? "full" : error?.step || ""]));
+    } finally {
+      importing.current = false;
+      markProgress(null);
+      setPhotoJob(null);
+    }
+  };
+  // 휴대폰 브라우저는 누른 순간에만 사진 선택 창을 열어 주므로, 기다리는 일 없이 바로 부른다.
+  const pickCoverFile = () => {
+    const target = coverUi;
+    if (importing.current) { coverError(target, "다른 사진을 담는 중이에요. 끝난 뒤에 다시 골라 주세요."); return; }
+    if (target.error) setCoverUi({ ...target, error: "" });
+    pickPhotos(setPhotoWait, false).then(([file]) => file && addCoverFile(target, file));
+  };
+
   const homeContent = !detail ? null : mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
     onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
@@ -1348,7 +1432,7 @@ function Planner() {
       const today = tripTodayIndex(t, now) === safeDay, past = today ? pastItems(items, now) : [];
       return <><NextStopCard trip={t} day={safeDay} now={now} onInspect={id => setPlaceInfo({ kind: "item", id })} /><SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={reorderItem}
-      renderItem={(x, i) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} state={!today ? "" : x.completed ? "다녀온 일정" : past[i] ? "지난 일정" : ""} coverId={covers.get(x.id)} photosOnline={photosOnline} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} /></RevealRow>}
+      renderItem={(x, i) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} state={!today ? "" : x.completed ? "다녀온 일정" : past[i] ? "지난 일정" : ""} coverId={covers.get(x.id)} photosOnline={photosOnline} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onPhoto={PHOTOS_SUPPORTED && places.some(c => c.savedPlaceKey === x.savedPlaceKey) ? () => openCover(x) : undefined} /></RevealRow>}
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} estimate={estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) })} onPress={()=>editTransfer(from,to)} />}
     /></>;
     }}</WithNow>}
@@ -1804,6 +1888,18 @@ function Planner() {
      }
    }}
  /></KeepWhileClosing>
+ {PHOTOS_SUPPORTED && <>
+   <KeepWhileClosing visible={!!coverItem && !!coverUi.photos}>{coverItem && coverUi.photos ? <CoverViewer visible trip={t} photos={coverUi.photos} coverId={coverId} name={coverPlace.name} canDownload={photosOnline} keys={!coverUi.picker}
+     onClose={() => setCoverUi(null)} onPick={() => setCoverUi({ ...coverUi, picker: true, error: "" })} busy={busyPhotos} onUse={ref => {
+       if (importing.current || !applyCover(coverUi, ref)) return;
+       // 보는 사이 다른 기기에서 바꿔 공동 저장소의 파일이 지워졌을 수 있어 다시 올리게 한다.
+       const id = fileCoverId(ref);
+       if (id) restorePhotos([id]).catch(() => failedRestores.add(id));
+     }} /> : null}</KeepWhileClosing>
+   <KeepWhileClosing visible={!!coverItem && !!coverUi.picker}>{coverItem && coverUi.picker ? <CoverPicker visible trip={t} day={safeDay + 1} item={coverItem} name={coverPlace.name} coverId={coverId} custom={!!coverOf(coverPlace.cover)} canDownload={photosOnline} busy={busyPhotos} late={photoWait === "late"} error={coverUi.error}
+     onClose={() => coverUi.photos ? setCoverUi({ ...coverUi, picker: false, error: "" }) : setCoverUi(null)}
+     onChoose={id => { if (importing.current) return; applyCover(coverUi, id ? "album:" + id : ""); setCoverUi(null); }} onGallery={pickCoverFile} /> : null}</KeepWhileClosing>
+ </>}
  <KeepWhileClosing visible={!!placePicker}><PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";

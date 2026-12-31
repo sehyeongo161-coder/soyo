@@ -1,5 +1,5 @@
 // 여행 사진을 찍은 순서대로 묶어 경로의 지점을 만든다.
-const { groupPhotos, tripPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER } = require("./photos");
+const { groupPhotos, tripPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER, resolveCover } = require("./photos");
 const { locationOf, valid } = require("./route");
 const { savedPlaces } = require("./model");
 const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
@@ -173,13 +173,12 @@ function photoRoute(trip, owner, view) {
     return { key, day, label, stops, unplaced };
   });
 }
-// 일정 카드의 대표 사진(일정 번호 → 사진 번호). 그 장소에서 찍은 것이 확실한 사진만 쓰고 시각 추정은 쓰지 않는다.
-// 직접 지정, 같은 일차, 이른 촬영 순서로 고른다. day는 1부터 센다.
-function itineraryCovers(trip, day) {
-  const covers = new Map(), cards = stopItems(trip, day);
-  if (!cards.length || !tripPhotos(trip).length) return covers;
+// 장소마다 그곳에서 찍은 것이 확실한 사진(장소 키 → 순위가 붙은 사진 번호). 시각 추정은 쓰지 않는다.
+// 순위는 직접 지정, 같은 일차, 이른 촬영 순서다. day는 1부터 센다.
+function placeMatches(trip, day) {
+  const matches = new Map();
+  if (!tripPhotos(trip).length) return matches;
   const { byKey, saved, legacy, byId } = placeContext(trip);
-  const best = new Map();
   for (const group of groupPhotos(trip)) {
     const items = stopItems(trip, group.day);
     const today = new Set(items.map(itemKey));
@@ -187,13 +186,29 @@ function itineraryCovers(trip, day) {
       const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
       if (!place?.key || place.guess) continue;
       const rank = [place.manual ? 0 : 1, group.day === day ? 0 : 1, photo.takenAt || "~", photo.id].join("|");
-      const current = best.get(place.key);
-      if (!current || rank < current.rank) best.set(place.key, { id: photo.id, rank });
+      if (!matches.has(place.key)) matches.set(place.key, []);
+      matches.get(place.key).push({ id: photo.id, rank });
     }
   }
+  for (const list of matches.values()) list.sort((a, b) => a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0);
+  return matches;
+}
+const placePhotoIds = (trip, day, item) => (placeMatches(trip, day).get(itemKey(item)) || []).map(x => x.id);
+// 일정 카드의 대표 사진(일정 번호 → 사진 번호). 장소에 직접 고른 사진이 있으면 그것을 먼저 쓴다.
+function itineraryCovers(trip, day) {
+  const covers = new Map(), albumIds = new Set(tripPhotos(trip).map(p => p.id));
+  // 직접 고른 사진은 자동 대상이 아닌 이동 일정에도 보여 준다.
+  const chosen = new Map(savedPlaces(trip).map(x => [x.savedPlaceKey, resolveCover(x.cover, albumIds)]));
+  for (const item of trip.days[day - 1]?.items || []) {
+    const id = chosen.get(item.savedPlaceKey);
+    if (id) covers.set(item.id, id);
+  }
+  const cards = stopItems(trip, day).filter(item => !covers.has(item.id));
+  if (!cards.length) return covers;
+  const matches = placeMatches(trip, day);
   for (const item of cards) {
-    const cover = best.get(itemKey(item));
-    if (cover) covers.set(item.id, cover.id);
+    const best = matches.get(itemKey(item))?.[0];
+    if (best) covers.set(item.id, best.id);
   }
   return covers;
 }
@@ -226,4 +241,4 @@ function stopTapeOwner(photos) {
   if (owners.size > 1) return TOGETHER_OWNER;
   return owners.size === 1 ? [...owners][0] : "";
 }
-module.exports = { itineraryCovers, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };

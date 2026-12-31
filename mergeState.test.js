@@ -440,3 +440,17 @@ test("simultaneous moves prefer the local day and merge edits", () => {
   assert.equal(days[2].items.length, 0);
   assert.deepEqual(days[1].items.at(-1), { ...item, memo: "changed" });
 });
+
+test("한쪽이 카드 사진을 고르고 다른 쪽이 메모를 고치면 둘 다 남는다", () => {
+  const [b] = three();
+  b.destinations[0].candidates = { places: [{ id: "a", name: "장소", memo: "" }] };
+  const l = copy(b), r = copy(b);
+  l.destinations[0].candidates.places[0].cover = "file:abc";
+  r.destinations[0].candidates.places[0].memo = "메모";
+  for (const [local, remote] of [[l, r], [r, l]]) {
+    const { state, clashes } = mergeStates(b, local, remote);
+    const place = state.destinations[0].candidates.places[0];
+    assert.equal(clashes, 0);
+    assert.deepEqual([place.cover, place.memo], ["file:abc", "메모"]);
+  }
+});

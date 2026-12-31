@@ -69,3 +69,9 @@ test("repairState normalizes numeric visit dates, non-string notes, invalid spot
   assert.notEqual(visits[0].id, visits[1].id);
   assert.equal(visits[1].spots, undefined);
 });
+
+test("잘못된 카드 사진 값만 지우고 올바른 값은 그대로 둔다", () => {
+  const places = ["album:a1", "file:B2", "file:", "file:../x", "other:a", 5, { id: "x" }, null].map((cover, i) => ({ id: "p" + i, name: "장소", cover }));
+  const fixed = repairState({ destinations: [{ id: "t", name: "여행", candidates: { places } }] }).destinations[0].candidates.places;
+  assert.deepEqual(fixed.map(x => x.cover), ["album:a1", "file:B2", undefined, undefined, undefined, undefined, undefined, undefined]);
+});

@@ -278,3 +278,21 @@ test("일정 대표 사진은 저장 장소 연결이 없는 옛 일정과 사�
   assert.equal(itineraryCovers(trip(undefined), 1).size, 0);
   assert.equal(itineraryCovers(trip([shot("y", "09:00", { gps: A })]), 2).size, 0);
 });
+
+test("일정 대표 사진은 직접 고른 사진을 먼저 쓰고 없는 값이면 자동으로 고른다", () => {
+  const { itineraryCovers, placePhotoIds } = require("./routeStops");
+  const t = cover => {
+    const next = trip([shot("gps", "10:10", { gps: A }), shot("any", "20:00", {})]);
+    next.candidates = { places: [{ id: "a", name: "사성암", position: A, cover }, { id: "bus", name: "버스", type: "이동", cover: "file:ride" }] };
+    next.days[0].items[0].savedPlaceKey = "places:a";
+    next.days[0].items[1].savedPlaceKey = "places:bus";
+    return next;
+  };
+  const covers = value => Object.fromEntries(itineraryCovers(t(value), 1));
+  assert.deepEqual(covers("file:own"), { i1: "own", mv: "ride" });
+  assert.deepEqual(covers("album:any"), { i1: "any", mv: "ride" });
+  for (const value of [undefined, "album:gone", "file:../x", "photo:any", 3]) assert.deepEqual(covers(value), { i1: "gps", mv: "ride" });
+  // 사진첩이 비어도 직접 올린 사진은 보인다.
+  assert.deepEqual(Object.fromEntries(itineraryCovers({ ...t("file:own"), photos: [] }, 1)), { i1: "own", mv: "ride" });
+  assert.deepEqual(placePhotoIds(t(), 1, t().days[0].items[0]), ["gps"]);
+});

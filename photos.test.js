@@ -829,3 +829,11 @@ test("화면을 떠나면 준비한 사진만 반영하고 사라진 여행은 �
   assert.equal(flush, null);
   assert.deepEqual(batches, [[1],[2]]);
 });
+
+test("카드 전용 파일만 사진 번호에 넣고 사진첩을 가리키는 값은 넣지 않는다", () => {
+  const state = { destinations: [{ photos: [{ id: "a" }], candidates: {
+    places: [{ id: "1", cover: "file:own" }, { id: "2", cover: "album:deleted" }, { id: "3", cover: "file:../x" }, { id: "4" }],
+    cafes: [{ id: "5", cover: "file:cafe" }],
+  } }] };
+  assert.deepEqual([...photoIds(state)].sort(), ["a", "cafe", "own"]);
+});
