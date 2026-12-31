@@ -194,6 +194,22 @@ function Airport() {
   </>;
 }
 
+// 진입하면서 감속하고, 브레이크를 놓은 뒤에도 부스 사이로 계속 굴러간다.
+// 바퀴의 접지점이 소실선(y=94)에 가까워지는 만큼 차와 그림자도 함께 줄인다.
+const BRAKE_RELEASE = .48;
+const drive = range(61).map(i => {
+  const t = i / 60, remaining = 1 - t;
+  const exit = Math.max(0, (t - BRAKE_RELEASE) / (1 - BRAKE_RELEASE));
+  const wheelY = 114 + 60 * remaining ** 1.5 + 168 * remaining ** 8
+    + 23 * (1 - exit * exit * (3 - 2 * exit));
+  const scale = (wheelY - 94) / 126;
+  // 96 높이의 차에서 뒷바퀴는 확대·축소 중심보다 43 아래에 있다.
+  return { t, top: wheelY - 48 - 43 * scale, scale };
+});
+drive.push({ t: 2, top: 87, scale: .9 }); // 통행권 뒤에서 원래 대기 위치로 복귀
+const driveTimes = drive.map(f => f.t);
+const driveScale = drive.map(f => f.scale);
+
 const FLIGHT_MS = 2115;
 // 마지막 2는 항공권이 찍힌 뒤 출발선에 대기하는 상태다.
 const flightFrames = (...ms) => [0, ...ms.map(t => t / FLIGHT_MS), 1, 2];
@@ -260,7 +276,6 @@ export function Departure({ flight, sign, height }) {
     inputRange:[.2,.3],outputRange:[0,1],extrapolate:"clamp"
   })) : progress;
   const step = (inputRange,outputRange)=>phase.interpolate({inputRange,outputRange,extrapolate:"clamp"});
-  const drive = [0,.16,.34,.44,.56,.66,.82,1,2];
   const exit = width/2 + 100*k;
   // 활주로 왼쪽 흰 줄에 주륜을 맞추되 좁은 카드에서도 꼬리가 잘리지 않게 한다.
   const startLine = Math.min(0, Math.max(-70*k, 102*k-width/2));
@@ -297,12 +312,11 @@ export function Departure({ flight, sign, height }) {
         {!!english&&<Text style={{fontFamily:"NunitoExtraBold",fontSize:11*k,lineHeight:12*k,color:white}}>{english}</Text>}
       </View>
       <Animated.View style={[center(-64*k,0),{width:128*k,height:96*k,opacity:vehicleOpacity,transform:[
-        // 부스 사이를 통과한 뒤 뒷바퀴가 출구 차로에 닿는다 (y=123).
-        {translateY:step(drive,[211,128,107,101,99,94,76,60,87].map(y=>y*k))},
-        {scale:step(drive,[1.55,1.1,.82,.71,.68,.6,.4,.34,.9])},
+        {translateY:step(driveTimes,drive.map(f=>f.top*k))},
+        {scale:step(driveTimes,driveScale)},
       ]}]}>
         <Car/>
-        <BrakeLights opacity={step([0,.32,.35,.55,.59,1],[0,0,1,1,0,0])}/>
+        <BrakeLights opacity={step([0,.18,.22,BRAKE_RELEASE-.05,BRAKE_RELEASE,1],[0,0,1,1,0,0])}/>
       </Animated.View>
     </>}
   </View>;
