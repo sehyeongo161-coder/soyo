@@ -742,10 +742,13 @@ function PhotoViewer({ visible, date, owner, slotKey, entry, canDownload, getLat
 }
 
 function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, canDownload, getData, getLatest, onChange, onAssigned, onConflict, onEditingChange, today, drafts, comments, commentTools }) {
-  const [note, setNote] = useState(() => drafts.get(photoId(entry))?.note ?? (entry?.note || ""));
-  const [place, setPlace] = useState(() => drafts.get(photoId(entry))?.place ?? (entry?.place || ""));
+  // 사진을 선택하기 전에는 날짜와 작성자가 포함된 칸에만 초안을 연결한다.
+  const slotDraft = "slot:" + key;
+  const draftKey = photoId(entry) || slotDraft;
+  const [note, setNote] = useState(() => drafts.get(draftKey)?.note ?? (entry?.note || ""));
+  const [place, setPlace] = useState(() => drafts.get(draftKey)?.place ?? (entry?.place || ""));
   const [pendingPhoto, setPendingPhoto] = useState(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => !entry && drafts.has(slotDraft));
   if (entry && expanded) setExpanded(false);
   const [viewing, setViewing] = useState("");
   // 동기화로 사진이 바뀌거나 사라지면 보기 화면을 닫아 다른 사진을 건드리지 않게 한다.
@@ -782,7 +785,12 @@ function DayCard({ date, owner, slotKey: key, entry, taken, canConvertTogether, 
   // 동기화로 사진이 같은 칸의 다른 카드로 옮겨져도 쓰던 글이 따라가게 사진별로 적어 둔다. 아래 동기화보다 먼저 실행해야 한다.
   useEffect(() => {
     const prev = syncedRef.current, photo = photoId(entry);
-    if (!photo || prev.photo !== photo) return;
+    if (photo) drafts.delete(slotDraft);
+    if (prev.photo !== photo) return;
+    if (!photo) {
+      if (note || place) drafts.set(slotDraft, { note, place }); else drafts.delete(slotDraft);
+      return;
+    }
     const draft = {
       ...(note !== prev.note && note.trim() !== (entry.note || "") ? { note } : {}),
       ...(place !== prev.place && place.trim() !== (entry.place || "") ? { place } : {}),
@@ -1215,8 +1223,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [recap, setRecap] = useState(null);
   const [drafts] = useState(() => new Map());
   const [commentDrafts] = useState(() => new Map());
-  // 댓글은 사진 번호별로 보관해 앨범과 달력을 오갈 때도 유지한다.
-  useEffect(() => { drafts.clear(); }, [date, recap, drafts]);
+  // 장소·메모와 댓글은 사진별로 보관한다. 날짜나 앨범을 바꿔도 이 화면을 나갈 때까지 유지한다.
   // 댓글 작성자는 이 기기에서 마지막으로 고른 사람이다. 저장소를 못 써도 화면은 그대로 쓴다.
   const [author, setAuthor] = useState("");
   useEffect(() => {
@@ -1233,6 +1240,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [batchNotice, setBatchNotice] = useState({ ok: "", error: "" });
 
   // 날짜 자동 분류 일괄 업로드 상태
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [batchItems, setBatchItems] = useState([]);
   const [batchOwner, setBatchOwner] = useState(TOGETHER_OWNER);
   const [batchBusy, setBatchBusy] = useState(""); // "" | "pick" | "inspect" | "save"
@@ -1269,6 +1277,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   }, []);
 
   const clearBatch = () => {
+    setConfirmCancel(false);
     batchGenRef.current++;
     batchUrlsRef.current.forEach(revokePreviewUrl);
     batchUrlsRef.current = [];
@@ -1781,8 +1790,14 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
             {batchLocating && <Text accessibilityRole="status" style={label(12.5, c.inkSub)}>
               장소를 찾고 있어요. 기다리지 않고 바로 올려도 돼요.
             </Text>}
-            <View style={row}>
-              <TossButton style={{ flex: 1 }} title="취소" disabled={batchBusy === "save"} onPress={cancelBatch} />
+            {confirmCancel ? <View style={{ gap: 10 }}>
+              <Text accessibilityRole="alert" style={label(14, c.ink)}>선택한 사진 {batchItems.length}장과 입력한 내용을 목록에서 지울까요?</Text>
+              <View style={row}>
+                <TossButton style={{ flex: 1 }} title="계속 편집" onPress={() => setConfirmCancel(false)} />
+                <TossButton style={{ flex: 1 }} danger title="목록 비우기" onPress={cancelBatch} />
+              </View>
+            </View> : <View style={row}>
+              <TossButton style={{ flex: 1 }} title="취소" disabled={batchBusy === "save"} onPress={() => setConfirmCancel(true)} />
               <TossButton
                 style={{ flex: 1 }}
                 solid
@@ -1793,7 +1808,7 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
                   : `${uploadableCount}장 올리기`}
                 onPress={commitBatchUpload}
               />
-            </View>
+            </View>}
           </PageIn>
         )}
         {(WEB || editingItem) && <KeepWhileClosing visible={!!editingItem}><PhotoEditorModal key={editingUid} visible={!!editingItem} file={editingItem?.file} edit={editingItem?.edit}

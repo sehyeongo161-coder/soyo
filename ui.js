@@ -228,11 +228,11 @@ export function Field({ icon, left, right, onClear, clearLabel, small, boxStyle,
           multiline ? { paddingVertical: 10, lineHeight: 22, textAlignVertical: "top" } : null,
           style,
           Platform.OS === "web" ? { outlineStyle: "none", caretColor: theme.greenDark } : null]} />
-      {right}
       {clear && <TossPressable accessibilityLabel={clearLabel} onPress={onClear}
         style={{ width: size, height: size, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
         <AppIcon name="x" size={17} color={theme.inkSub} />
       </TossPressable>}
+      {right}
     </View>
   );
 }

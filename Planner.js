@@ -52,7 +52,7 @@ const {
   foreignToKrw,
   formatForeignMoney,
   formatRateLabel,
-  placeSearchProvider, expenseWithPlace,
+  placeSearchProvider, expenseWithPlace, checklistLines, manualPlaceValues,
   placeCategoryOrder, savedPlaces, setPlaceCover, applyPhotoRecord, googlePlaceKey, googlePlaceId, candidateFields, placeChanges, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, syncStatePlaces, duplicatePlace,
   removeSelectedPlaces, removeSelectedItems,
   tripTodayIndex, pastItems, removedEntries, restoreEntries
@@ -145,24 +145,25 @@ function ListRow({
     ...row,
     borderBottomWidth: last ? 0 : 1,
     borderColor: theme.line,
-    paddingVertical: 14
+    paddingVertical: 6
   }}>
       {editing ? <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
           <TossPressable accessibilityLabel={title + " 위로 이동"} disabled={!canMoveUp} onPress={onMoveUp}
-            style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveUp?1:0.35}}>
+            style={{width:44,height:44,borderRadius:11,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveUp?1:0.35}}>
             <Icon name="chevron-up" size={16} color={theme.inkSub} />
           </TossPressable>
           <TossPressable accessibilityLabel={title + " 아래로 이동"} disabled={!canMoveDown} onPress={onMoveDown}
-            style={{width:32,height:32,borderRadius:9,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveDown?1:0.35}}>
+            style={{width:44,height:44,borderRadius:11,backgroundColor:theme.bg,alignItems:"center",justifyContent:"center",opacity:canMoveDown?1:0.35}}>
             <Icon name="chevron-down" size={16} color={theme.inkSub} />
           </TossPressable>
-        </View> : toggle && <TossPressable accessibilityLabel="완료 전환" hitSlop={6} onPress={toggle}
+        </View> : toggle && <TossPressable accessibilityRole="checkbox" accessibilityLabel={title + " 챙김"} accessibilityState={{ checked: !!check }} onPress={toggle}
           style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: -10, marginVertical: -10 }}>
           <MotionPop trigger={check} enabled={!!check}>
             <Icon name={check ? "check-circle" : "circle"} size={22} color={check ? theme.green : "#978263"} />
           </MotionPop>
         </TossPressable>}
-      <TossPressable onPress={onPress} scaleTo={0.98} style={{
+      <TossPressable onPress={onPress} accessibilityLabel={title + " 수정"} scaleTo={0.98} style={{
+      minHeight: 44, justifyContent: "center",
       flex: 1,
       gap: 4
     }}>
@@ -181,7 +182,7 @@ function ListRow({
           </Text>}
       </TossPressable>
       {editing ? <TossPressable accessibilityLabel={title + " 삭제"} hitSlop={6} onPress={onRemove} hoverBg={theme.dangerSoft}
-          style={{width:34,height:34,borderRadius:10,backgroundColor:theme.dangerSoft,alignItems:"center",justifyContent:"center"}}>
+          style={{width:44,height:44,borderRadius:11,backgroundColor:theme.dangerSoft,alignItems:"center",justifyContent:"center"}}>
           <Icon name="x" size={16} color={theme.danger} />
         </TossPressable> : right || <Icon name="chevron-right" size={18} color="#998167" />}
     </View>;
@@ -822,6 +823,18 @@ function Planner() {
       return restored === target ? current : { ...current, destinations: current.destinations.map(x => x === target ? restored : x) };
     });
   };
+  const closeForm = () => {
+    if (!form) return;
+    if (form.confirm) {
+      F({ ...form, confirm: null });
+    } else if (JSON.stringify(form.values) !== JSON.stringify(form.initial)) {
+      F({ ...form, confirm: "discard" });
+    } else F(null);
+  };
+  const submitForm = () => {
+    const message = form.save(form.values);
+    if (message) E(message); else F(null);
+  };
   const open = (title, fields, values, save, remove, extra = {}) => {
     E("");
     F({
@@ -959,6 +972,13 @@ function Planner() {
       }, existing ? () => removeWithUndo(current => ({ days: current.days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }), "이동 설정을 지웠어요.") : null,
       { submitLabel: "이동 설정 저장" });
   }
+  const editBudget = () => open("예산 수정", [["budget", "여행 예산 (원)", "number"]],
+    { budget: String(b.budget ?? 0) }, ({ budget }) => {
+      const amount = budget.trim().replace(/,/g, "");
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(budget.trim()) || amount.length > 12) return "예산은 12자리 이내의 숫자로 입력해 주세요.";
+      patch(current => ({ basic: { ...current.basic, budget: Number(amount) } }));
+    }, null, { kind: "budget", submitLabel: "예산 저장" });
+
   function entry(type, x, initial = {}, manualPlace = false) {
     const plan = type === "일정";
     const useManualPlace = manualPlace || (plan && !!x?.manualPlace);
@@ -966,27 +986,8 @@ function Planner() {
     const pack = type === "준비물";
     const field = plan ? "place" : cost ? "title" : pack ? "text" : "name";
     const newId = makeId();
-    const list = plan ? items : cost ? expenses : pack ? t.checklist : t.candidates.places;
     const ledgerKey = isPrepExpense ? "prep" : "day" + (safeDay + 1);
-    const store = a => plan ? patch({
-      days: days.map((d, i) => i === safeDay ? {
-        ...d,
-        items: a
-      } : d)
-    }) : cost ? patch({
-      ledger: {
-        ...t.ledger,
-        [ledgerKey]: a
-      }
-    }) : pack ? patch({
-      checklist: a
-    }) : patch({
-      candidates: {
-        ...t.candidates,
-        places: a
-      }
-    });
-    const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : cost ? "expenseTitle" : undefined]];
+    const fields = [[field, plan ? "장소" : cost ? "지출 내역" : type, plan ? "place" : cost ? "expenseTitle" : !x ? "multi" : undefined]];
     const currency = cost ? tripCurrency(t) : null;
     const localOpt = currency ? `${currency.code} (${currency.symbol})` : "";
     const krwOpt = "KRW (원)";
@@ -1014,7 +1015,8 @@ function Planner() {
       if (pack) return { checklist: without(current.checklist, x) };
       return { candidates: { ...current.candidates, places: without(current.candidates?.places, x) } };
     }, `${shortName(x[field])} ${plan ? "일정을" : cost ? "지출을" : pack ? "준비물을" : "장소를"} 지웠어요.`);
-    open(type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace, targetDay: safeDay } : {}) } : {
+    const prefix = cost ? (isPrepExpense ? "준비 경비 · " : (safeDay + 1) + "일차 · ") : "";
+    open(prefix + type + (x ? " 수정" : " 추가"), fields, x ? { ...x, ...initialCostValues, ...(plan ? { manualPlace: useManualPlace, targetDay: safeDay } : {}) } : {
       [field]: "",
       ...(plan ? {
         type: "관광", manualPlace: useManualPlace, targetDay: safeDay
@@ -1061,10 +1063,21 @@ function Planner() {
           D(target);
           M("일정");
         }
-      } else {
-        store(x ? list.map(y => y === x ? next : y) : [...list, next]);
+      } else if (pack) {
+        if (x) {
+          patch(current => ({ checklist: current.checklist.map(y => (x.id ? y.id === x.id : y === x) ? { ...y, text: v.text.trim() } : y) }));
+        } else {
+          const additions = checklistLines(v.text).map(text => ({ id: makeId(), text, checked: false }));
+          patch(current => ({ checklist: [...current.checklist, ...additions] }));
+          N("준비물 " + additions.length + "개를 추가했어요.");
+        }
+      } else if (cost) {
+        patch(current => {
+          const list = current.ledger[ledgerKey] || [];
+          return { ledger: { ...current.ledger, [ledgerKey]: x ? list.map(y => (x.id ? y.id === x.id : y === x) ? next : y) : [...list, next] } };
+        });
       }
-    }, x ? removeEntry : null, { kind: plan ? "itinerary" : undefined, fromDay: x ? safeDay : null, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가" });
+    }, x ? removeEntry : null, { kind: plan ? "itinerary" : pack && !x ? "packing" : undefined, fromDay: x ? safeDay : null, manualPlace: useManualPlace, submitLabel: x ? "저장하기" : cost ? "지출 기록하기" : type + " 추가" });
   }
   function candidateForm(original, initial = {}, manual = false) {
     const values = original ? candidateFields(original) : {
@@ -1152,7 +1165,6 @@ function Planner() {
       F(cur => cur ? {
         ...cur,
         manualPlace: patchPlace.manualPlace,
-        initial: { ...cur.initial, position: Array.isArray(c.position) ? c.position : null },
         values: { ...cur.values, ...patchPlace }
       } : cur);
       return;
@@ -1413,7 +1425,7 @@ function Planner() {
         </View>
       ))}
     </>}
-  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} editBudget={() => trip(true)} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
+  </View> : mode === "경비" ? <ExpensePanel trip={t} expenses={expenses} spent={spent} day={safeDay} isPrep={isPrepExpense} editBudget={editBudget} editExpense={x => entry("지출", x)} onUpdateExchangeRate={rate => patch(x => ({ basic: { ...x.basic, exchangeRate: rate, exchangeRateCurrency: tripCurrency(x)?.code } }))} /> : mode === "준비물" ? <View style={{
     backgroundColor: theme.surface,
     borderRadius: 14,
     ...cardShadow,
@@ -1939,14 +1951,29 @@ function Planner() {
      onClose={() => coverUi.photos ? setCoverUi({ ...coverUi, picker: false, error: "" }) : setCoverUi(null)}
      onChoose={id => { if (importing.current) return; applyCover(coverUi, id ? "album:" + id : ""); setCoverUi(null); }} onGallery={pickCoverFile} /> : null}</KeepWhileClosing>
  </>}
- <KeepWhileClosing visible={!!placePicker}><PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={() => {
+ <KeepWhileClosing visible={!!placePicker}><PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={place => {
+      E("");
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";
       showPlaces(null);
-      if (wasSave) candidateForm(null, {}, true); else if (!wasEdit) entry("일정", null, {}, true); else F(cur => cur ? { ...cur, manualPlace: true, values: { ...cur.values, manualPlace: true } } : cur);
+      if (placePicker?.mode === "expense") {
+        if (place) F(cur => cur ? { ...cur, values: expenseWithPlace(cur.values, place) } : cur);
+      } else if (wasSave) candidateForm(null, { place }, true);
+      else if (!wasEdit) entry("일정", null, { place }, true);
+      else F(cur => cur ? { ...cur, manualPlace: true, values: manualPlaceValues(cur.values, place || cur.values.place) } : cur);
     }} onUsePlace={useSaved} /></KeepWhileClosing>
-      <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={() => F(null)}>
-        {form && <>
+      <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={closeForm}>
+        {form?.confirm && <View style={{ gap: 18 }}>
+          <Text accessibilityRole="alert" style={txt(19, "800", theme.ink)}>
+            {form.confirm === "delete" ? (form.kind === "trip" ? "이 여행을 삭제할까요?" : "이 항목을 삭제할까요?") : "저장하지 않은 내용을 버릴까요?"}
+          </Text>
+          <View style={row}>
+            <TossButton style={{ flex: 1 }} title="계속 편집" onPress={closeForm} />
+            <TossButton style={{ flex: 1 }} danger title={form.confirm === "delete" ? "삭제하기" : "버리기"}
+              onPress={() => { if (form.confirm === "delete") form.remove(); F(null); }} />
+          </View>
+        </View>}
+        {form && !form.confirm && <>
             <View style={{
           ...space,
           marginBottom: 6
@@ -1955,13 +1982,14 @@ function Planner() {
             fontSize: 21,
             fontWeight: "800",
             color: theme.ink,
-            letterSpacing: -0.4
+            letterSpacing: -0.4,
+            flexShrink: 1
           }}>
                 {formDay ? formDay + " " + form.title : form.title}
               </Text>
-              <TossPressable accessibilityLabel="편집 닫기" hitSlop={10} onPress={() => F(null)} hoverBg={theme.bg} style={{
-            width: 34,
-            height: 34,
+              <TossPressable accessibilityLabel="편집 닫기" onPress={closeForm} hoverBg={theme.bg} style={{
+            width: 44,
+            height: 44,
             borderRadius: 999,
             alignItems: "center",
             justifyContent: "center"
@@ -1976,15 +2004,14 @@ function Planner() {
           paddingBottom: 18
         }} showsVerticalScrollIndicator={false}>
               {form.kind === "candidate" && !!form.initial.savedPlaceKey && form.linked && <Text style={muted}>장소를 바꾸면 연결된 일정의 장소도 바뀝니다.</Text>}
-              {form.kind === "trip" ? <TripForm values={form.values} areas={areas} edit={form.edit} onChange={values => F({ ...form, values })} /> : form.fields.map(([k, title, type]) => {
-            const change = v => F(cur => cur?.save === form.save ? {
-              ...cur,
-              values: {
-                ...cur.values,
-                ...(k === "place" && form.manualPlace ? { position: null, address: "", source: "", sourceLink: "", savedPlaceKey: "" } : {}),
-                [k]: v
-              }
-            } : cur);
+              {form.kind === "trip" ? <TripForm values={form.values} areas={areas} edit={form.edit} onChange={values => { E(""); F({ ...form, values }); }} /> : form.fields.map(([k, title, type]) => {
+            const change = v => {
+              E("");
+              F(cur => cur?.save === form.save ? {
+                ...cur,
+                values: k === "place" && cur.manualPlace ? manualPlaceValues(cur.values, v) : { ...cur.values, [k]: v }
+              } : cur);
+            };
             return <View key={k} style={{
               marginTop: 16,
               gap: 8
@@ -2011,8 +2038,10 @@ function Planner() {
                   {!!form.values.address && <Text style={txt(12,"500",theme.inkSub)}>{form.values.address}</Text>}
                 </View><Icon name="chevron-right" size={17} color={theme.gray}/>
               </TossPressable> : type === "day" ? <DayField dates={dayDates} value={form.values[k]} onChange={change} /> : type === "clock" ? <ClockField value={form.values[k]} onChange={change} /> :
-              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <Field accessibilityLabel={title} placeholder={type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? () => { const msg = form.save(form.values); if (msg) E(msg); else F(null); } : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={type === "multi" ? { minHeight: 105 } : undefined} />}
-                    {type === "place" && form.manualPlace && valid(form.initial.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
+              Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <Field accessibilityLabel={title} autoFocus={form.kind === "packing" || form.kind === "budget"}
+                selectTextOnFocus={form.kind === "budget"}
+                placeholder={form.kind === "packing" ? "한 줄에 하나씩 입력하세요.\n여권\n충전기" : type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? submitForm : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={type === "multi" ? { minHeight: 105 } : undefined} />}
+                    {type === "place" && form.manualPlace && valid(form.values.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
                     {type === "expenseTitle" && !!form.values.expensePlace && <View style={space}>
                       <Text style={{...txt(13,"600",theme.greenDark),flex:1}}>{form.values.expensePlace}</Text>
                       <TossPressable accessibilityLabel="지출 장소 해제" onPress={() => F(cur => cur ? {
@@ -2039,7 +2068,7 @@ function Planner() {
           })}
             </ScrollView>
 
-            {!!err && <Text style={{
+            {!!err && <Text accessibilityRole="alert" style={{
           color: theme.danger,
           fontSize: 13,
           fontWeight: "600",
@@ -2052,15 +2081,13 @@ function Planner() {
           ...row,
           marginTop: 12
         }}>
-              {!form.fields.length && <TossButton title="닫기" onPress={() => F(null)} />}
-              {!!form.remove && <TossButton danger title="삭제" onPress={() => open(form.kind === "trip" ? "이 여행을 삭제할까요?" : "이 항목을 삭제할까요?", [], {}, form.remove, null, { submitLabel: "삭제하기" })} />}
-              <View style={{
-            flex: 1
-          }}>
-                <TossButton solid danger={!form.fields.length} title={(formDay && (form.fromDay === null ? formDay + "에 추가" : form.values.targetDay !== form.fromDay && formDay + "로 옮기기")) || form.submitLabel || (form.fields.length ? "저장하기" : "삭제하기")} style={{ minHeight: 54, borderRadius: 16 }} onPress={() => {
-              const msg = form.save(form.values);
-              if (msg) E(msg);else F(null);
-            }} />
+              {!!form.remove && <TossButton danger title="삭제" onPress={() => F({ ...form, confirm: "delete" })} />}
+              <View style={{ flex: 1 }}>
+                <TossButton solid title={
+                  (formDay && (form.fromDay === null ? formDay + "에 추가" : form.values.targetDay !== form.fromDay && formDay + "로 옮기기"))
+                  || (form.kind === "packing" && form.values.text.trim() && "준비물 " + checklistLines(form.values.text).length + "개 추가")
+                  || form.submitLabel || "저장하기"
+                } style={{ minHeight: 54, borderRadius: 16 }} onPress={submitForm} />
               </View>
             </View>
           </>}

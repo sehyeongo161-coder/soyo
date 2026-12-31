@@ -50,6 +50,7 @@ export default function PlaceSearch({
   const provider = placeSearchProvider(trip);
   const isGoogle = provider === "google";
   const providerLabel = isGoogle ? "Google 지도" : "네이버";
+  const input = useRef(null);
   const [query, Q] = useState(initialQuery ?? "");
   const [loading, B] = useState(false);
   const webKeyboardInset = useWebKeyboardInset(visible);
@@ -286,7 +287,13 @@ export default function PlaceSearch({
 
           <Field
             icon={tab === "검색" ? undefined : "search"}
+            ref={input}
             accessibilityLabel="장소 검색어"
+            clearLabel="장소 검색어 지우기"
+            onClear={() => {
+              if (tab === "검색") edit(""); else setSavedQuery("");
+              input.current?.focus();
+            }}
             placeholder={tab === "검색" ? providerLabel + "에서 장소 찾기" : "이름, 주소, 메모로 찾기"}
             value={tab === "검색" ? query : savedQuery}
             onChangeText={tab === "검색" ? edit : setSavedQuery}
@@ -316,6 +323,7 @@ export default function PlaceSearch({
                 }}
               >
                 <Text style={{ ...caption, color: theme.warn }}>{error}</Text>
+                {query.trim().length >= 2 && !!searchApiBase() && <TossButton small title="다시 시도" onPress={search} />}
                 {!!errorUrl && (
                   <TossPressable
                     accessibilityRole="link"
@@ -619,11 +627,11 @@ export default function PlaceSearch({
             </PageIn>
           </ScrollView>
 
-          {!expense && <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
+          {(!expense || (tab === "검색" && !!error)) && <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
             <TossButton
-              title="직접 입력"
+              title={expense ? "지출에 직접 입력" : "직접 입력"}
               icon="edit-2"
-              onPress={manual}
+              onPress={() => manual((tab === "검색" ? query : savedQuery).trim())}
             />
           </View>}
     </Sheet>

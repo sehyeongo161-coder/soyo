@@ -705,3 +705,17 @@ test("one-letter places add the destination to the photo query",()=>{
  const q=new URL(placePhotoPath({scope:"overseas",province:"대만",name:"타이베이"},{place:"역"}),"http://localhost").searchParams.get("q");
  assert.equal(q,"역 타이베이 대만");
 });
+
+test("checklist paste keeps order and ignores blank lines on mobile and Windows", () => {
+  const { checklistLines } = require("./model");
+  assert.deepEqual(checklistLines("  여권 \r\n\r\n환전\n  충전기  "), ["여권","환전","충전기"]);
+  assert.deepEqual(checklistLines("   \n "), []);
+});
+test("switching to manual input detaches only a renamed place and retains the itinerary", () => {
+  const { manualPlaceValues } = require("./model");
+  const original = { place:"구례", position:[35,127], address:"전남", source:"naver", sourceLink:"url",
+    savedPlaceKey:"places:1", googlePlace:{id:"old"}, time:"12:00", memo:"점심" };
+  assert.deepEqual(manualPlaceValues(original,"구례"), { ...original, manualPlace:true });
+  assert.deepEqual(manualPlaceValues(original,"남원"), { place:"남원", manualPlace:true, position:null, address:"",
+    source:"", sourceLink:"", savedPlaceKey:"", time:"12:00", memo:"점심" });
+});

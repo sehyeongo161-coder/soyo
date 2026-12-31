@@ -446,10 +446,6 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
   const homeTab = controlledHomeTab ?? localHomeTab;
   const setHomeTab = onHomeTabChange || setLocalHomeTab;
   const homeScroll = useRef(null);
-  const switchTab = (tab) => {
-    homeScroll.current?.scrollTo({ y: 0, animated: false });
-    setHomeTab(tab);
-  };
   const [scopeTab, setScopeTab] = useState("전체");
   const [query, Q] = useState("");
   const [filter, F] = useState("전체");
@@ -459,6 +455,13 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
   const selectedProvince = footprint.province;
   const [showAll, setShowAll] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef(null);
+  const switchTab = (tab) => {
+    searchInput.current?.blur();
+    if (!query.trim()) setSearchOpen(false);
+    homeScroll.current?.scrollTo({ y: 0, animated: false });
+    setHomeTab(tab);
+  };
 
   const isWide = width >= 1024;
   const isTablet = width >= 768;
@@ -527,8 +530,19 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
 
   const resume = resumeTrip ? tripMetrics(resumeTrip) : null;
 
-  const visibleList =
-    showAll || query.trim() || filter !== "전체" ? list : list.filter((t, i) => i < PREVIEW_LIMIT || isVisitTrip(t));
+  const filtering = !!query.trim() || filter !== "전체" || scopeTab !== "전체";
+  const closeSearch = () => {
+    searchInput.current?.blur();
+    Q("");
+    setSearchOpen(false);
+  };
+  const resetFilters = () => {
+    closeSearch();
+    F("전체");
+    setScopeTab("전체");
+    setShowAll(false);
+  };
+  const preview = !showAll && !query.trim() && filter === "전체" && list.length > PREVIEW_LIMIT;
 
   // 시간 흐름 기반 타임라인 그룹핑 (다가오는 / 날짜 미정 / 다녀온 + 지도 발자취 날짜 기록)
   const mapVisits = useMemo(() => {
@@ -547,11 +561,13 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
     });
   }, [records, scopeTab, isOverseas, filter, query]);
 
-  const timelineGroups = useMemo(() => {
+  const timeline = useMemo(() => {
     const upcoming = [];
     const undecided = [];
     const completed = [];
-    for (const t of visibleList) {
+    const hidden = new Set();
+    for (const [i, t] of list.entries()) {
+      if (preview && i >= PREVIEW_LIMIT && !isVisitTrip(t)) hidden.add(t);
       const m = tripMetrics(t);
       if (m.isCompleted) completed.push(t);
       else if (m.isOngoing || (m.delta !== null && m.delta >= 0)) upcoming.push(t);
@@ -569,12 +585,14 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
       const db = b.isMapVisit ? b.date : (b.basic?.travelDate || "");
       return db.localeCompare(da);
     });
-    return [
+    const groups = [
       { key: "upcoming", title: "떠날 여행", items: mergedUpcoming },
       { key: "undecided", title: "날짜 미정", items: undecided },
       { key: "completed", title: "지난 여행", items: mergedCompleted },
-    ].filter((g) => g.items.length > 0);
-  }, [visibleList, mapVisits]);
+    ].map(g => ({ ...g, total: g.items.length, items: g.items.filter(t => !hidden.has(t)) }))
+      .filter(g => g.items.length);
+    return { groups, hidden: hidden.size };
+  }, [list, mapVisits, preview]);
 
   const resumeDay1Spots = useMemo(() => {
     if (!resumeTrip) return [];
@@ -624,10 +642,10 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
     <View style={{ minWidth: 0, gap: 14 }}>
       <View style={row}>
         <Text style={{...title,fontSize:22}}>여행 목록</Text>
-        {isWide&&query.trim()?<TossButton small solid icon="plus" title="새 여행" onPress={()=>addForScope(selectedProvince||undefined)}/>:<Text style={{fontSize:13,color:theme.inkSub,fontWeight:"700"}}>{filter === "전체" ? "전체" : filter} {list.length + mapVisits.length}건</Text>}
+        {isWide&&searchOpen?<TossButton small solid icon="plus" title="새 여행" onPress={()=>addForScope(selectedProvince||undefined)}/>:<Text style={{fontSize:13,color:theme.inkSub,fontWeight:"700"}}>{filter === "전체" ? "전체" : filter} {list.length + mapVisits.length}건</Text>}
       </View>
       {/* PC 전용: 1일차 핵심 일정 미리보기 */}
-      {isWide && resumeTrip && resumeDay1Spots.length > 0 && !query.trim() && filter === "전체" && (
+      {isWide && resumeTrip && resumeDay1Spots.length > 0 && !searchOpen && filter === "전체" && (
         <View style={{ gap: 10 }}>
           <View style={row}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: theme.inkSub }}>
@@ -707,7 +725,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         >
           {(searchOpen || !!query.trim() || trips.length >= 6) && (
             <PageIn
-              trigger={searchOpen}
+              trigger={trips.length < 6}
               skipFirst={trips.length >= 6}
               style={isTablet ? { flex: 1, maxWidth: 300 } : undefined}
             >
@@ -715,19 +733,25 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                 icon="search"
                 value={query}
                 onChangeText={Q}
+                ref={searchInput}
+                autoFocus={trips.length < 6}
+                onFocus={() => {
+                  if (!searchOpen) homeScroll.current?.scrollTo({ y: 0, animated: false });
+                  setSearchOpen(true);
+                }}
+                autoCorrect={false}
                 accessibilityLabel="여행 검색"
                 placeholder="여행지, 지역으로 찾기"
-                right={(!!query || (searchOpen && trips.length < 6)) ? (
+                onClear={() => { Q(""); searchInput.current?.focus(); }}
+                clearLabel="여행 검색어 지우기"
+                right={searchOpen ? (
                   <TossPressable
                     scaleTo={0.92}
-                    onPress={() => {
-                      Q("");
-                      setSearchOpen(false);
-                    }}
+                    onPress={closeSearch}
                     accessibilityLabel="검색 닫기"
                     style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}
                   >
-                    <Icon name="x" size={17} color={theme.inkSub} />
+                    <Text style={{ fontSize: 13, color: theme.greenDark, fontWeight: "700" }}>닫기</Text>
                   </TossPressable>
                 ) : null}
               />
@@ -802,8 +826,8 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
                   onPress={() => setSearchOpen(true)}
                   hoverBg="#EDDEBD"
                   style={{
-                    width: 32,
-                    height: 32,
+                    width: 44,
+                    height: 44,
                     borderRadius: 99,
                     alignItems: "center",
                     justifyContent: "center",
@@ -819,16 +843,16 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
 
       {/* 날짜별 여행 기록 (검색 입력 중에는 재애니메이션하지 않도록 범위·필터만 trigger로 쓴다) */}
       <PageIn trigger={`${scopeTab}-${filter}`} skipFirst>
-      {timelineGroups.length > 0 ? (
+      {timeline.groups.length > 0 ? (
         <View style={{ gap: 20 }}>
-          {timelineGroups.map((group) => (
+          {timeline.groups.map((group) => (
             <View key={group.key} style={{ gap: 8 }}>
               <View style={{ ...row, paddingHorizontal: 4 }}>
                 <Text style={{ fontSize: 15, fontWeight: "800", color: theme.ink }}>
                   {group.title}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: "600", color: theme.gray, fontVariant: ["tabular-nums"] }}>
-                  {group.items.length}
+                  {group.total}
                 </Text>
               </View>
               <View
@@ -862,7 +886,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
             </View>
           ))}
 
-          {visibleList.length < list.length && (
+          {timeline.hidden > 0 && (
             <TossPressable
               onPress={() => setShowAll(true)}
               accessibilityLabel="여행 전체 보기"
@@ -875,7 +899,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
               }}
             >
               <Text style={{ fontSize: 13, fontWeight: "600", color: theme.inkSub }}>
-                전체 {list.length}개 보기
+                여행 {timeline.hidden}개 더 보기
               </Text>
             </TossPressable>
           )}
@@ -884,21 +908,13 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
         <View style={{ paddingVertical: 44, alignItems: "center", gap: 12 }}>
           <Icon name="compass" size={28} color={theme.gray} />
           <Text style={{ fontSize: 16, fontWeight: "700", color: theme.ink }}>
-            {scopedTrips.length ? "조건에 맞는 여행이 없어요" : "아직 여행이 없어요"}
+            {filtering ? "조건에 맞는 여행이 없어요" : "아직 여행이 없어요"}
           </Text>
           <Text style={{ fontSize: 13, lineHeight: 20, color: theme.inkSub, textAlign: "center" }}>
-            {scopedTrips.length ? "검색어나 필터를 바꿔 보세요" : isWide ? "새 여행을 눌러 일정을 추가하세요" : "+ 버튼으로 여행을 추가할 수 있어요"}
+            {filtering ? "검색어나 필터를 바꿔 보세요" : "첫 여행을 만들어 일정을 기록해 보세요"}
           </Text>
-          {scopedTrips.length > 0 && (
-            <TossButton
-              small
-              title="필터 초기화"
-              onPress={() => {
-                Q("");
-                F("전체");
-              }}
-            />
-          )}
+          {filtering ? <TossButton small title="필터 초기화" onPress={resetFilters} />
+            : <TossButton small solid icon="plus" title="첫 여행 만들기" onPress={() => addForScope()} />}
         </View>
       )}
       </PageIn>
@@ -958,7 +974,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
           paddingBottom: isWide ? 64 : 120,
         }}
       >
-        {(homeTab === "trips" || (isWide && homeTab !== "calendar")) && !query.trim() && (
+        {(homeTab === "trips" || (isWide && homeTab !== "calendar")) && !searchOpen && (
           <View style={{ marginHorizontal:isTablet?0:-18,marginBottom:16 }}>
             {isWide ? <View style={{backgroundColor:theme.sky,borderWidth:2,borderColor:theme.ink,
               borderRadius:18,marginTop:22,paddingHorizontal:22,paddingVertical:16,
@@ -975,7 +991,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
             {!isWide && <View style={{ marginHorizontal: isTablet ? 8 : 18, marginTop: 12, gap: 6 }}>{pass}</View>}
           </View>
         )}
-        {((isWide?homeTab==="calendar":homeTab!=="trips")||!!query.trim())&&<View style={{height:18}}/>}
+        {((isWide?homeTab==="calendar":homeTab!=="trips")||searchOpen)&&<View style={{height:18}}/>}
         {isWide ? (
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
             <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
@@ -1068,7 +1084,7 @@ export function ExpensePanel({
   const [editingRate, setEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState("");
   const [rateLoading, setRateLoading] = useState(false);
-  const [rateNotice, setRateNotice] = useState("");
+  const [rateNotice, setRateNotice] = useState(null);
 
   const showLocalFirst = !!currency && displayMode === "LOCAL";
   const budget = Number(trip.basic.budget || 0);
@@ -1083,7 +1099,7 @@ export function ExpensePanel({
   const fetchLiveRate = async () => {
     if (!currency || !onUpdateExchangeRate || rateLoading) return;
     setRateLoading(true);
-    setRateNotice("");
+    setRateNotice(null);
     try {
       const res = await fetch("https://open.er-api.com/v6/latest/KRW", { signal: AbortSignal.timeout(10000) });
       const json = await res.json();
@@ -1096,9 +1112,9 @@ export function ExpensePanel({
           ? Number(krwPerForeign.toFixed(2))
           : Number(krwPerForeign.toFixed(4));
       onUpdateExchangeRate(cleanRate);
-      setRateNotice("최신 환율을 반영했어요");
+      setRateNotice({ text: "최신 환율을 반영했어요" });
     } catch {
-      setRateNotice("환율을 불러오지 못했어요. 직접 입력해 주세요.");
+      setRateNotice({ error: true, text: "환율을 불러오지 못했어요. 직접 입력해 주세요." });
     } finally {
       setRateLoading(false);
     }
@@ -1109,12 +1125,12 @@ export function ExpensePanel({
     const unit = currency.rateUnit || 1;
     const val = Number(String(rateDraft || "").replace(/,/g, "").trim());
     if (!Number.isFinite(val) || val <= 0) {
-      setRateNotice("올바른 숫자를 입력해 주세요.");
+      setRateNotice({ error: true, text: "올바른 숫자를 입력해 주세요." });
       return;
     }
     onUpdateExchangeRate(val / unit);
     setEditingRate(false);
-    setRateNotice("환율을 저장했어요");
+    setRateNotice({ text: "환율을 저장했어요" });
   };
 
   return (
@@ -1272,7 +1288,7 @@ export function ExpensePanel({
                     const currentVal = currency.rate * unit;
                     setRateDraft(String(currentVal >= 100 ? Math.round(currentVal) : Number(currentVal.toFixed(1))));
                     setEditingRate((v) => !v);
-                    setRateNotice("");
+                    setRateNotice(null);
                   }}
                   style={{
                     paddingHorizontal: 9,
@@ -1309,8 +1325,9 @@ export function ExpensePanel({
             )}
             {!!rateNotice && (
               <PageIn trigger={rateNotice}>
-                <Text style={{ fontSize: 11.5, fontWeight: "600", color: theme.greenDark }}>
-                  {rateNotice}
+                <Text accessibilityRole={rateNotice.error ? "alert" : "status"}
+                  style={{ fontSize: 13, fontWeight: "600", color: rateNotice.error ? theme.danger : theme.greenDark }}>
+                  {rateNotice.text}
                 </Text>
               </PageIn>
             )}
@@ -1612,8 +1629,8 @@ function CalendarRangePicker({
           onPress={() => shiftMonth(-1)}
           hoverBg={theme.bg}
           style={{
-            width: 34,
-            height: 34,
+            width: 44,
+            height: 44,
             borderRadius: 12,
             alignItems: "center",
             justifyContent: "center",
@@ -1647,8 +1664,8 @@ function CalendarRangePicker({
           onPress={() => shiftMonth(1)}
           hoverBg={theme.bg}
           style={{
-            width: 34,
-            height: 34,
+            width: 44,
+            height: 44,
             borderRadius: 12,
             alignItems: "center",
             justifyContent: "center",
@@ -2110,8 +2127,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 accessibilityLabel="일수 줄이기"
                 onPress={() => setDays(dayCount - 1)}
                 style={{
-                  width: 28,
-                  height: 28,
+                  width: 44,
+                  height: 44,
                   borderRadius: 9,
                   backgroundColor: theme.surface,
                   alignItems: "center",
@@ -2138,8 +2155,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 accessibilityLabel="일수 늘리기"
                 onPress={() => setDays(dayCount + 1)}
                 style={{
-                  width: 28,
-                  height: 28,
+                  width: 44,
+                  height: 44,
                   borderRadius: 9,
                   backgroundColor: theme.surface,
                   alignItems: "center",
@@ -2179,8 +2196,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
 
         {detailsOpen && (
           <PageIn trigger={detailsOpen} style={{ gap: 16, paddingTop: 4 }}>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 1, gap: 7 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              <View style={{ flex: 1, minWidth: 158, gap: 7 }}>
                 <Text style={labelStyle}>인원</Text>
                 <View
                   style={{
@@ -2198,8 +2215,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                       setField({ people: String(Math.max(1, peopleCount - 1)) })
                     }
                     style={{
-                      width: 34,
-                      height: 34,
+                      width: 44,
+                      height: 44,
                       borderRadius: 11,
                       backgroundColor: theme.surface,
                       alignItems: "center",
@@ -2219,8 +2236,8 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                       setField({ people: String(Math.min(99, peopleCount + 1)) })
                     }
                     style={{
-                      width: 34,
-                      height: 34,
+                      width: 44,
+                      height: 44,
                       borderRadius: 11,
                       backgroundColor: theme.surface,
                       alignItems: "center",
@@ -2232,7 +2249,7 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 </View>
               </View>
 
-              <View style={{ flex: 1.3, gap: 7 }}>
+              <View style={{ flex: 1.3, minWidth: 120, gap: 7 }}>
                 <Text style={labelStyle}>출발지</Text>
                 <Field
                   accessibilityLabel="출발지"
