@@ -308,6 +308,7 @@ function entryCounts(lists) {
     }
   return counts;
 }
+const twinsOf = (trip, place) => savedPlaces(trip).filter(x => samePlace(x, place)).map(x => x.savedPlaceKey);
 function removedEntries(before, after) {
   const beforeLists = entryLists(before), afterLists = entryLists(after);
   const kept = entryCounts(afterLists);
@@ -323,18 +324,21 @@ function removedEntries(before, after) {
   // 같은 자리에 남은 기록부터 짝지어, 번호가 겹치는 옛 기록도 지운 쪽을 정확히 고른다.
   beforeLists.forEach((source, n) => {
     const here = entryCounts(afterLists.filter(x => x.kind === source.kind && x.at === source.at));
+    const rest = new Set(afterLists.filter(x => x.kind === source.kind && x.at === source.at).flatMap(x => x.list));
+    source.list.forEach((value, i) => { if (rest.has(value)) match(n, i, here); });
     source.list.forEach((value, i) => match(n, i, here));
   });
   beforeLists.forEach((source, n) => source.list.forEach((value, i) => match(n, i)));
   return beforeLists.flatMap((source, n) => source.list.flatMap((value, i) => stayed[n][i] ? [] : [{
     kind: source.kind, at: source.at, value, previous: source.list.slice(0, i).map(source.key),
     kept: kept.get(source.scope + "/" + source.key(value)) || 0,
+    ...(source.kind === "candidates" ? { twins: twinsOf(after, value) } : {}),
   }]));
 }
 function restoreEntries(trip, removed) {
   let next = trip;
-  const seen = new Map();
-  for (const { kind, at, value, previous, kept } of removed || []) {
+  const seen = new Map(), returned = new Set();
+  for (const { kind, at, value, previous, kept, twins } of removed || []) {
     const key = kind === "transfers" ? legKey : entryKey;
     const scope = kind === "candidates" || kind === "ledger" ? kind + ":" + at : kind;
     const id = scope + "/" + key(value);
@@ -342,6 +346,11 @@ function restoreEntries(trip, removed) {
     const expected = kept + (seen.get(id) || 0);
     seen.set(id, (seen.get(id) || 0) + 1);
     if ((entryCounts(entryLists(next)).get(id) || 0) > expected) continue;
+    if (kind === "candidates") {
+      // 지운 뒤 일정에 넣어 새 번호로 다시 저장된 같은 장소가 있으면 두 번 넣지 않는다.
+      if (twinsOf(next, value).some(k => !twins.includes(k) && !returned.has(k))) continue;
+      returned.add(at + ":" + value.id);
+    }
     const insert = list => {
       let position = 0;
       for (let i = previous.length - 1; i >= 0; i--) {
@@ -361,9 +370,7 @@ function restoreEntries(trip, removed) {
     } else if (kind === "checklist") {
       next = { ...next, checklist: insert(next.checklist || []) };
     } else {
-      const dayNumber = kind === "ledger" && /^day(\d+)$/.exec(at);
-      const name = dayNumber && next.days?.length && Number(dayNumber[1]) > next.days.length ? "day" + next.days.length : at;
-      next = { ...next, [kind]: { ...next[kind], [name]: insert(next[kind]?.[name] || []) } };
+      next = { ...next, [kind]: { ...next[kind], [at]: insert(next[kind]?.[at] || []) } };
     }
   }
   return next;

@@ -617,7 +617,7 @@ test("undo tolerates missing lists and days, repeated legacy ids, and moved tran
   const empty = { days: [day()] };
   const all = restoreEntries(empty, removedEntries(full, { days: [day(), day()] }));
   assert.deepEqual(ids(all.days[0].items).sort(), ["a", "b", "c", "d", "z"]);
-  assert.deepEqual(ids(all.ledger.day1), ["l"]);
+  assert.deepEqual(ids(all.ledger.day2), ["l"]);
   assert.equal(all.checklist.length, 3);
   assert.equal(all.candidates.places.length, 2);
   const noLeg = sample();
@@ -625,4 +625,41 @@ test("undo tolerates missing lists and days, repeated legacy ids, and moved tran
   const legs = removedEntries(sample(), noLeg);
   const swapped = { ...noLeg, days: [noLeg.days[1], noLeg.days[0]] };
   assert.equal(restoreEntries(swapped, legs).days[1].transfers.length, 1);
+});
+
+test("undo skips a deleted place that was saved again under a new id", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const place = id => ({ id, name: "카페", position: [35.8, 127.1] });
+  const before = { days: [{ items: [] }], candidates: { places: [place("old"), place("twin")] } };
+  const removed = removedEntries(before, { ...before, candidates: { places: [] } });
+  const again = { ...before, candidates: { places: [place("new")] } };
+  assert.equal(restoreEntries(again, removed), again);
+  // 원래 같은 장소가 둘이었다면 둘 다, 하나만 지웠다면 그 하나를 되돌린다.
+  assert.deepEqual(restoreEntries({ ...before, candidates: { places: [] } }, removed).candidates, before.candidates);
+  const one = { ...before, candidates: { places: [place("twin")] } };
+  assert.deepEqual(restoreEntries(one, removedEntries(before, one)).candidates, before.candidates);
+});
+test("undo before the delete is shared keeps the other device's edit and day move", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const { mergeStates } = require("./mergeState");
+  const trip = days => ({ id: "t", name: "전주", basic: {}, candidates: { places: [] }, ledger: {}, checklist: [], days });
+  const state = t => ({ version: 2, selectedId: "t", destinations: [t] });
+  const item = { id: "a", place: "식당", time: "09:00" };
+  const base = trip([{ items: [item] }, { items: [] }]);
+  const deleted = trip([{ items: [] }, { items: [] }]);
+  const undone = restoreEntries(deleted, removedEntries(base, deleted));
+  for (const remote of [trip([{ items: [{ ...item, time: "10:00" }] }, { items: [] }]), trip([{ items: [] }, { items: [item] }])]) {
+    const merged = mergeStates(state(base), state(undone), state(remote)).state.destinations[0];
+    assert.deepEqual(merged.days.map(d => d.items), remote.days.map(d => d.items));
+  }
+});
+test("undo restores the exact record when legacy ids repeat", () => {
+  const { removedEntries, restoreEntries } = require("./model");
+  const umbrella = { id: "dup", text: "우산" }, charger = { id: "dup", text: "충전기" };
+  const before = { days: [], checklist: [umbrella, charger] };
+  for (const kept of [umbrella, charger]) {
+    const after = { ...before, checklist: [kept] };
+    const texts = restoreEntries(after, removedEntries(before, after)).checklist.map(x => x.text).sort();
+    assert.deepEqual(texts, ["우산", "충전기"]);
+  }
 });

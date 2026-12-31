@@ -350,8 +350,13 @@ const shortName = name => {
   const text = String(name || "").trim();
   return text.length > 20 ? text.slice(0, 20) + "…" : text;
 };
-// 번호가 없는 옛 기록은 내용이 같은 것을 지운다.
-const without = (list, target) => (list || []).filter(y => target.id ? y.id !== target.id : JSON.stringify(y) !== JSON.stringify(target));
+// 번호가 없거나 겹치는 옛 기록이 있어도 고른 한 건만 지운다.
+const without = (list, target) => {
+  const entries = list || [];
+  const exact = entries.indexOf(target);
+  const at = exact >= 0 ? exact : entries.findIndex(y => target.id ? y.id === target.id : JSON.stringify(y) === JSON.stringify(target));
+  return at < 0 ? entries : entries.filter((_, i) => i !== at);
+};
 
 function Planner() {
   const {
@@ -412,7 +417,9 @@ function Planner() {
     return () => clearTimeout(timer);
   }, [placed]);
   const [undo, setUndo] = useState(null);
+  const undoRef = useRef(null);
   useEffect(() => {
+    undoRef.current = undo;
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 8000);
     return () => clearTimeout(timer);
@@ -422,7 +429,8 @@ function Planner() {
   const queue = useRef(Promise.resolve());
   const commonStored = useRef(null);
   const [photoJob, setPhotoJob] = useState(null);
-  const cloud = useCloudSync(data,restoreCloud,isEditing,!!form || visitEditing || dailyEditing,!!photoJob);
+  // 삭제가 먼저 공유되면 되돌린 옛 내용이 상대 기기의 수정과 부딪히므로, 되돌릴 수 있는 동안 자동 동기화를 쉰다.
+  const cloud = useCloudSync(data,restoreCloud,() => isEditing() || !!undoRef.current,!!form || visitEditing || dailyEditing || !!undo,!!photoJob);
   const [retryBatch, setRetryBatch] = useState(null);
   const importing = useRef(false);
   const busyPhotos = !!photoJob;
@@ -764,7 +772,10 @@ function Planner() {
     if (!before) return;
     const removed = removedEntries(before, { ...before, ...change(before) });
     patch(change);
-    if (removed.length) setUndo({ tripId: targetId, message: typeof message === "function" ? message(removed.length) : message, removed });
+    if (!removed.length) return;
+    const next = { tripId: targetId, message: typeof message === "function" ? message(removed.length) : message, removed };
+    undoRef.current = next;
+    setUndo(next);
   };
   const applyUndo = () => {
     if (!undo) return;
