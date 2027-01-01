@@ -40,6 +40,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
+## 개인 정보와 비밀 정보
+
+`.env*`, 인증 정보, 실제 여행 기록과 사진은 출력하거나 커밋하거나 다른 AI에 넘기지 않는다.
+
 ## 변경 등급
 
 어떤 AI 도구로 작업하든 적용한다. 읽기 전용 리뷰만 맡은 경우에는 적용하지 않는다.
