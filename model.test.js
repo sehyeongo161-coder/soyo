@@ -538,6 +538,32 @@ test("국내 육지 이동 수단은 직접 선택한 값을 우선하고, 완�
   assert.deepEqual(ticketRoute(history[2], roadScene(history[2], history)), { from: "전주", to: "여수" });
 });
 
+test("방문 지명 표기와 주간 달력 연속 막대 배치가 일본 현 이름과 여러 날 일정을 깨지지 않게 처리한다", () => {
+  const { formatVisitCityName, layoutCalendarWeek, createVisitTrip } = require("./model");
+  assert.equal(formatVisitCityName("후쿠오카현", "일본"), "후쿠오카");
+  assert.equal(formatVisitCityName("도쿄도", "일본"), "도쿄");
+  assert.equal(formatVisitCityName("오사카부", "일본"), "오사카");
+  assert.equal(formatVisitCityName("홋카이도", "일본"), "홋카이도");
+  assert.equal(formatVisitCityName("여수시", "전남"), "여수");
+  assert.equal(createVisitTrip("일본:후쿠오카현", { id: "fk", date: "2024-03-01", endDate: "2024-03-04" }).name, "후쿠오카");
+
+  const week = ["2026-05-03", "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09"];
+  const lanes = layoutCalendarWeek(week, [
+    { id: "fk", name: "후쿠오카", start: "2026-05-04", end: "2026-05-07" },
+    { id: "day", name: "보령", start: "2026-05-08", end: "2026-05-08" },
+    { id: "overlap", name: "히로시마", start: "2026-05-02", end: "2026-05-05" },
+  ]);
+  assert.equal(lanes.length, 2);
+  // 앞쪽부터 시작하는 히로시마가 1번 레인(0..2) + 겹치지 않는 보령(5..5)이 같은 레인에 들어가고, 후쿠오카(1..4)가 2번 레인에 들어간다.
+  assert.deepEqual(lanes[0].map(s => [s.event.id, s.startCol, s.endCol, s.span, s.continuesLeft, s.continuesRight]), [
+    ["overlap", 0, 2, 3, true, false],
+    ["day", 5, 5, 1, false, false],
+  ]);
+  assert.deepEqual(lanes[1].map(s => [s.event.id, s.startCol, s.endCol, s.span, s.continuesLeft, s.continuesRight]), [
+    ["fk", 1, 4, 4, false, false],
+  ]);
+});
+
 const dayIds = days => days.map(d => d.items.map(x => x.id));
 test("일정을 다른 날로 옮겨도 번호와 기록, 장소 연결, 두 날의 직접 정한 순서를 유지한다", () => {
   const { updateItineraryItem } = require("./model");

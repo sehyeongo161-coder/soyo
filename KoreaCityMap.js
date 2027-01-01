@@ -706,7 +706,7 @@ function StampGrid({keys, areas, selected, onPick}) {
           {planned && <View style={{position:"absolute",top:1,right:1,borderRadius:6,backgroundColor:"#FFC0AE",paddingHorizontal:4,paddingVertical:2}}>
             <Text style={{fontSize:10,fontWeight:"800",color:theme.ink}}>예정</Text>
           </View>}
-          <Text numberOfLines={1} style={{fontSize:11.5,fontWeight:"700",color:done?theme.greenDark:theme.ink}}>{key}</Text>
+          <Text numberOfLines={2} style={{fontSize:11.5,fontWeight:"700",color:done?theme.greenDark:theme.ink,textAlign:"center",paddingHorizontal:3}}>{key}</Text>
         </TossPressable>
       </View>;
     })}
@@ -1187,7 +1187,7 @@ export default function KoreaCityMap({
                     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                         <Text
-                          numberOfLines={1}
+                          numberOfLines={2}
                           style={{ fontSize: 13, fontWeight: "700", color: theme.ink, flexShrink: 1 }}
                         >
                           {tr.name}
@@ -1212,7 +1212,7 @@ export default function KoreaCityMap({
                         </View>
                       </View>
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={2}
                         style={{ fontSize: 11.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}
                       >
                         {[tr.basic?.travelDate ? tr.basic.travelDate.replaceAll("-", ".") : "날짜 미정", dur, `일정 ${itemCount}곳`]
@@ -1262,7 +1262,7 @@ export default function KoreaCityMap({
                     </View>
                   )}
                   {!!v.note && (
-                    <Text numberOfLines={1} style={{ fontSize: 11.5, color: theme.inkSub }}>
+                    <Text numberOfLines={2} style={{ fontSize: 11.5, color: theme.inkSub }}>
                       {v.note}
                     </Text>
                   )}

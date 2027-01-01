@@ -11,7 +11,7 @@ import { reverseGeocode } from "./photoStore";
 const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopTapeOwner, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, TOGETHER_OWNER, ALL_PHOTOS, photoOwner } = require("./photos");
-const { tint, valid } = require("./route");
+const { valid } = require("./route");
 
 const WEB = Platform.OS === "web";
 const ROW = 176, TOP = 78, PRINT = 104;
@@ -112,7 +112,7 @@ function Thumb({ id, canDownload }) {
 }
 
 // 지점은 왼쪽과 오른쪽에 번갈아 놓고, 그 사이를 구불구불한 길로 잇는다.
-function Road({ stops, width, color, canDownload, onOpen }) {
+function Road({ stops, width, canDownload, onOpen }) {
   const at = i => ({ x: stops.length === 1 ? width / 2 : i % 2 ? width - PRINT / 2 - 14 : PRINT / 2 + 14, y: TOP + i * ROW });
   const height = TOP + (stops.length - 1) * ROW + 84;
   const road = stops.map((_, i) => {
@@ -136,7 +136,7 @@ function Road({ stops, width, color, canDownload, onOpen }) {
             <Text style={text(11.5)}>{distanceText(stop.km)}</Text>
           </View>
         </View>}
-        <TossPressable accessibilityLabel={`${i + 1}번째 지점 ${nameOf(stop)}, ${tapeOwner ? tapeOwner + " " : ""}사진 ${count}장 보기`} onPress={() => onOpen(stop)} scaleTo={0.95}
+        <TossPressable accessibilityLabel={`${nameOf(stop)}, ${tapeOwner ? tapeOwner + " " : ""}사진 ${count}장 보기`} onPress={() => onOpen(stop)} scaleTo={0.95}
           style={{ position: "absolute", left: x - PRINT / 2, top: y - PRINT / 2, width: PRINT, height: PRINT + 6 }}>
           {count > 1 && <View style={{ ...print, position: "absolute", width: PRINT, height: PRINT, transform: [{ rotate: right ? "-7deg" : "7deg" }] }} />}
           <View style={{ ...print, width: PRINT, height: PRINT, padding: 6, transform: [{ rotate: right ? "2deg" : "-2deg" }] }}>
@@ -145,9 +145,6 @@ function Road({ stops, width, color, canDownload, onOpen }) {
             </View>
           </View>
           <RouteTape owner={tapeOwner} width={44} height={13} top={-7} />
-          <View style={{ position: "absolute", left: -9, top: -9, width: 28, height: 28, borderRadius: 14, ...outline, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
-            <Text style={text(13, "#FFFFFF", "800")}>{i + 1}</Text>
-          </View>
         </TossPressable>
         <TossPressable accessibilityLabel={`${nameOf(stop)} 사진 ${count}장 열기`} onPress={() => onOpen(stop)} scaleTo={0.98}
           style={alone
@@ -272,7 +269,7 @@ function ownerChipStyle(who) {
 function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClose, onExpand, trip, onChange }) {
   const [editing, setEditing] = useState("");
   const { width, height } = useWindowDimensions();
-  const { section, stop, number, photos } = group;
+  const { section, stop, photos } = group;
   const found = photos.findIndex(p => p.id === photoId);
   const index = found >= 0 ? found : 0;
   const photo = photos[index];
@@ -341,11 +338,8 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
       ...(WEB ? { boxShadow: "0 14px 34px rgba(38,29,21,0.34)" } : { elevation: 8 }),
     }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      {!!stop && <View style={{ width: 30, height: 30, borderRadius: 15, ...outline, backgroundColor: tint(Math.max(0, section.day - 1)), alignItems: "center", justifyContent: "center" }}>
-        <Text style={text(13.5, "#FFFFFF", "800")}>{number}</Text>
-      </View>}
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text numberOfLines={1} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
+        <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
         <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>
           {[section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
         </Text>
@@ -541,7 +535,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
           <Text style={{ ...text(12.5, theme.inkSub), flex: 1 }}>{[section.stops.length ? `${section.stops.length}곳` : "", km >= 0.01 ? `직선으로 ${distanceText(km)}` : ""].filter(Boolean).join(", ")}</Text>
         </View>
         {section.stops.length > 0 && <View style={{ width: roadWidth, alignSelf: "center" }}>
-          <Road stops={section.stops} width={roadWidth} color={tint(Math.max(0, section.day - 1))} canDownload={canDownload}
+          <Road stops={section.stops} width={roadWidth} canDownload={canDownload}
             onOpen={stop => setOpenTarget({ kind: "stop", sectionKey: section.key, stopKey: stop.key, photoId: stop.photos[0].id })} />
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>

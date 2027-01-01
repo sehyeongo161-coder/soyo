@@ -1508,11 +1508,20 @@ function Planner() {
     };
     return { autoPhoto: !hasPhoto, photoPlace: place, photoState: data, onPhotoData: record };
   })();
-  // 발자취 기록의 날짜로 여행을 만들어(이미 있으면 그대로) 사진첩을 연다.
-  const openVisitPhotos = (cityId, visit) => {
+  // 발자취 방문 기록을 일반 여행과 똑같이 열거나 대표 여행으로 승격한다.
+  const openVisitTrip = (cityId, visit, initialMode) => {
     const found = findVisitTrip(all, cityId, visit), target = found || createVisitTrip(cityId, visit);
     if (!found) set(current => current.destinations.some(x => x.id === target.id) ? current : { ...current, destinations: [target, ...current.destinations] });
-    select(target, "사진");
+    select(target, initialMode);
+  };
+  const openVisitPhotos = (cityId, visit) => openVisitTrip(cityId, visit, "사진");
+  const featureVisitTrip = (cityId, visit) => {
+    const found = findVisitTrip(all, cityId, visit), target = found || createVisitTrip(cityId, visit);
+    set(current => ({
+      ...current,
+      destinations: current.destinations.some(x => x.id === target.id) ? current.destinations : [target, ...current.destinations],
+      featuredTripId: target.id,
+    }));
   };
   const toggleVisitedCity = (cityId, meta) => {
     set((current) => {
@@ -1883,7 +1892,7 @@ function Planner() {
         else delete dailyPhotos[k];
       }
       return pruneComments({ ...current, dailyPhotos });
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}

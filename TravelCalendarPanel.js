@@ -6,7 +6,7 @@ import { PageIn, Sheet } from "./motion";
 import RegionIcon from "./RegionIcon";
 import { artworkFor } from "./regionArtwork";
 
-const { isTripCompleted, visitTripId } = require("./model");
+const { isTripCompleted, visitTripId, isOverseasTrip, formatVisitCityName, layoutCalendarWeek } = require("./model");
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -75,7 +75,8 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
       style={{
         backgroundColor: theme.surface,
         borderRadius: 15,
-        padding: 18,
+        paddingVertical: 18,
+        paddingHorizontal: 14,
         gap: 14,
         ...cardShadow,
       }}
@@ -116,97 +117,147 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
         ))}
       </View>
 
-      {/* 월간 날짜 그리드 */}
-      <View style={{ gap: 3 }}>
-        {Array.from({ length: cells.length / 7 }, (_, wi) => (
-          <View key={wi} style={{ flexDirection: "row", gap: 2 }}>
-            {cells.slice(wi * 7, wi * 7 + 7).map((ymd, di) => {
-              if (!ymd) return <View key={di} style={{ flex: 1, minHeight: 46 }} />;
-              const dayNum = Number(ymd.slice(8, 10));
-              const hits = dayEventMap[ymd] || [];
-              const isToday = ymd === todayYmd;
-              return (
-                <Pressable
-                  key={ymd}
-                  disabled={!hits.length}
-                  onPress={() => {
-                    const first = hits[0];
-                    if (!first) return;
-                    if (first.kind === "trip" && first.trip) onOpenTrip?.(first.trip);
-                    else onInspectVisit?.(first);
-                  }}
-                  style={{
-                    flex: 1,
-                    minHeight: 46,
-                    borderRadius: 10,
-                    paddingVertical: 3,
-                    paddingHorizontal: 2,
-                    alignItems: "center",
-                    gap: 2,
-                    backgroundColor: hits.length ? "#FFF6DF" : "transparent",
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 21,
-                      height: 21,
-                      borderRadius: 99,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: isToday ? theme.ink : "transparent",
-                    }}
-                  >
-                    <Text
+      {/* 월간 날짜 그리드 (여러 날 여행은 주간 연속 막대로 표시해 이름이 잘리지 않게 한다) */}
+      <View style={{ gap: 6 }}>
+        {Array.from({ length: cells.length / 7 }, (_, wi) => {
+          const week = cells.slice(wi * 7, wi * 7 + 7);
+          const lanes = layoutCalendarWeek(week, events);
+          const visibleLanes = lanes.slice(0, 3);
+          const hiddenCount = lanes.length - visibleLanes.length;
+          return (
+            <View key={wi} style={{ gap: 3 }}>
+              <View style={{ flexDirection: "row" }}>
+                {week.map((ymd, di) => {
+                  if (!ymd) return <View key={di} style={{ flex: 1, minHeight: 28 }} />;
+                  const dayNum = Number(ymd.slice(8, 10));
+                  const hits = dayEventMap[ymd] || [];
+                  const isToday = ymd === todayYmd;
+                  return (
+                    <Pressable
+                      key={ymd}
+                      disabled={!hits.length}
+                      onPress={() => {
+                        const first = hits[0];
+                        if (!first) return;
+                        if (first.kind === "trip" && first.trip) onOpenTrip?.(first.trip);
+                        else onInspectVisit?.(first);
+                      }}
                       style={{
-                        fontSize: 11.5,
-                        fontWeight: isToday || hits.length ? "700" : "500",
-                        color: isToday
-                          ? "#FFFFFF"
-                          : di === 0
-                            ? "#B74135"
-                            : di === 6
-                              ? "#28768A"
-                              : theme.ink,
-                        fontVariant: ["tabular-nums"],
+                        flex: 1,
+                        minHeight: 28,
+                        borderRadius: 8,
+                        paddingVertical: 3,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: hits.length ? "#FFF6DF" : "transparent",
+                        marginHorizontal: 1,
                       }}
                     >
-                      {dayNum}
-                    </Text>
-                  </View>
-                  {hits.slice(0, 2).map((ev) => (
-                    <View
-                      key={ev.id}
-                      style={{
-                        width: "100%",
-                        paddingHorizontal: 3,
-                        paddingVertical: 1.5,
-                        borderRadius: 4,
-                        backgroundColor: ev.bg,
-                      }}
-                    >
-                      <Text
-                        numberOfLines={1}
+                      <View
                         style={{
-                          fontSize: 9.5,
-                          fontWeight: "700",
-                          color: ev.textColor,
-                          textAlign: "center",
+                          width: 22,
+                          height: 22,
+                          borderRadius: 99,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: isToday ? theme.ink : "transparent",
                         }}
                       >
-                        {ev.name}
-                      </Text>
-                    </View>
-                  ))}
-                  {hits.length > 2 && (
-                    <Text style={{ fontSize: 9, fontWeight: "700", color: theme.gray }}>
-                      +{hits.length - 2}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: isToday || hits.length ? "700" : "500",
+                            color: isToday
+                              ? "#FFFFFF"
+                              : di === 0
+                                ? "#B74135"
+                                : di === 6
+                                  ? "#28768A"
+                                  : theme.ink,
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          {dayNum}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {visibleLanes.map((lane, li) => {
+                const slots = [];
+                let cursor = 0;
+                for (const seg of lane) {
+                  if (seg.startCol > cursor) {
+                    slots.push(<View key={`gap-${li}-${cursor}`} style={{ flex: seg.startCol - cursor }} />);
+                  }
+                  const ev = seg.event;
+                  const singleDay = seg.span === 1;
+                  const compactName = singleDay && Array.from(ev.name).length >= 4;
+                  slots.push(
+                    <Pressable
+                      key={`${ev.id}-${li}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${ev.name} 기록 보기`}
+                      onPress={() => {
+                        if (ev.kind === "trip" && ev.trip) onOpenTrip?.(ev.trip);
+                        else onInspectVisit?.(ev);
+                      }}
+                      style={{
+                        flex: seg.span,
+                        minWidth: 0,
+                        paddingHorizontal: 1,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: "100%",
+                          minHeight: 19,
+                          justifyContent: "center",
+                          paddingHorizontal: singleDay ? 2 : 6,
+                          paddingVertical: 2,
+                          borderTopLeftRadius: seg.continuesLeft ? 2 : 6,
+                          borderBottomLeftRadius: seg.continuesLeft ? 2 : 6,
+                          borderTopRightRadius: seg.continuesRight ? 2 : 6,
+                          borderBottomRightRadius: seg.continuesRight ? 2 : 6,
+                          backgroundColor: ev.bg,
+                        }}
+                      >
+                        <Text
+                          numberOfLines={singleDay ? 2 : 1}
+                          style={{
+                            fontSize: compactName ? 8.5 : 10,
+                            lineHeight: compactName ? 10.5 : 13,
+                            letterSpacing: singleDay ? -0.4 : -0.2,
+                            fontWeight: "700",
+                            color: ev.textColor,
+                            textAlign: "center",
+                          }}
+                        >
+                          {ev.name}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                  cursor = seg.endCol + 1;
+                }
+                if (cursor < 7) {
+                  slots.push(<View key={`tail-${li}-${cursor}`} style={{ flex: 7 - cursor }} />);
+                }
+                return (
+                  <View key={`lane-${li}`} style={{ flexDirection: "row", alignItems: "stretch" }}>
+                    {slots}
+                  </View>
+                );
+              })}
+              {hiddenCount > 0 && (
+                <Text style={{ fontSize: 9.5, fontWeight: "700", color: theme.gray, textAlign: "right", paddingRight: 4 }}>
+                  +{hiddenCount}건 더 있음
+                </Text>
+              )}
+            </View>
+          );
+        })}
       </View>
 
       {/* 이 달의 여행 요약 리스트 */}
@@ -239,33 +290,37 @@ function MonthCalendarSheet({ year, month, events, todayYmd, onOpenTrip, onInspe
             }}
           >
             <RegionIcon
-              trip={ev.trip || { name: ev.name, province: ev.province, scope: "domestic" }}
+              trip={ev.trip || { name: ev.name, province: ev.province, scope: ev.scope || "domestic" }}
               size={38}
             />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                 <Text
-                  numberOfLines={1}
+                  numberOfLines={2}
                   style={{ fontSize: 14.5, fontWeight: "700", color: theme.ink, letterSpacing: -0.3, flexShrink: 1 }}
                 >
                   {ev.name}
                 </Text>
-                <View
-                  style={{
-                    backgroundColor: ev.bg,
-                    paddingHorizontal: 6,
-                    paddingVertical: 2,
-                    borderRadius: 5,
-                  }}
-                >
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: ev.textColor }}>
-                    {ev.statusLabel}
-                  </Text>
-                </View>
+                {!!ev.statusLabel && (
+                  <View
+                    style={{
+                      backgroundColor: ev.bg,
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 5,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: ev.textColor }}>
+                      {ev.statusLabel}
+                    </Text>
+                  </View>
+                )}
               </View>
-              <Text numberOfLines={1} style={{ fontSize: 12, color: theme.inkSub }}>
-                {ev.subtitle}
-              </Text>
+              {!!ev.subtitle && (
+                <Text numberOfLines={2} style={{ fontSize: 12, color: theme.inkSub }}>
+                  {ev.subtitle}
+                </Text>
+              )}
             </View>
             <View style={{ alignItems: "flex-end", gap: 2 }}>
               <Text style={{ fontSize: 11.5, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
@@ -284,6 +339,7 @@ export default function TravelCalendarPanel({
   trips = [],
   visitedCityMeta = {},
   onOpenTrip,
+  onOpenVisit,
   onOpenFootprints,
   onVisitPhotos,
 }) {
@@ -326,7 +382,8 @@ export default function TravelCalendarPanel({
       for (const [cityId, entry] of Object.entries(visitedCityMeta)) {
         if (!entry || typeof entry !== "object") continue;
         const [province = "", rawCity = ""] = String(cityId).split(":");
-        const name = rawCity.replace(/(시|군)$/, "") || province;
+        const name = formatVisitCityName(rawCity, province);
+        const scope = isOverseasTrip({ province }) ? "overseas" : "domestic";
         const visits = Array.isArray(entry.visits)
           ? entry.visits
           : entry.date
@@ -343,7 +400,7 @@ export default function TravelCalendarPanel({
           const spots = Array.isArray(v?.spots)
             ? v.spots.map((s) => String(s || "").trim()).filter(Boolean)
             : [];
-          const regionColor = artworkFor({ name, province, scope: "domestic" })?.color || "#195951";
+          const regionColor = artworkFor({ name, province, scope })?.color || "#195951";
           list.push({
             id: `visit-${cityId}-${v.id || start}`,
             kind: "visit",
@@ -351,15 +408,16 @@ export default function TravelCalendarPanel({
             cityId,
             name,
             province,
+            scope,
             start,
             end,
             duration,
             spots,
             note,
-            subtitle: [province, duration, spots.length ? spots.join(", ") : note || "발자취 기록"]
+            subtitle: [province, duration, spots.length ? spots.join(", ") : note]
               .filter(Boolean)
               .join(" / "),
-            statusLabel: "발자취",
+            statusLabel: end < todayYmd ? "다녀왔어요" : start > todayYmd ? "예정" : "여행 중",
             bg: `${regionColor}1A`,
             textColor: regionColor,
           });
@@ -368,7 +426,7 @@ export default function TravelCalendarPanel({
     }
 
     return list.sort((a, b) => b.start.localeCompare(a.start));
-  }, [trips, visitedCityMeta]);
+  }, [trips, visitedCityMeta, todayYmd]);
 
   // 여행이 있는 달(YYYY-MM)만 추출해 최신순으로 달력 장 생성
   const monthSheets = useMemo(() => {
@@ -476,7 +534,10 @@ export default function TravelCalendarPanel({
               events={sheet.events}
               todayYmd={todayYmd}
               onOpenTrip={onOpenTrip}
-              onInspectVisit={setActiveVisit}
+              onInspectVisit={(ev) => {
+                if (onOpenVisit && ev?.cityId && ev?.record) onOpenVisit(ev.cityId, ev.record);
+                else setActiveVisit(ev);
+              }}
             />
           ))}
         </PageIn>
@@ -524,27 +585,13 @@ export default function TravelCalendarPanel({
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}>
                   <RegionIcon
-                    trip={{ name: activeVisit.name, province: activeVisit.province, scope: "domestic" }}
+                    trip={{ name: activeVisit.name, province: activeVisit.province, scope: activeVisit.scope || "domestic" }}
                     size={46}
                   />
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "800", color: theme.ink }}>
-                        {activeVisit.name}
-                      </Text>
-                      <View
-                        style={{
-                          paddingHorizontal: 7,
-                          paddingVertical: 2,
-                          borderRadius: 6,
-                          backgroundColor: activeVisit.bg,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: activeVisit.textColor }}>
-                          발자취
-                        </Text>
-                      </View>
-                    </View>
+                    <Text numberOfLines={2} style={{ fontSize: 18, fontWeight: "800", color: theme.ink }}>
+                      {activeVisit.name}
+                    </Text>
                     <Text style={{ fontSize: 12.5, color: theme.inkSub, fontVariant: ["tabular-nums"] }}>
                       {[activeVisit.province, formatRange(activeVisit.start, activeVisit.end), activeVisit.duration]
                         .filter(Boolean)

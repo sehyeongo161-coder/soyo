@@ -508,9 +508,10 @@ function createVisitTrip(cityId, visit) {
   const date = dated(visit.date || "") ? visit.date : "";
   const nights = date && dated(visit.endDate || "") ? (Date.parse(visit.endDate) - Date.parse(date)) / 86400000 : 0;
   const count = Math.min(31, Math.max(1, nights + 1));
-  const name = province === "일본" ? city : city.replace(/(시|군)$/, "");
+  const name = formatVisitCityName(city, province);
   const trip = create(name || province, province, count, city === province ? "" : city);
   const spots = (Array.isArray(visit.spots) ? visit.spots : []).filter(Boolean);
+  const isFuture = !!(date && offset(date) > 0);
   return {
     ...trip,
     id: visitTripId(cityId, visit),
@@ -518,7 +519,7 @@ function createVisitTrip(cityId, visit) {
     scope: OVERSEAS_AREAS.includes(province) ? "overseas" : "domestic",
     basic: {
       ...trip.basic,
-      status: "여행 완료",
+      status: isFuture ? "계획 중" : "여행 완료",
       travelDate: date,
       memo: [spots.length ? "다녀온 곳: " + spots.join(", ") : "", visit.note || ""].filter(Boolean).join("\n"),
     },
@@ -845,4 +846,59 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
+function formatVisitCityName(city, province = "") {
+  const raw = String(city || "").trim();
+  if (!raw) return String(province || "").trim();
+  if (raw === "도쿄도") return "도쿄";
+  if (raw === "홋카이도") return "홋카이도";
+  if (province && isOverseasTrip({ province })) return raw.replace(/(현|부)$/, "") || raw;
+  if (!province && /(현|부)$/.test(raw)) return raw.replace(/(현|부)$/, "") || raw;
+  return raw.replace(/(시|군)$/, "") || raw;
+}
+
+// 주간 달력 한 줄(7칸)에 걸치는 여행을 연속 막대 레인으로 배치한다.
+// 여러 날 여행은 날짜 칸을 가로질러 표시해 좁은 모바일 칸에서도 이름이 잘리지 않게 한다.
+function layoutCalendarWeek(weekCells, events) {
+  const firstIdx = weekCells.findIndex(Boolean);
+  let lastIdx = -1;
+  for (let i = weekCells.length - 1; i >= 0; i--) {
+    if (weekCells[i]) { lastIdx = i; break; }
+  }
+  if (firstIdx < 0 || lastIdx < 0) return [];
+  const weekStart = weekCells[firstIdx];
+  const weekEnd = weekCells[lastIdx];
+  const segments = [];
+  for (const ev of events || []) {
+    if (!ev?.start || !ev?.end || ev.end < weekStart || ev.start > weekEnd) continue;
+    let startCol = -1, endCol = -1;
+    for (let i = 0; i < weekCells.length; i++) {
+      const ymd = weekCells[i];
+      if (!ymd || ymd < ev.start || ymd > ev.end) continue;
+      if (startCol < 0) startCol = i;
+      endCol = i;
+    }
+    if (startCol < 0) continue;
+    segments.push({
+      event: ev,
+      startCol,
+      endCol,
+      span: endCol - startCol + 1,
+      continuesLeft: ev.start < weekCells[startCol],
+      continuesRight: ev.end > weekCells[endCol],
+    });
+  }
+  // 시작 칸이 빠르고 기간이 긴 일정부터 위 레인에 배치한다.
+  segments.sort((a, b) => a.startCol - b.startCol || b.span - a.span || String(a.event.id).localeCompare(String(b.event.id)));
+  const lanes = [];
+  for (const seg of segments) {
+    let lane = lanes.find(l => l[l.length - 1].endCol < seg.startCol);
+    if (!lane) {
+      lane = [];
+      lanes.push(lane);
+    }
+    lane.push(seg);
+  }
+  return lanes;
+}
+
+module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, formatVisitCityName, layoutCalendarWeek, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
