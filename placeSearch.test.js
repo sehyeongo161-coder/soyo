@@ -295,12 +295,12 @@ test("empty Google coordinates never introduce a zero location bias",async()=>{
   assert.equal(!!request.locationBias,coords==='lat=0&lng=0');
  }
 });
-test("NAVER iOS car navigation passes only the destination, with Korean names safely encoded",()=>{
+test("NAVER iOS car routes pass only the destination, with Korean names safely encoded",()=>{
  const {naverDirections}=require("./mapRegion");
  const app="https://example.org/soyo/trip", name="전주 & 한옥마을 #1";
  const url=new URL(naverDirections({province:"전북"},{name,position:[35.815,127.153]},app));
  assert.equal(url.protocol,"nmap:");
- assert.equal(url.host,"navigation");
+ assert.equal(url.host+url.pathname,"route/car");
  assert.deepEqual(Object.fromEntries(url.searchParams),{dlat:"35.815",dlng:"127.153",dname:name,appname:app});
 });
 test("unpinned domestic places open app search and foreign trips bypass NAVER",()=>{

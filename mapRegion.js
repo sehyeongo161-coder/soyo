@@ -9,7 +9,7 @@ function centerFor(trip,stops,centers){
 function mapLink(trip,query){
  return (isOverseasTrip(trip)?"https://www.google.com/maps/search/?api=1&query=":"https://map.naver.com/p/search/")+encodeURIComponent(query);
 }
-// iOS 네이버 지도의 자동차 내비게이션. 출발지는 앱에서 현재 위치를 사용한다.
+// iOS 네이버 지도의 자동차 경로. 안내를 바로 시작하지 않고 경로를 먼저 보여 준다. 출발지는 앱에서 현재 위치를 사용한다.
 function naverDirections(trip, place, appName) {
  if (!trip || !place || !appName || isOverseasTrip(trip)) return null;
  const name = (place.place || place.name || "").trim();
@@ -18,7 +18,7 @@ function naverDirections(trip, place, appName) {
  const app = encodeURIComponent(appName);
  if (valid(pos) && pos[0] >= 31.43 && pos[0] <= 44.35 && pos[1] >= 122.37 && pos[1] <= 132) {
    const label = name || address;
-   return `nmap://navigation?dlat=${pos[0]}&dlng=${pos[1]}` +
+   return `nmap://route/car?dlat=${pos[0]}&dlng=${pos[1]}` +
      (label ? "&dname=" + encodeURIComponent(label) : "") + "&appname=" + app;
  }
  const query = [name, address].filter(Boolean).join(" ");
