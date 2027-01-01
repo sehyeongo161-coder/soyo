@@ -744,6 +744,29 @@ test("a saved photo carries the original taken time, whatever day it is download
   for (const bad of ["", undefined, "2026-13-01T00:00:00", "어제"]) assert.equal(withTakenAt(jpeg, bad), jpeg);
 });
 
+test("a saved photo carries its place too, including photos uploaded with only a time", () => {
+  const { withTakenAt, readTakenAt, readExifGps } = require("./photos");
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xd9]).buffer;
+  const rest = out => { const b = new Uint8Array(out); return [...b.slice(4 + b[4] * 256 + b[5])]; };
+  const body = [...new Uint8Array(jpeg).slice(2)], taken = "2026-05-01T18:30:05";
+  const stored = withTakenAt(jpeg, taken);
+  // 올려 둔 파일의 시각을 지키고 위치만 더한다.
+  for (const gps of [[35.2025, 127.4631], [-33.8568, 151.2153], [40.6892, -74.0445], [37, 127], [0, 109.3333]]) {
+    const out = withTakenAt(stored, "2020-01-01T00:00:00", gps);
+    assert.equal(readTakenAt(out), taken);
+    assert.deepEqual(readExifGps(out), gps);
+    assert.deepEqual(rest(out), body);
+  }
+  // 시각을 모르는 사진은 위치만 넣는다.
+  const placeOnly = withTakenAt(jpeg, "", [35.2025, 127.4631]);
+  assert.equal(readTakenAt(placeOnly), "");
+  assert.deepEqual(readExifGps(placeOnly), [35.2025, 127.4631]);
+  assert.deepEqual(rest(placeOnly), body);
+  // 잘못된 위치는 무시하고, 위치까지 든 파일이나 다른 EXIF는 건드리지 않는다.
+  for (const bad of [null, undefined, [0, 0], [91, 0], [NaN, 1], [1]]) assert.equal(withTakenAt(stored, taken, bad), stored);
+  assert.equal(withTakenAt(placeOnly, taken, [1, 1]), placeOnly);
+});
+
 test("replies stay under their comment, even when it is deleted or merged", () => {
   const { replyId, groupComments, addComment, removeComment } = require("./photos");
   const { makeId } = require("./seed"), { mergeStates } = require("./mergeState");

@@ -449,12 +449,12 @@ export function waitForPhoto(id, kind, onReady, onError) {
     onReady(new Blob([bytes], { type: "image/jpeg" }));
   }, onError);
 }
-export async function savePhoto(id, name, canDownload, takenAt = "") {
+export async function savePhoto(id, name, canDownload, takenAt = "", gps = null) {
   const onDevice = !!await readFile(id, "full").catch(() => null);
   const stored = await loadPhoto(id, "full", canDownload);
   if (!stored) throw Error("missing");
-  // 파일에 이미 촬영 시각이 있으면 그 시각이 우선이다.
-  const bytes = withTakenAt(await stored.arrayBuffer(), takenAt);
+  // 파일에 이미 촬영 시각이 있으면 그 시각이 우선이다. 위치는 받는 파일에만 넣는다.
+  const bytes = withTakenAt(await stored.arrayBuffer(), takenAt, gps);
   const blob = new Blob([bytes], { type: "image/jpeg" });
   const time = Date.parse(readTakenAt(bytes.slice(0, 1024)) || takenAt);
   const file = new File([blob], name, { type: "image/jpeg", ...(time ? { lastModified: time } : {}) });

@@ -164,19 +164,41 @@ function readTiff(view, start) {
   } catch {}
   return taken || text(find(root, 0x0132));
 }
-// 다시 그린 JPEG에는 촬영 시각이 없어 사진 앱이 저장한 시각으로 정리한다. 촬영 시각만 담은 EXIF를 맨 앞에 넣는다.
-function withTakenAt(buffer, takenAt) {
-  const m = String(takenAt || "").match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/), source = new Uint8Array(buffer);
-  // 이미 EXIF(FFE1)가 있으면 그대로 둔다.
-  if (!m || !dated(m.slice(1, 4).join("-")) || source[0] !== 0xff || source[1] !== 0xd8 || (source[2] === 0xff && source[3] === 0xe1)) return buffer;
-  const text = [...(m.slice(1, 4).join(":") + " " + m.slice(4, 7).join(":") + "\0")].map(ch => ch.charCodeAt(0));
-  const u16 = n => [n >> 8, n & 255], u32 = n => [0, 0, ...u16(n)];
+// 다시 그린 JPEG에는 촬영 정보가 없어 사진 앱이 저장한 시각으로 정리한다. 촬영 시각과 위치만 담은 EXIF를 맨 앞에 넣는다.
+// 올릴 때는 시각만 넣고, 위치는 내려받을 때 그때의 기록에서 가져와 넣는다.
+const TIME_EXIF_LENGTH = 148;
+function withTakenAt(buffer, takenAt, gps) {
+  let source = new Uint8Array(buffer);
+  if (source[0] !== 0xff || source[1] !== 0xd8) return buffer;
+  const place = Array.isArray(gps) && gps.length === 2 && gps.every(Number.isFinite)
+    && Math.abs(gps[0]) <= 90 && Math.abs(gps[1]) <= 180 && (gps[0] || gps[1]) ? gps : null;
+  if (source[2] === 0xff && source[3] === 0xe1) {
+    // 이미 EXIF(FFE1)가 있으면 그대로 둔다. 앱이 시각만 넣어 둔 것이면 그 시각을 지키며 위치를 더한다.
+    const saved = place && source[4] * 256 + source[5] === TIME_EXIF_LENGTH ? readTakenAt(buffer.slice(0, TIME_EXIF_LENGTH + 4)) : "";
+    if (!saved) return buffer;
+    takenAt = saved;
+    source = source.subarray(TIME_EXIF_LENGTH + 2);
+  }
+  const m = String(takenAt || "").match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/);
+  const time = m && dated(m.slice(1, 4).join("-")) ? [...(m.slice(1, 4).join(":") + " " + m.slice(4, 7).join(":") + "\0")].map(ch => ch.charCodeAt(0)) : null;
+  if (!time && !place) return buffer;
+  const u16 = n => [n >> 8, n & 255], u32 = n => [...u16(n >>> 16), ...u16(n & 65535)];
   const tag = (id, type, count, value) => [...u16(id), ...u16(type), ...u32(count), ...value];
-  // 위치는 TIFF 시작 기준: 기본 정보 8, 촬영 정보 38, 시각 글자 80·100·120.
+  const size = count => 2 + count * 12 + 4, dir = tags => [...u16(tags.length), ...tags.flat(), ...u32(0)];
+  // 위치는 모두 TIFF 시작 기준이다. 기본 정보 다음에 촬영 정보와 시각 글자, GPS 정보와 좌표 순으로 놓는다.
+  const exifAt = 8 + size((time ? 2 : 0) + (place ? 1 : 0)), textAt = exifAt + size(3);
+  const gpsAt = time ? textAt + 60 : exifAt, degreesAt = gpsAt + size(5);
+  // 도·분·초. 초는 1만분의 1까지 정수로 셈해 반올림이 60초로 넘치지 않게 한다.
+  const degrees = value => {
+    const all = Math.round(Math.abs(value) * 36000000);
+    return [...u32(Math.floor(all / 36000000)), ...u32(1), ...u32(Math.floor(all / 600000) % 60), ...u32(1), ...u32(all % 600000), ...u32(10000)];
+  };
+  const ref = letter => [letter.charCodeAt(0), 0, 0, 0];
   const tiff = [0x4d, 0x4d, 0, 42, ...u32(8),
-    ...u16(2), ...tag(0x0132, 2, 20, u32(80)), ...tag(0x8769, 4, 1, u32(38)), ...u32(0),
-    ...u16(3), ...tag(0x9000, 7, 4, [0x30, 0x32, 0x33, 0x30]), ...tag(0x9003, 2, 20, u32(100)), ...tag(0x9004, 2, 20, u32(120)), ...u32(0),
-    ...text, ...text, ...text];
+    ...dir([...(time ? [tag(0x0132, 2, 20, u32(textAt)), tag(0x8769, 4, 1, u32(exifAt))] : []), ...(place ? [tag(0x8825, 4, 1, u32(gpsAt))] : [])]),
+    ...(time ? [...dir([tag(0x9000, 7, 4, [0x30, 0x32, 0x33, 0x30]), tag(0x9003, 2, 20, u32(textAt + 20)), tag(0x9004, 2, 20, u32(textAt + 40))]), ...time, ...time, ...time] : []),
+    ...(place ? [...dir([tag(0, 1, 4, [2, 3, 0, 0]), tag(1, 2, 2, ref(place[0] < 0 ? "S" : "N")), tag(2, 5, 3, u32(degreesAt)),
+      tag(3, 2, 2, ref(place[1] < 0 ? "W" : "E")), tag(4, 5, 3, u32(degreesAt + 24))]), ...degrees(place[0]), ...degrees(place[1])] : [])];
   const head = [0xff, 0xd8, 0xff, 0xe1, ...u16(tiff.length + 8), 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
   const out = new Uint8Array(head.length + source.length - 2);
   out.set(head);
