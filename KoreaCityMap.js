@@ -1013,7 +1013,8 @@ export default function KoreaCityMap({
   };
 
   const cardRef = useRef(null);
-  const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === selectedCity.id);
+  const editorCityId = selectedId || (province && `${province}:${province}`);
+  const isEditingSelected = !!(selectedCity && editingVisit && editingVisit.cityId === editorCityId);
 
   // 하단 탭이 상세 카드의 버튼을 덮지 않도록 필요한 거리만 이동한다.
   useEffect(() => {
@@ -1024,13 +1025,14 @@ export default function KoreaCityMap({
     return () => cancelAnimationFrame(frame);
   }, [province, selectedId, view, seq, fullscreen, isEditingSelected, choosingCity, japanMap]);
 
-  const openVisitEditor = (cityObj, targetVisit = null, existing = false) => {
+  const openVisitEditor = (cityObj, targetVisit = null, { existing = false, plan = false } = {}) => {
+    setChoosingCity(false);
     setConfirmDeleteKey(null);
     const [area, city] = String(cityObj.id).split(":");
     setEditingVisit({
       cityId: cityObj.id,
       existing,
-      plan: false,
+      plan,
       name: formatVisitCityName(city, area) || area,
       visitId: targetVisit?.id || null,
       date: targetVisit?.date || "",
@@ -1332,7 +1334,7 @@ export default function KoreaCityMap({
                         hitSlop={6}
                         onPress={() => {
                           choose(province, v.cityId);
-                          openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v, true);
+                          openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v, { existing: true });
                         }}
                         hoverBg={theme.inputBg}
                         style={{ width: 36, height: 36, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
@@ -1358,7 +1360,10 @@ export default function KoreaCityMap({
 
         {isEditingSelected ? (
           <View style={{ gap: 10, paddingTop: 2 }}>
-            {!editingVisit.existing && !!onCreatePlan && (
+            {!selectedId && editingVisit.plan && (
+              <Text style={{ fontSize: 15, fontWeight: "700", color: theme.ink }}>{province} 여행 추가</Text>
+            )}
+            {!!selectedId && !editingVisit.existing && !!onCreatePlan && (
               <SegmentedControl
                 options={["다녀왔어요", "계획 중"]}
                 value={editingVisit.plan ? "계획 중" : "다녀왔어요"}
@@ -1449,27 +1454,38 @@ export default function KoreaCityMap({
             </View>
           </View>
         ) : (
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {onToggleVisited && (selectedId || provinceCities.length > 0) && (
-              <TossButton
-                small
-                solid
-                title={choosingCity ? "선택 취소" : "기록 추가"}
-                icon={choosingCity ? "x" : "plus"}
-                onPress={() => selectedId ? openVisitEditor(selectedCity) : setChoosingCity(!choosingCity)}
-                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
-              />
-            )}
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {onCreatePlan && (
+                <TossButton
+                  small
+                  solid
+                  title="여행 추가"
+                  icon="plus"
+                  onPress={() => openVisitEditor({ id: editorCityId }, null, { plan: true })}
+                  style={{ flex: 1, minHeight: 40, borderRadius: 10 }}
+                />
+              )}
+              {onToggleVisited && (selectedId || provinceCities.length > 0) && (
+                <TossButton
+                  small
+                  title={choosingCity ? "선택 취소" : "방문 기록"}
+                  icon={choosingCity ? "x" : "map-pin"}
+                  onPress={() => selectedId ? openVisitEditor(selectedCity) : setChoosingCity(!choosingCity)}
+                  style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+                />
+              )}
+            </View>
             {onCreateInCity && (
               <TossButton
                 small
-                title="새 여행"
+                title="예산·인원까지 설정하기"
                 icon="calendar"
                 onPress={() => {
                   if (closeOnAction) setFullscreen(false);
                   onCreateInCity(province, selectedId && !foreign ? selectedCity.city : japanCity);
                 }}
-                style={{ flex: 1, minHeight: 38, borderRadius: 10 }}
+                style={{ minHeight: 38, borderRadius: 10, backgroundColor: theme.surface }}
               />
             )}
           </View>
