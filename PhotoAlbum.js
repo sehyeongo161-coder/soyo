@@ -5,7 +5,7 @@ import { KeepWhileClosing, PageIn, Sheet, reducedMotion, useBoxWidth } from "./m
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
-const { assignedPhotoPlace, resolveViewerScroll } = require("./routeStops");
+const { NO_PLACE, assignedPhotoPlace, resolveViewerScroll } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -196,7 +196,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     setMessage("");
     setSaving(true);
     // 직접 지정한 장소가 먼저다. 일정 시간으로 짐작한 장소는 사실처럼 파일에 남기지 않는다.
-    try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload, photo.takenAt || photo.savedAt, selectedPlace?.p || photo.gps); }
+    try { await savePhoto(photo.id, `${trip.name}-${at + 1}.jpg`, canDownload, photo.takenAt || photo.savedAt, photo.stop === NO_PLACE ? null : selectedPlace?.p || photo.gps); }
     catch (error) { setMessage(error?.message === "tap-again" ? "사진을 불러왔어요. 저장을 한 번 더 눌러 주세요." : "사진을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."); }
     setSaving(false);
   };

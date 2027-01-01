@@ -4,6 +4,8 @@ const { locationOf, valid } = require("./route");
 const { savedPlaces } = require("./model");
 const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
 const VISIT_GAP = 60 * 60 * 1000;
+// 콜라주나 기념사진처럼 장소가 없다고 직접 고른 사진. 촬영 위치나 시각으로 다시 짐작하지 않는다.
+const NO_PLACE = "none";
 
 function distanceKm(a, b) {
   const rad = x => x * Math.PI / 180;
@@ -62,6 +64,7 @@ function photoPlaces(trip, day, stop) {
 // 구형 사진에만 남은 일정 번호는 표시용으로 읽고 새 선택지에는 넣지 않는다.
 function assignedPhotoPlace(trip, day, stop) {
   if (!stop) return null;
+  if (stop === NO_PLACE) return { key: NO_PLACE, name: "장소 없음" };
   const places = photoPlaces(trip);
   const saved = places.find(x => x.key === stop);
   if (saved) return saved;
@@ -107,6 +110,7 @@ function assignPhotoDay(trip, ids, day) {
 }
 
 function placeOf(trip, photo, items, saved, legacy, today, byKey, byId) {
+  if (photo.stop === NO_PLACE) return null;
   const manual = byKey.get(photo.stop);
   if (manual) return { ...manual, guess: false, manual: true };
   const fromItem = (item, guess) => ({ key: itemKey(item), name: item.place.trim(), p: locationOf(trip, item) || null, guess });
@@ -153,11 +157,13 @@ function followItinerary(stops, items) {
 
 function photoRoute(trip, owner, view) {
   const { byKey, saved, legacy, byId } = placeContext(trip);
-  return groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
+  const keepsakes = [];
+  const sections = groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
     const stops = [], unplaced = [];
     const items = stopItems(trip, day);
     const today = new Set(items.map(itemKey));
     for (const photo of photos) {
+      if (photo.stop === NO_PLACE) { keepsakes.push(photo); continue; }
       const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
       if (!place) { unplaced.push(photo); continue; }
       const time = Date.parse(photo.takenAt);
@@ -186,7 +192,9 @@ function photoRoute(trip, owner, view) {
       stop.km = from && stop.p ? distanceKm(from, stop.p) : null;
     });
     return { key, day, label, stops: ordered, unplaced };
-  });
+  }).filter(x => x.stops.length || x.unplaced.length);
+  // 기념사진은 날짜와 상관없이 경로 맨 끝에 한데 모은다.
+  return keepsakes.length ? [...sections, { key: "keepsakes", keepsake: true, day: 0, label: "기념사진", stops: [], unplaced: keepsakes }] : sections;
 }
 // 장소마다 그곳에서 찍은 것이 확실한 사진(장소 키 → 순위가 붙은 사진 번호). 시각 추정은 쓰지 않는다.
 // 순위는 직접 지정, 같은 일차, 이른 촬영 순서다. day는 1부터 센다.
@@ -314,4 +322,4 @@ function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }
   }
   return { ignore: false, clearPending: false, nextIndex: clamped };
 }
-module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { NO_PLACE, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };

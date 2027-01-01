@@ -53,6 +53,28 @@ test("photos become stops in the order they were taken", () => {
   assert.ok(Math.abs(day.stops[1].km - distanceKm([35.1801, 127.4801], B)) < 0.001);
 });
 
+test("장소 없음을 고른 사진은 짐작하지 않고 경로 맨 끝 기념사진에 모은다", () => {
+  const { NO_PLACE, assignedPhotoPlace, itineraryCovers, resolveRouteTarget } = require("./routeStops");
+  const t = trip([shot("a", "10:10", { gps: A }), shot("k1", "10:20", { gps: A, owner: "장금" }), shot("u", "08:00"), shot("k2", "", { day: 2, owner: "세현" })]);
+  t.photos = assignPhotoPlace(t.photos, ["k1", "k2"], NO_PLACE);
+  const ids = (owner, view) => photoRoute(t, owner, view).map(s => [s.label === "기념사진", s.stops.flatMap(x => x.photos.map(p => p.id)), s.unplaced.map(p => p.id)]);
+  // 기념사진만 있는 2일차는 빈 칸으로 남지 않는다.
+  assert.deepEqual(ids(), [[false, ["a"], ["u"]], [true, [], ["k1", "k2"]]]);
+  assert.deepEqual(ids("전체", 2), [[true, [], ["k2"]]]);
+  assert.deepEqual(ids("세현"), [[true, [], ["k2"]]]);
+  assert.equal(assignedPhotoPlace(t, 1, NO_PLACE).name, "장소 없음");
+  // 일정 카드의 대표 사진으로도 쓰지 않는다.
+  t.photos = t.photos.filter(p => p.id !== "a");
+  assert.equal(itineraryCovers(t, 1).get("i1"), undefined);
+  assert.equal(resolveRouteTarget(photoRoute(t), { kind: "unplaced", sectionKey: "없음", photoId: "k2" }).section.keepsake, true);
+  // 저장하고 되살려도 남고, 자동으로 찾기로 되돌릴 수 있다.
+  const kept = repairState({ destinations: [t] }).destinations[0].photos;
+  assert.deepEqual(kept.map(p => p.stop), t.photos.map(p => p.stop));
+  t.photos = assignPhotoPlace(t.photos, ["k1", "k2"], undefined);
+  assert.equal(photoRoute(t).some(s => s.keepsake), false);
+  assert.equal(photoRoute(t)[0].stops[0].photos[0].id, "k1");
+});
+
 test("경로는 일정 순서를 따르고 일정에 없는 곳은 앞에 찍은 지점 뒤에 둔다", () => {
   const C = [35.3, 127.6], D = [35.4, 127.7];
   const t = trip([shot("d", "08:00", { gps: D }), shot("b", "09:00", { gps: B }), shot("c", "10:00", { gps: C }), shot("a", "11:00", { gps: A }), shot("b2", "12:30", { gps: B })]);

@@ -8,7 +8,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { NO_PLACE, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, ALL_PHOTOS, photoOwner } = require("./photos");
 const { valid } = require("./route");
@@ -119,9 +119,9 @@ function NameSkeleton({ style, align = "flex-start" }) {
   </View>;
 }
 
-function Thumb({ id, canDownload }) {
+function Thumb({ id, canDownload, fit = "cover" }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
-  if (url) return <Image source={{ uri: url }} resizeMode="cover" style={{ width: "100%", height: "100%" }} />;
+  if (url) return <Image source={{ uri: url }} resizeMode={fit} style={{ width: "100%", height: "100%" }} />;
   return missing ? <Icon name="cloud-offline-outline" size={20} color={theme.gray} /> : <ActivityIndicator size="small" color={theme.gray} />;
 }
 
@@ -180,6 +180,29 @@ function Road({ stops, width, canDownload, onOpen }) {
         </TossPressable>
       </React.Fragment>;
     })}
+  </View>;
+}
+
+// 여행을 마무리하는 자리. 콜라주가 잘리지 않게 사진 전체를 크게 보여 준다.
+function Keepsakes({ photos, width, canDownload, onOpen }) {
+  const gap = 18, columns = Math.min(photos.length, width >= 700 ? 4 : width >= 520 ? 3 : 2);
+  const size = Math.min(photos.length === 1 ? 280 : 230, Math.floor((width - 12 - gap * (columns - 1)) / columns));
+  return <View style={{ gap: 18 }}>
+    <Strip title="기념사진" code="MEMORIES" icon="camera" color={theme.mint} />
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap, paddingBottom: 8 }}>
+      {photos.map((photo, i) => {
+        const who = photoOwner(photo);
+        return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}기념사진 ${i + 1} 보기`} onPress={() => onOpen(photo.id)} scaleTo={0.97}
+          style={{ width: size, height: size + 8 }}>
+          <View style={{ ...print, width: size, height: size, padding: 8, transform: [{ rotate: i % 2 ? "1.5deg" : "-1.5deg" }] }}>
+            <View style={{ flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
+              <Thumb id={photo.id} canDownload={canDownload} fit="contain" />
+            </View>
+          </View>
+          <RouteTape owner={who} width={58} height={17} top={-9} />
+        </TossPressable>;
+      })}
+    </View>
   </View>;
 }
 
@@ -242,7 +265,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
     </CategoryStrip>}
     <ScrollView key={source + current + query} keyboardShouldPersistTaps="handled"
       style={{ maxHeight: Math.max(64, Math.min(360, available - chrome)) }} nestedScrollEnabled>
-      {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, ...visible]).map(place => {
+      {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, { key: NO_PLACE, name: "장소 없음", memo: "콜라주나 기념사진은 경로 맨 아래에 모아요." }, ...visible]).map(place => {
         const active = !mixed && place.key === (picked?.key || photo.stop || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
         return <TossPressable key={place.row || place.key} accessibilityState={{ selected: active }}
@@ -250,11 +273,11 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
           onPress={() => onPick(place.key || undefined, place.name)}
           style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 12,
             backgroundColor: active ? theme.greenSoft : theme.surface }}>
-          {place.key ? (
+          {place.key && place.key !== NO_PLACE ? (
             <CategoryBadge type={place.category || "기타"} size={32} radius={10} />
           ) : (
             <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="locate" size={18} color={theme.greenDark} />
+              <Icon name={place.key ? "images-outline" : "locate"} size={18} color={theme.greenDark} />
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -376,9 +399,9 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         {stop?.looking ? <NameSkeleton style={{ ...display, fontSize: 19 }} />
-          : <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>}
+          : <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : section.keepsake ? "기념사진" : "위치를 모르는 사진"}</Text>}
         <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>
-          {[section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
+          {[section.keepsake ? "" : section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
         </Text>
       </View>
       <TossPressable accessibilityLabel="사진 팝업 닫기" onPress={onClose} hoverBg="#E3D4B6"
@@ -536,11 +559,12 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
   const [openTarget, setOpenTarget] = useState(null);
   const activeGroup = useMemo(() => resolveRouteTarget(sections, openTarget), [sections, openTarget]);
   const totalPhotos = sections.reduce((sum, s) => sum + s.stops.reduce((n, st) => n + st.photos.length, 0) + s.unplaced.length, 0);
+  const days = sections.filter(s => !s.keepsake).length;
   const roadWidth = Math.min(width, 520);
   const totalStops = sections.reduce((sum, s) => sum + s.stops.length, 0);
   const totalKm = sections.reduce((sum, s) => sum + s.stops.reduce((d, st) => d + (st.km || 0), 0), 0);
   const routeSummary = [
-    sections.length ? `${sections.length}일 기록` : "",
+    days ? `${days}일 기록` : "",
     totalStops ? `${totalStops}곳 발자취` : "",
     totalPhotos ? `사진 ${totalPhotos}장` : "",
     totalKm >= 0.01 ? `직선 ${distanceText(totalKm)}` : "",
@@ -568,6 +592,8 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
       )}
     </View>
     {sections.map(section => {
+      if (section.keepsake) return <Keepsakes key={section.key} photos={section.unplaced} width={width} canDownload={canDownload}
+        onOpen={photoId => setOpenTarget({ kind: "unplaced", sectionKey: section.key, photoId })} />;
       const km = section.stops.reduce((sum, s) => sum + (s.km || 0), 0);
       return <View key={section.key} style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 }}>
@@ -580,7 +606,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
           <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>
-          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>사진을 눌러 찍은 장소를 고를 수 있어요.</Text>
+          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>사진을 눌러 찍은 장소를 고를 수 있어요. 콜라주나 기념사진은 ‘장소 없음’을 골라 주세요.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, paddingTop: 6 }}>
             {section.unplaced.map((photo, i) => {
               const who = photoOwner(photo);
