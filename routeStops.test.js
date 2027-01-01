@@ -60,6 +60,19 @@ test("장소 고르기는 사진 찍은 곳에서 가까운 순이고 위치 없
   assert.deepEqual(nearestFirst(places, undefined).map(x => x.key), ["x", "far", "y", "near"]);
 });
 
+test("위치 없는 사진은 한 시간 안에 찍은 가장 가까운 사진의 위치를 빌려 정렬한다", () => {
+  const { NO_PLACE, photoReference } = require("./routeStops");
+  const t = trip([shot("a", "10:00", { gps: A }), shot("b", "11:00", { gps: B }), shot("k", "10:41", { gps: [35.5, 127.9], stop: NO_PLACE })]);
+  const ref = (...photos) => photoReference(t, photos);
+  assert.deepEqual(ref(shot("x", "10:20")), { gps: A, borrowed: true });
+  assert.deepEqual(ref(shot("x", "10:40")), { gps: B, borrowed: true });
+  assert.deepEqual(ref(shot("x", "12:00")), { gps: B, borrowed: true });
+  // 너무 떨어진 시각, 다른 날, 시각을 모르는 사진은 빌리지 않는다.
+  for (const photo of [shot("x", "12:01"), shot("x", "", { takenAt: "2026-05-02T10:00:00" }), shot("x", "")]) assert.deepEqual(ref(photo), { gps: null, borrowed: false });
+  // 고른 사진 중에 위치가 있으면 그것이 먼저다.
+  assert.deepEqual(ref(shot("x", "10:59"), t.photos[0]), { gps: A, borrowed: false });
+});
+
 test("장소 없음을 고른 사진은 짐작하지 않고 경로 맨 끝 기념사진에 모은다", () => {
   const { NO_PLACE, assignedPhotoPlace, itineraryCovers, resolveRouteTarget } = require("./routeStops");
   const t = trip([shot("a", "10:10", { gps: A }), shot("k1", "10:20", { gps: A, owner: "장금" }), shot("u", "08:00"), shot("k2", "", { day: 2, owner: "세현" })]);

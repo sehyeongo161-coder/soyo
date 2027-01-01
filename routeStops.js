@@ -67,6 +67,23 @@ function nearestFirst(places, gps) {
     .sort((a, b) => a.km === b.km ? 0 : a.km - b.km);
 }
 
+// 장소 목록을 정렬할 기준 위치. 고른 사진에 위치가 없으면 한 시간 안에 가장 가까운 때 찍은 다른 사진의 위치를 빌린다.
+// 빌린 위치는 정렬에만 쓰고 사진 기록에는 남기지 않는다. 저장 시각(savedAt)은 촬영 시각이 아닐 수 있어 쓰지 않는다.
+function photoReference(trip, chosen) {
+  const own = chosen.find(p => valid(p.gps));
+  if (own) return { gps: own.gps, borrowed: false };
+  const located = tripPhotos(trip).filter(p => valid(p.gps) && p.stop !== NO_PLACE).map(p => ({ gps: p.gps, time: Date.parse(p.takenAt) }));
+  let best = null, min = VISIT_GAP;
+  for (const photo of chosen) {
+    const time = Date.parse(photo.takenAt);
+    for (const other of located) {
+      const gap = Math.abs(other.time - time);
+      if (gap < min || (gap === min && !best)) { best = other; min = gap; }
+    }
+  }
+  return best ? { gps: best.gps, borrowed: true } : { gps: null, borrowed: false };
+}
+
 // 구형 사진에만 남은 일정 번호는 표시용으로 읽고 새 선택지에는 넣지 않는다.
 function assignedPhotoPlace(trip, day, stop) {
   if (!stop) return null;
@@ -328,4 +345,4 @@ function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }
   }
   return { ignore: false, clearPending: false, nextIndex: clamped };
 }
-module.exports = { NO_PLACE, nearestFirst, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { NO_PLACE, photoReference, nearestFirst, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };

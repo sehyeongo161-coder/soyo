@@ -8,10 +8,9 @@ import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { NO_PLACE, nearestFirst, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceText, spotKey } = require("./routeStops");
+const { NO_PLACE, photoReference, nearestFirst, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, ALL_PHOTOS, photoOwner } = require("./photos");
-const { valid } = require("./route");
 
 const WEB = Platform.OS === "web";
 const ROW = 176, TOP = 78, PRINT = 104, PAIR_GAP = 10;
@@ -230,7 +229,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
   const [category, setCategory] = useState("전체");
   const count = batch?.length;
   const mixed = batch?.some(p => p.stop !== photo.stop);
-  const gps = batch ? batch.find(p => valid(p.gps))?.gps : photo.gps;
+  const { gps, borrowed } = useMemo(() => photoReference(trip, batch || [photo]), [trip, batch, photo]);
   const choices = useMemo(() => nearestFirst(photoPlaces(trip, day, photo.stop), gps), [trip, day, gps, photo.stop]);
   const categories = placeCategoryOrder.filter(type => choices.some(p => p.category === type));
   const current = !schedule && categories.length > 1 && categories.includes(category) ? category : "전체";
@@ -238,8 +237,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
   const visible = filterPhotoPlaces(schedule ? items : choices, query, current);
   const searching = !!query.trim();
   const showTypes = !schedule && categories.length > 1 && (available >= 450 || current !== "전체");
-  const located = valid(gps);
-  const orderHint = schedule || !choices.length ? "" : located ? (count > 1 ? "위치가 있는 첫 사진에서 가까운 순" : "사진 찍은 곳에서 가까운 순") : "위치 정보가 없는 사진이에요";
+  const orderHint = schedule || !choices.length ? "" : borrowed ? "비슷한 시간 사진에서 가까운 순" : gps ? (count > 1 ? "위치가 있는 첫 사진에서 가까운 순" : "사진 찍은 곳에서 가까운 순") : "위치 정보가 없는 사진이에요";
   const hint = [count > 1 ? `사진 ${count}장` : "", orderHint].filter(Boolean).join(", ");
   const showHint = !!hint && available >= 450;
   const chrome = (bottom ? 216 : 196) + chromeOffset + (showTypes ? 52 : 0) + (showHint ? 22 : 0);
