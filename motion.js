@@ -347,5 +347,5 @@ export function KeepWhileClosing({ visible, swap, children }) {
   if (visible && last !== children) setLast(children);
   // 맞바꾼 창은 바로 버려서 나중에 다시 나타나지 않게 한다.
   if (!visible && swap && last) setLast(null);
-  return <Fragment key={round}>{visible ? children : swap ? null : last && cloneElement(last, { visible: false })}</Fragment>;
+  return <Fragment key={round}>{visible ? children : swap ? null : last && cloneElement(last, { visible: false, swap: false })}</Fragment>;
 }

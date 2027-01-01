@@ -88,11 +88,16 @@ function useSpotNames(sections) {
       if (!alive) return;
       setNames(prev => ({ ...prev, ...Object.fromEntries(knownNames) }));
       for (const spot of new Set(wanted.split("|"))) {
-        if (knownNames.has(spot)) continue;
+        if (knownNames.has(spot)) {
+          // 먼저 떠난 화면의 조회가 그사이 찾아 둔 이름일 수 있다.
+          setNames(prev => ({ ...prev, [spot]: knownNames.get(spot) }));
+          continue;
+        }
         let result = "";
         try { result = await reverseGeocode(spot.split(",").map(Number), { detailed: true }); } catch {}
         const name = (typeof result === "string" ? result : result?.temporary) || "";
-        if (name) knownNames.set(spot, name);
+        // 임시 이름은 남기지 않아야 다음에 열 때 정확한 이름을 다시 찾는다.
+        if (name && typeof result === "string") knownNames.set(spot, name);
         if (!alive) return;
         setNames(prev => ({ ...prev, [spot]: name }));
         if (!name || typeof result !== "string") continue;
@@ -107,7 +112,7 @@ function useSpotNames(sections) {
 
 // 글자 없이 이름 한 줄과 같은 높이를 차지하는 자리 표시.
 function NameSkeleton({ style, align = "flex-start" }) {
-  return <View accessibilityLabel={LOOKING} style={{ justifyContent: "center", alignItems: align }}>
+  return <View accessibilityLabel={LOOKING} style={{ alignSelf: "stretch", justifyContent: "center", alignItems: align }}>
     <Text aria-hidden style={style}>{"\u00a0"}</Text>
     <View style={{ position: "absolute", width: 88, maxWidth: "100%", height: 12, borderRadius: 6, backgroundColor: theme.line }} />
   </View>;
