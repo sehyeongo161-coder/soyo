@@ -55,3 +55,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - 앱 코드가 바뀌면 등급과 상관없이 `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd test`를 동시에 실행하고, 통과하면 `npm.cmd run build`를 실행한다. 문서만 바뀌면 생략한다.
 - 리뷰가 필요하지만 다른 AI를 부를 방법이나 허락이 없으면 부르지 말고, 리뷰를 받지 못했다고 보고한다.
 - 직접 만든 화면 검사가 실패하면 먼저 단독으로 한 번 다시 돌린다. 이번 변경과 무관한 검사 환경 문제로 확인되면 오래 쫓지 않고 보고에 적는다.
+
+## 배포
+
+사용자가 요청하지 않으면 merge, push, 배포, Firestore 규칙 적용은 하지 않는다. `master`나 `main`에 push하면 GitHub Pages에 바로 배포된다. `Soyo-Deploy-GitHub.cmd`는 커밋과 push까지 하므로 실행하지 않는다.
