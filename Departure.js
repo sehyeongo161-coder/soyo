@@ -156,9 +156,9 @@ function BrakeLights({ opacity }) {
   </Animated.View>;
 }
 
-// 더 뉴 아반떼(CN7) 후면. 좌우 제동등과 차폭등을 분리해 중앙 띠의 밝기는 유지한다.
-const cn7Lamp = "M20 91L21 79L66 80H174L219 79L220 91";
-const cn7Brake = "M22 75L45 78M195 78L218 75";
+// 더 뉴 아반떼 CN7 PE 일반형 흰색. 중앙 렌즈와 양쪽 제동등을 분리한다.
+const cn7Lamp = "M14 93L20 81L24 74L37 76L38 81H20M41 76L68 81H42Z";
+const cn7Brake = "M24 78L36 79M204 79L216 78";
 const cn7Sides = ["translate(0 0)", "translate(240 0) scale(-1 1)"];
 
 function Cn7Car() {
@@ -167,9 +167,9 @@ function Cn7Car() {
       <LinearGradient id="cn7White" x1="0%" y1="0%" x2="0%" y2="100%">
         <Stop offset="0" stopColor="#F7FAFF"/>
         <Stop offset=".35" stopColor="#FFFFFF"/>
-        <Stop offset=".47" stopColor="#C6D1E4"/>
-        <Stop offset=".72" stopColor="#F4F7FF"/>
-        <Stop offset="1" stopColor="#A9B7CC"/>
+        <Stop offset=".47" stopColor="#E6EBF0"/>
+        <Stop offset=".68" stopColor="#FFFFFF"/>
+        <Stop offset="1" stopColor="#CCD4DC"/>
       </LinearGradient>
       <LinearGradient id="cn7Glass" x1="0%" y1="0%" x2="0%" y2="100%">
         <Stop offset="0" stopColor="#233144"/>
@@ -197,35 +197,37 @@ function Cn7Car() {
         <Path d="M64 42Q67 32 77 33Q87 32 90 42M150 42Q153 32 163 33Q173 32 176 42M96 42Q100 36 120 36Q140 36 144 42" fill="#37455A"/>
         <Path d="M56 39L78 16H88L65 39ZM70 39L93 16H97L75 39Z" fill="#FFF" opacity={.18}/>
         <Path d="M115 14L119 5H121L125 14L120 21Z" fill="#222734"/>
-        <Path d="M31 60L43 34L49 48L64 60ZM209 60L197 34L191 48L176 60Z" fill="#CED8E9"/>
-        <Path d="M22 69L47 58Q120 52 193 58L218 69Z" fill="#FFFFFF"/>
+        <Path d="M31 60L43 34L49 48L64 60ZM209 60L197 34L191 48L176 60Z" fill="#E2E7EC"/>
       </G>
-      {/* 검은 트렁크 가니시와 그 아래로 이어지는 얇은 램프 */}
-      <Path d="M19 69L32 60Q120 52 208 60L221 69L195 77H45Z" fill="url(#cn7Trim)" stroke="#1B202C" strokeWidth={1.6}/>
-      <Path d="M48 59L68 73M192 59L172 73" stroke="#707B91" strokeWidth={1.4}/>
-      <Ellipse cx={120} cy={67} rx={9.5} ry={4.4} fill="none" stroke="#B6C1CE" strokeWidth={1.5}/>
-      <Path d="M114 70L118 64M122 70L126 64M116 67H124" stroke="#B6C1CE" strokeWidth={1.8}/>
-      <Path d="M19 70L46 74H194L221 70L222 94L216 89L165 81H75L24 89L18 94Z" fill="#271E2D" stroke="#171C27" strokeWidth={1.6}/>
-      <Path d={cn7Brake} fill="none" stroke="#A73547" strokeWidth={4}/>
-      <Path d={cn7Lamp} fill="none" stroke="#E93046" strokeWidth={3.3}/>
-      <Path d="M27 85L51 82H62L26 87ZM213 85L189 82H178L214 87Z" fill="#BDD0DB" stroke="none"/>
-      <Path d="M44 72L56 95L65 103H175L184 95L196 72" fill="none" stroke="#424959" strokeWidth={1.4}/>
-      <Path d="M58 96H182L175 103H65Z" fill="url(#cn7Trim)" stroke="none"/>
+      {/* 일반형은 엠블럼 뒤와 트렁크 하단이 모두 차체색이다. */}
+      <Path d="M20 70L33 59Q120 50 207 59L220 70L201 75H39Z" fill="#FFFFFF" stroke="none"/>
+      <Path d="M20 71L33 59L58 73ZM220 71L207 59L182 73Z" fill="#E6EBEF" stroke="none"/>
+      <Path d="M35 59L58 73M205 59L182 73" stroke="#C5CDD4" strokeWidth={1.4}/>
+      <Circle cx={120} cy={59} r={1.5} fill="#283141" stroke="none"/>
+      <Ellipse cx={120} cy={67} rx={10} ry={4.7} fill="none" stroke="#727D87" strokeWidth={1.5}/>
+      <Path d="M114 70L118 64M122 70L126 64M116 67H124" stroke="#727D87" strokeWidth={2}/>
+      <Path d="M39 85Q44 103 53 104H187Q196 103 201 85" fill="#FFF" stroke="#85919C" strokeWidth={1.3}/>
+      <Path d="M46 98H194L187 103H53Z" fill="#E5EAEE" stroke="none"/>
+      <Path d="M21 71L39 74H201L219 71L226 94L218 89L171 82H69L22 89L14 94Z" fill="#451C29" stroke="#2D232A" strokeWidth={1.8}/>
+      {cn7Sides.map(transform => <G key={transform} transform={transform}>
+        <Path d={cn7Lamp} fill="#D52A3E" stroke="#E63949" strokeWidth={1.3}/>
+        <Path d="M23 83H60L22 88Z" fill="#C4D0DA" stroke="none"/>
+        <Path d="M39 74L40 86" stroke="#372E36" strokeWidth={1.5}/>
+      </G>)}
       {/* AVANTE */}
       <Path d="M83 92L85 89L87 92M84 91H86M97 89L99 92L101 89M111 92L113 89L115 92M112 91H114M125 92V89L129 92V89M139 89H143M141 89V92M157 89H153V92H157M153 90.5H156" stroke="#738196" fill="none" strokeWidth={1.25}/>
       {/* 반사등 옆 사선과 중앙이 솟은 범퍼 테두리 */}
-      <Path d="M10 128L18 113Q20 110 26 110H214Q220 110 222 113L230 128L226 150L218 156H22L14 150Z" fill="#171B24"/>
-      <Path d="M20 114H220L225 135L215 148Q120 130 25 148L15 135Z" fill="url(#cn7Trim)" stroke="none"/>
+      <Path d="M9 127Q9 114 16 114H224Q231 114 231 127L226 150L218 156H22L14 150Z" fill="#171B24"/>
+      <Path d="M14 115H226L228 133L223 149Q120 137 17 149L12 133Z" fill="url(#cn7Trim)" stroke="none"/>
       {cn7Sides.map(transform => <G key={transform} transform={transform} stroke="none">
-        <Path d="M18 115H57L74 130L67 138L17 146Z" fill="#171A22"/>
-        <Path d="M21 125H65L70 129H22Z" fill="#D92537"/>
-        <Path d="M24 125.6H64" stroke="#FF837B" strokeWidth={1.1}/>
+        <Path d="M13 118H49L66 134L17 130Z" fill="#191D26"/>
+        <Path d="M17 127L61 130L66 134L19 131Z" fill="#BB2937"/>
         <Path d="M48 146V153M85 141V151" stroke="#393F4B" strokeWidth={2}/>
       </G>)}
-      <Path d="M18 115L13 128L16 146Q17 151 24 149L72 141H168L216 149Q223 151 224 146L227 128L222 115" fill="none" stroke="#AAB5C2" strokeWidth={2}/>
-      <Rect x={85} y={115} width={70} height={16} rx={2} fill={white} stroke="#111621" strokeWidth={2}/>
-      <Path d="M88 117V129" stroke="#275A9C" strokeWidth={4}/>
-      <Path d="M96 123H109M116 123H121M128 123H148" stroke="#475361" strokeWidth={3.5}/>
+      <Path d="M16 149Q120 137 224 149" fill="none" stroke="#89949F" strokeWidth={1.6}/>
+      <Rect x={81} y={118} width={78} height={18} rx={2} fill={white} stroke="#111621" strokeWidth={2}/>
+      <Path d="M85 120V134" stroke="#275A9C" strokeWidth={5}/>
+      <Path d="M95 127H109M116 127H121M128 127H149" stroke="#475361" strokeWidth={3.5}/>
     </G>
   </Svg>;
 }
