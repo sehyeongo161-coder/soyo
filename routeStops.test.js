@@ -53,6 +53,32 @@ test("photos become stops in the order they were taken", () => {
   assert.ok(Math.abs(day.stops[1].km - distanceKm([35.1801, 127.4801], B)) < 0.001);
 });
 
+test("경로는 일정 순서를 따르고 일정에 없는 곳은 앞에 찍은 지점 뒤에 둔다", () => {
+  const C = [35.3, 127.6], D = [35.4, 127.7];
+  const t = trip([shot("d", "08:00", { gps: D }), shot("b", "09:00", { gps: B }), shot("c", "10:00", { gps: C }), shot("a", "11:00", { gps: A }), shot("b2", "12:30", { gps: B })]);
+  const order = () => photoRoute(t)[0].stops.map(s => s.photos[0].id);
+  // 화엄사를 먼저 찍었어도 일정은 사성암이 먼저다. 다시 들른 화엄사(b2)는 일정에 한 번뿐이라 사성암을 따라간다.
+  assert.deepEqual(order(), ["d", "a", "b2", "b", "c"]);
+  // 이동 거리도 바뀐 순서로 잰다.
+  const { stops } = photoRoute(t)[0];
+  assert.equal(stops[0].km, null);
+  assert.ok(Math.abs(stops[4].km - distanceKm(B, C)) < 0.001);
+  // 일정을 옮기면 경로도 바로 바뀌고, 두 번 넣으면 두 번째 방문도 제자리에 놓인다.
+  t.days[0].items.reverse();
+  assert.deepEqual(order(), ["d", "b", "c", "a", "b2"]);
+  t.days[0].items = [item("x1", "", "화엄사", B), item("x2", "", "사성암", A)].map((x, i) => ({ ...x, savedPlaceKey: "places:" + i }));
+  t.candidates = { places: [{ id: "0", name: "화엄사", position: B }, { id: "1", name: "사성암", position: A }] };
+  assert.deepEqual(order(), ["d", "b", "c", "a", "b2"]);
+  t.days[0].items.push({ ...t.days[0].items[0], id: "x3" });
+  assert.deepEqual(order(), ["d", "b", "c", "a", "b2"]);
+  t.days[0].items.reverse();
+  t.days[0].items.splice(1, 0, t.days[0].items.pop());
+  assert.deepEqual(order(), ["d", "b", "c", "b2", "a"]);
+  // 일정이 없으면 찍은 순서다.
+  t.days[0].items = [];
+  assert.deepEqual(order(), ["d", "b", "c", "a", "b2"]);
+});
+
 test("구형 일정 번호가 겹치면 같은 일차에서만 찾는다", () => {
   const t = trip([shot("a", "09:00", { stop: "i1" }), shot("b", "10:00", { stop: "i1", day: 0 })]);
   t.days[1].items.push(item("i1", "10:00", "다른 곳", B));

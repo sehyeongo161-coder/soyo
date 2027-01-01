@@ -137,6 +137,20 @@ function placeContext(trip) {
   return { byKey, saved, legacy, byId };
 }
 
+// 찍은 순서로 만든 지점을 일정 순서로 다시 놓는다. 일정에 없는 곳은 바로 앞에 찍은 지점을 따라다닌다.
+function followItinerary(stops, items) {
+  const turns = new Map();
+  items.forEach((item, i) => turns.set(itemKey(item), [...(turns.get(itemKey(item)) || []), i]));
+  const first = { turn: -1, stops: [] }, groups = [first];
+  for (const stop of stops) {
+    // 일정에 적힌 횟수보다 더 들른 곳은 일정에 없는 방문으로 본다.
+    const turn = turns.get(stop.placeKey)?.shift();
+    if (turn === undefined) groups[groups.length - 1].stops.push(stop);
+    else groups.push({ turn, stops: [stop] });
+  }
+  return groups.sort((a, b) => a.turn - b.turn).flatMap(x => x.stops);
+}
+
 function photoRoute(trip, owner, view) {
   const { byKey, saved, legacy, byId } = placeContext(trip);
   return groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
@@ -166,11 +180,12 @@ function photoRoute(trip, owner, view) {
       } else stops.push({ key: key + ":" + stops.length, placeKey: place.key, name: place.name, p: place.p,
         gps, lastTime: time, guess: place.guess, photos: [photo] });
     }
-    stops.forEach((stop, i) => {
-      const from = stops[i - 1]?.p;
+    const ordered = followItinerary(stops, items);
+    ordered.forEach((stop, i) => {
+      const from = ordered[i - 1]?.p;
       stop.km = from && stop.p ? distanceKm(from, stop.p) : null;
     });
-    return { key, day, label, stops, unplaced };
+    return { key, day, label, stops: ordered, unplaced };
   });
 }
 // 장소마다 그곳에서 찍은 것이 확실한 사진(장소 키 → 순위가 붙은 사진 번호). 시각 추정은 쓰지 않는다.
