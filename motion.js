@@ -283,7 +283,7 @@ export function Sheet({ visible, onClose, children, ...body }) {
   // 네이티브는 창 두 개가 겹치면 열리지 않을 수 있어 닫기를 Modal에 맡긴다.
   const open = web ? visible || mounted : visible;
   return (
-    <Modal visible={open} transparent animationType={web || reducedMotion() ? "none" : "fade"} onRequestClose={onClose}>
+    <Modal visible={open} pointerEvents={visible ? "auto" : "none"} transparent animationType={web || reducedMotion() ? "none" : "fade"} onRequestClose={onClose}>
       <SheetBody closing={!visible} {...body}>{visible ? children : last}</SheetBody>
     </Modal>
   );

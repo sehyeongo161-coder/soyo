@@ -296,3 +296,49 @@ test("일정 대표 사진은 직접 고른 사진을 먼저 쓰고 없는 값�
   assert.deepEqual(Object.fromEntries(itineraryCovers({ ...t("file:own"), photos: [] }, 1)), { i1: "own", mv: "ride" });
   assert.deepEqual(placePhotoIds(t(), 1, t().days[0].items[0]), ["gps"]);
 });
+
+test("경로 팝업은 앞 지점이 늘어나도 열어 둔 지점을 유지하고, 사진 이동 시 옆 사진으로 이어진다", () => {
+  const { resolveRouteTarget, nextPhotoIdAfterMove } = require("./routeStops");
+  const initial = photoRoute(trip([
+    shot("p1", "10:10", { gps: A }),
+    shot("p2", "13:10", { gps: B }),
+    shot("p3", "13:20", { gps: B }),
+  ]));
+  const second = initial[0].stops[1];
+  const target = { kind: "stop", sectionKey: initial[0].key, stopKey: second.key, photoId: "p2" };
+  assert.equal(resolveRouteTarget(initial, target).stop.name, "화엄사");
+  assert.equal(resolveRouteTarget(initial, target).number, 2);
+  // 동기화로 앞쪽(09:00)에 새 지점이 추가되어 기존 2번 지점이 3번으로 밀려도 photoId로 원래 지점을 찾는다.
+  const shifted = photoRoute(trip([
+    shot("p0", "09:00", { gps: [35.1, 127.4] }),
+    shot("p1", "10:10", { gps: A }),
+    shot("p2", "13:10", { gps: B }),
+    shot("p3", "13:20", { gps: B }),
+  ]));
+  const kept = resolveRouteTarget(shifted, target);
+  assert.equal(kept.stop.name, "화엄사");
+  assert.equal(kept.number, 3);
+  // 중간 사진의 장소를 바꿀 때 첫 사진으로 튀지 않고 바로 다음(또는 이전) 사진 번호를 반환한다.
+  assert.equal(nextPhotoIdAfterMove([{ id: "a" }, { id: "b" }, { id: "c" }], "b"), "c");
+  assert.equal(nextPhotoIdAfterMove([{ id: "a" }, { id: "b" }, { id: "c" }], "c"), "b");
+  assert.equal(nextPhotoIdAfterMove([{ id: "a" }], "a"), "");
+});
+
+test("전체 화면 뷰어는 초기 이동 전 scrollLeft=0 이벤트를 무시하고 실제 이동 후에만 인덱스를 갱신한다", () => {
+  const { resolveViewerScroll } = require("./routeStops");
+  // 12번째 사진(index 11)을 여는 도중 브라우저가 x=0으로 onScroll을 발생시켜도 첫 사진으로 튀지 않는다.
+  assert.deepEqual(
+    resolveViewerScroll({ offsetX: 0, width: 390, count: 15, pendingIndex: 11, userActive: false }),
+    { ignore: true, clearPending: false, nextIndex: 11 },
+  );
+  // 목표 위치(11 * 390 = 4290)에 도달하면 pending을 해제한다.
+  assert.deepEqual(
+    resolveViewerScroll({ offsetX: 4290.4, width: 390, count: 15, pendingIndex: 11, userActive: false }),
+    { ignore: false, clearPending: true, nextIndex: 11 },
+  );
+  // 사용자가 직접 스와이프하면 즉시 반영한다.
+  assert.deepEqual(
+    resolveViewerScroll({ offsetX: 3900, width: 390, count: 15, pendingIndex: 11, userActive: true }),
+    { ignore: false, clearPending: true, nextIndex: 10 },
+  );
+});

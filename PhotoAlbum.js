@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
-const { assignedPhotoPlace } = require("./routeStops");
+const { assignedPhotoPlace, resolveViewerScroll } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -105,26 +105,86 @@ function Viewer(props) {
 function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onChange, onRemove }) {
   const { width, height } = useWindowDimensions();
   const list = useRef(null);
-  const [index, setIndex] = useState(() => Math.max(0, photos.findIndex((p) => p.id === startId)));
+  const startIndex = Math.max(0, photos.findIndex((p) => p.id === startId));
+  const [index, setIndex] = useState(startIndex);
   const [panel, setPanel] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const pendingRef = useRef(startIndex > 0 ? startIndex : null);
+  const userActiveRef = useRef(false);
+  const prevStartIdRef = useRef(startId);
   const at = Math.min(index, photos.length - 1);
+  const atRef = useRef(at);
+  useLayoutEffect(() => { atRef.current = at; }, [at]);
   const photo = photos[at];
-  const go = (next) => {
-    if (next >= 0 && next < photos.length) list.current?.scrollToOffset({ offset: next * width, animated: !reducedMotion() });
-  };
+
+  const jumpTo = useCallback((target) => {
+    if (!width || target < 0 || target >= photos.length) return;
+    const x = target * width;
+    const node = list.current?.getScrollableNode?.();
+    if (WEB && node && typeof node.scrollLeft === "number") {
+      node.scrollLeft = x;
+    }
+    list.current?.scrollTo?.({ x, y: 0, animated: false });
+  }, [width, photos.length]);
+
+  useLayoutEffect(() => {
+    if (prevStartIdRef.current !== startId) {
+      prevStartIdRef.current = startId;
+      userActiveRef.current = false;
+      pendingRef.current = startIndex > 0 ? startIndex : null;
+      setIndex(startIndex);
+      setPanel("");
+      setMessage("");
+    }
+  }, [startId, startIndex]);
+
+  // 웹에서 열거나 창 크기가 바뀔 때 첫 사진(scrollLeft=0)으로 튀지 않도록 페인트 전에 목표 위치로 바로 맞춘다.
+  useLayoutEffect(() => {
+    const target = pendingRef.current ?? atRef.current;
+    if (target <= 0 || !width) return;
+    userActiveRef.current = false;
+    pendingRef.current = target;
+    jumpTo(target);
+    if (!WEB || typeof requestAnimationFrame !== "function") return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      if (pendingRef.current !== null && !userActiveRef.current) jumpTo(pendingRef.current);
+      raf2 = requestAnimationFrame(() => {
+        if (pendingRef.current !== null && !userActiveRef.current) jumpTo(pendingRef.current);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [width, startId, jumpTo]);
+
+  const markUserScroll = useCallback(() => {
+    userActiveRef.current = true;
+    pendingRef.current = null;
+  }, []);
+
+  const go = useCallback((next) => {
+    if (next < 0 || next >= photos.length) return;
+    userActiveRef.current = true;
+    pendingRef.current = null;
+    setPanel("");
+    setMessage("");
+    list.current?.scrollTo?.({ x: next * width, y: 0, animated: !reducedMotion() });
+  }, [photos.length, width]);
+
   useEffect(() => {
     if (!WEB || !visible || panel === "place") return;
     const onKey = (event) => {
       const step = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
       if (!step) return;
       event.preventDefault();
-      if (at + step >= 0 && at + step < photos.length) list.current?.scrollToOffset({ offset: (at + step) * width, animated: !reducedMotion() });
+      go(at + step);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, at, photos.length, width, panel]);
+  }, [visible, at, panel, go]);
   const startDate = useMemo(() => albumStart(trip), [trip]);
   const day = photoDay(trip, photo, startDate), owner = photoOwner(photo);
   const selectedPlace = useMemo(() => assignedPhotoPlace(trip, day, photo.stop), [trip, day, photo.stop]);
@@ -140,29 +200,50 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
     setSaving(false);
   };
   return (
-    <Modal visible={visible} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={panel ? () => setPanel("") : onClose}>
+    <Modal visible={visible} pointerEvents={visible ? "auto" : "none"} transparent animationType={!WEB && reducedMotion() ? "none" : "fade"} onRequestClose={panel ? () => setPanel("") : onClose}>
       <View style={{ flex: 1, backgroundColor: "#0B0D0C" }}>
-        <FlatList
-          key={width}
+        <ScrollView
           ref={list}
-          data={photos}
-          keyExtractor={(p) => p.id}
           horizontal
           pagingEnabled
           scrollEnabled={panel !== "place"}
           showsHorizontalScrollIndicator={false}
-          initialScrollIndex={at}
-          initialNumToRender={1}
-          windowSize={3}
-          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+          contentOffset={{ x: startIndex * width, y: 0 }}
           scrollEventThrottle={16}
-          onScroll={(e) => {
-            const next = Math.round(e.nativeEvent.contentOffset.x / width);
-            if (next !== index && next >= 0 && next < photos.length) { setIndex(next); setPanel(""); setMessage(""); }
+          onTouchStart={markUserScroll}
+          onScrollBeginDrag={markUserScroll}
+          onLayout={() => {
+            if (pendingRef.current !== null && !userActiveRef.current) jumpTo(pendingRef.current);
           }}
-          renderItem={({ item, index: i }) => <Page id={item.id} label={`사진 ${i + 1}`} width={width} height={height} canDownload={canDownload} />}
+          onContentSizeChange={() => {
+            if (pendingRef.current !== null && !userActiveRef.current) jumpTo(pendingRef.current);
+          }}
+          onScroll={(e) => {
+            const offsetX = e.nativeEvent.contentOffset.x;
+            const res = resolveViewerScroll({
+              offsetX,
+              width,
+              count: photos.length,
+              pendingIndex: pendingRef.current,
+              userActive: userActiveRef.current,
+            });
+            if (res.ignore) {
+              if (pendingRef.current !== null) jumpTo(pendingRef.current);
+              return;
+            }
+            if (res.clearPending) pendingRef.current = null;
+            if (res.nextIndex !== index) { setIndex(res.nextIndex); setPanel(""); setMessage(""); }
+          }}
           style={{ flex: 1 }}
-        />
+        >
+          {photos.map((item, i) => (
+            <View key={item.id} style={{ width, height }}>
+              {Math.abs(i - at) <= 1 ? (
+                <Page id={item.id} label={`사진 ${i + 1}`} width={width} height={height} canDownload={canDownload} />
+              ) : null}
+            </View>
+          ))}
+        </ScrollView>
         <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, padding: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <RoundButton label="사진 닫기" icon="x" onPress={onClose} style={{ backgroundColor: "rgba(0,0,0,0.45)" }} />
           <Text style={{ ...white(14, "700"), fontVariant: ["tabular-nums"], backgroundColor: "rgba(0,0,0,0.45)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, overflow: "hidden" }}>{at + 1} / {photos.length}</Text>

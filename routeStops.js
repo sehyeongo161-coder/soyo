@@ -241,4 +241,63 @@ function stopTapeOwner(photos) {
   if (owners.size > 1) return TOGETHER_OWNER;
   return owners.size === 1 ? [...owners][0] : "";
 }
-module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, distanceKm, distanceText, landmarkName, routePlaceName };
+// 경로 팝업에서 열어 둔 지점과 사진을 안정적으로 찾는다.
+// 백그라운드 동기화로 앞쪽 지점이 늘어나도 stopKey만 믿고 1번 지점으로 밀리지 않도록 photoId를 먼저 확인한다.
+function resolveRouteTarget(sections, target) {
+  if (!target || !Array.isArray(sections) || !sections.length) return null;
+  const findIn = (section) => {
+    if (!section) return null;
+    if (target.kind === "stop") {
+      let stopIdx = target.photoId
+        ? section.stops.findIndex(st => st.photos.some(p => p.id === target.photoId))
+        : -1;
+      if (stopIdx < 0 && target.stopKey) {
+        stopIdx = section.stops.findIndex(st => st.key === target.stopKey);
+      }
+      if (stopIdx < 0) return null;
+      const stop = section.stops[stopIdx];
+      return stop.photos.length ? { section, stop, number: stopIdx + 1, photos: stop.photos } : null;
+    }
+    if (!section.unplaced.length) return null;
+    return { section, stop: null, number: 0, photos: section.unplaced };
+  };
+  const primary = sections.find(s => s.key === target.sectionKey);
+  const direct = findIn(primary);
+  if (direct) return direct;
+  if (target.photoId) {
+    for (const section of sections) {
+      if (section === primary) continue;
+      if (target.kind === "stop") {
+        const stopIdx = section.stops.findIndex(st => st.photos.some(p => p.id === target.photoId));
+        if (stopIdx >= 0) {
+          const stop = section.stops[stopIdx];
+          return { section, stop, number: stopIdx + 1, photos: stop.photos };
+        }
+      } else if (section.unplaced.some(p => p.id === target.photoId)) {
+        return { section, stop: null, number: 0, photos: section.unplaced };
+      }
+    }
+  }
+  return null;
+}
+// 현재 사진이 다른 지점으로 이동할 때 첫 사진으로 튀지 않도록 바로 옆 사진 번호를 고른다.
+function nextPhotoIdAfterMove(photos, movingId) {
+  if (!Array.isArray(photos) || !photos.length) return "";
+  const idx = photos.findIndex(p => p.id === movingId);
+  if (idx < 0) return photos[0]?.id || "";
+  return photos[idx + 1]?.id || photos[idx - 1]?.id || "";
+}
+// 전체 화면 뷰어가 처음 열릴 때 초기 위치에 도달하기 전에 들어오는 scrollLeft=0 이벤트를 걸러낸다.
+function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }) {
+  if (!width || !count) return { ignore: true, clearPending: false, nextIndex: 0 };
+  const clamped = Math.max(0, Math.min(count - 1, Math.round(offsetX / width)));
+  if (pendingIndex !== null && pendingIndex !== undefined) {
+    if (userActive) return { ignore: false, clearPending: true, nextIndex: clamped };
+    const targetOffset = pendingIndex * width;
+    const arrived = Math.abs(offsetX - targetOffset) <= Math.max(4, width * 0.05);
+    if (arrived) return { ignore: false, clearPending: true, nextIndex: pendingIndex };
+    return { ignore: true, clearPending: false, nextIndex: pendingIndex };
+  }
+  return { ignore: false, clearPending: false, nextIndex: clamped };
+}
+module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };

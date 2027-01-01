@@ -8,7 +8,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopTapeOwner, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopTapeOwner, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, TOGETHER_OWNER, ALL_PHOTOS, photoOwner } = require("./photos");
 const { tint, valid } = require("./route");
@@ -149,13 +149,14 @@ function Road({ stops, width, color, canDownload, onOpen }) {
             <Text style={text(13, "#FFFFFF", "800")}>{i + 1}</Text>
           </View>
         </TossPressable>
-        <View pointerEvents="none" style={alone
-          ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
-          : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: PRINT + 36, alignItems: "flex-end" } : { left: PRINT + 36, right: 6 }), gap: 2 }}>
+        <TossPressable accessibilityLabel={`${nameOf(stop)} 사진 ${count}장 열기`} onPress={() => onOpen(stop)} scaleTo={0.98}
+          style={alone
+            ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
+            : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: PRINT + 36, alignItems: "flex-end" } : { left: PRINT + 36, right: 6 }), gap: 2 }}>
           <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>
           <Text style={{ ...text(12, theme.inkSub), paddingHorizontal: 4 }}>{[time, `${count}장`].filter(Boolean).join(", ")}</Text>
           {stop.guess && <Text style={{ ...text(11, theme.gray, "600"), paddingHorizontal: 4 }}>일정 시간으로 짐작했어요</Text>}
-        </View>
+        </TossPressable>
       </React.Fragment>;
     })}
   </View>;
@@ -168,7 +169,7 @@ function PopupPhoto({ id, canDownload }) {
   const src = url || small.url;
   // 다른 사진으로 넘기거나 사진이 처음 보일 때만 움직인다. 작은 사진이 큰 사진으로 바뀔 때는 그대로 둔다.
   return <PageIn trigger={id + (src ? ":shown" : "")} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
-    {src ? <Image accessibilityLabel="여행 사진" source={{ uri: src }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+    {src ? <Image key={id} accessibilityLabel="여행 사진" source={{ uri: src }} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
       : missing ? <Text style={{ ...text(13, theme.gray), textAlign: "center" }}>아직 사진을 가져오지 못했어요.</Text> : <ActivityIndicator color={theme.gray} />}
   </PageIn>;
 }
@@ -356,7 +357,12 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
     </View>
 
     {picking ? <PhotoPlacePicker chromeOffset={92} trip={trip} photo={photo} day={section.day} onCancel={() => setEditing("")}
-      onPick={value => { setEditing(""); onChange(photo.id, { stop: value }); }} /> : <>
+      onPick={value => {
+        const nextId = nextPhotoIdAfterMove(photos, photo.id);
+        setEditing("");
+        onChange(photo.id, { stop: value });
+        if (nextId && nextId !== photo.id) onSelectPhoto(nextId);
+      }} /> : <>
       <View style={{ position: "relative", paddingTop: 10, paddingHorizontal: multi ? 6 : 2 }}>
         {multi && navArrow("이전 사진", "chevron-left", index - 1, { left: -4 })}
         <View style={{
@@ -493,19 +499,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
     ...section, stops: section.stops.map(stop => stop.name || !stop.p ? stop : { ...stop, name: names?.[spotKey(stop.p)] || "" }),
   })), [route, names]);
   const [openTarget, setOpenTarget] = useState(null);
-  const activeGroup = useMemo(() => {
-    if (!openTarget) return null;
-    const section = sections.find(s => s.key === openTarget.sectionKey);
-    if (!section) return null;
-    if (openTarget.kind === "stop") {
-      const stopIdx = section.stops.findIndex(st => st.key === openTarget.stopKey);
-      if (stopIdx < 0) return null;
-      const stop = section.stops[stopIdx];
-      return { section, stop, number: stopIdx + 1, photos: stop.photos };
-    }
-    if (!section.unplaced.length) return null;
-    return { section, stop: null, number: 0, photos: section.unplaced };
-  }, [sections, openTarget]);
+  const activeGroup = useMemo(() => resolveRouteTarget(sections, openTarget), [sections, openTarget]);
   const totalPhotos = sections.reduce((sum, s) => sum + s.stops.reduce((n, st) => n + st.photos.length, 0) + s.unplaced.length, 0);
   const roadWidth = Math.min(width, 520);
   const totalStops = sections.reduce((sum, s) => sum + s.stops.length, 0);
