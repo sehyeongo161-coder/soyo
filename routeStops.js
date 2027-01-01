@@ -1,5 +1,5 @@
 // 여행 사진을 찍은 순서대로 묶어 경로의 지점을 만든다.
-const { groupPhotos, tripPhotos, formatReversePlace, photoOwner, TOGETHER_OWNER, resolveCover } = require("./photos");
+const { groupPhotos, tripPhotos, formatReversePlace, photoOwner, PHOTO_OWNERS, resolveCover } = require("./photos");
 const { locationOf, valid } = require("./route");
 const { savedPlaces } = require("./model");
 const SAME_PLACE_KM = 0.03, NEAR_ITEM_KM = 0.05;
@@ -235,11 +235,10 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-// 한 지점에 담긴 사진의 주인을 테이프 색 구분용으로 묶는다.
-function stopTapeOwner(photos) {
-  const owners = new Set((photos || []).map(photoOwner).filter(Boolean));
-  if (owners.size > 1) return TOGETHER_OWNER;
-  return owners.size === 1 ? [...owners][0] : "";
+// 한 지점에 둘의 사진이 섞여 있으면 사람별로 한 묶음씩 나란히 보여 준다. 아니면 한 묶음이다.
+function stopPrints(photos) {
+  const owned = PHOTO_OWNERS.map(owner => ({ owner, photos: photos.filter(p => photoOwner(p) === owner) })).filter(x => x.photos.length);
+  return owned.length > 1 ? owned : [{ owner: owned[0]?.owner || "", photos }];
 }
 // 경로 팝업에서 열어 둔 지점과 사진을 안정적으로 찾는다.
 // 백그라운드 동기화로 앞쪽 지점이 늘어나도 stopKey만 믿고 1번 지점으로 밀리지 않도록 photoId를 먼저 확인한다.
@@ -300,4 +299,4 @@ function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }
   }
   return { ignore: false, clearPending: false, nextIndex: clamped };
 }
-module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopTapeOwner, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };

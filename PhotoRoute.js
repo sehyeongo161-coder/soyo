@@ -1,20 +1,22 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { G, Path } from "react-native-svg";
 import { theme, outline, cardShadow, CategoryStrip, SegmentedControl, useWebKeyboardInsets, TossPressable, Field, AppIcon as Icon } from "./ui";
 import { Strip, display } from "./TravelArt";
 import { CategoryBadge } from "./CategoryIcon";
-import { KeepWhileClosing, PageIn, Sheet } from "./motion";
+import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopTapeOwner, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
-const { PHOTO_OWNERS, TOGETHER_OWNER, ALL_PHOTOS, photoOwner } = require("./photos");
+const { PHOTO_OWNERS, ALL_PHOTOS, photoOwner } = require("./photos");
 const { valid } = require("./route");
 
 const WEB = Platform.OS === "web";
-const ROW = 176, TOP = 78, PRINT = 104;
+const ROW = 176, TOP = 78, PRINT = 104, PAIR_GAP = 10;
+// 팝업 아래 사진 목록의 한 칸 크기와 간격.
+const STRIP = 52, STRIP_GAP = 8;
 const print = {
   backgroundColor: "#FFFEF9", ...outline, borderRadius: 4,
   ...(Platform.OS === "web" ? { boxShadow: "2px 3px 0 #4A382B" } : { elevation: 3 }),
@@ -29,11 +31,10 @@ const timeOf = photos => {
 };
 
 function tapeVisual(owner) {
-  const together = owner === TOGETHER_OWNER;
   const second = owner === PHOTO_OWNERS[1];
   return {
-    rotate: together ? "-1.5deg" : second ? "4deg" : "-4deg",
-    fill: together || !owner ? theme.gold : second ? "#FFAB97" : theme.mint,
+    rotate: second ? "4deg" : "-4deg",
+    fill: !owner ? theme.gold : second ? "#FFAB97" : theme.mint,
   };
 }
 
@@ -126,7 +127,16 @@ function Thumb({ id, canDownload }) {
 
 // 지점은 왼쪽과 오른쪽에 번갈아 놓고, 그 사이를 구불구불한 길로 잇는다.
 function Road({ stops, width, canDownload, onOpen }) {
-  const at = i => ({ x: stops.length === 1 ? width / 2 : i % 2 ? width - PRINT / 2 - 14 : PRINT / 2 + 14, y: TOP + i * ROW });
+  // 둘의 사진이 섞인 지점은 두 장을 나란히 놓는다. 좁은 화면에서는 이름 자리를 남기려고 줄인다.
+  const pairSize = Math.max(64, Math.min(PRINT, Math.floor((width - 128) / 2.3)));
+  const shape = stop => {
+    const prints = stopPrints(stop.photos), pair = prints.length > 1, size = pair ? pairSize : PRINT;
+    return { prints, pair, size, box: pair ? size * 2 + PAIR_GAP : size };
+  };
+  const at = i => {
+    const edge = shape(stops[i]).box / 2 + 14;
+    return { x: stops.length === 1 ? width / 2 : i % 2 ? width - edge : edge, y: TOP + i * ROW };
+  };
   const height = TOP + (stops.length - 1) * ROW + 84;
   const road = stops.map((_, i) => {
     const b = at(i);
@@ -142,27 +152,27 @@ function Road({ stops, width, canDownload, onOpen }) {
     </Svg>
     {stops.map((stop, i) => {
       const { x, y } = at(i), right = i % 2 === 1, alone = stops.length === 1;
-      const count = stop.photos.length, time = timeOf(stop.photos), tapeOwner = stopTapeOwner(stop.photos);
+      const count = stop.photos.length, time = timeOf(stop.photos), { prints, pair, size, box } = shape(stop);
       return <React.Fragment key={stop.key}>
         {i > 0 && stop.km !== null && stop.km >= 0.01 && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: y - ROW / 2 - 12, alignItems: "center" }}>
           <View style={{ backgroundColor: theme.surface, borderWidth: 1.4, borderColor: theme.ink, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 3 }}>
             <Text style={text(11.5)}>{distanceText(stop.km)}</Text>
           </View>
         </View>}
-        <TossPressable accessibilityLabel={`${nameOf(stop)}, ${tapeOwner ? tapeOwner + " " : ""}사진 ${count}장 보기`} onPress={() => onOpen(stop)} scaleTo={0.95}
-          style={{ position: "absolute", left: x - PRINT / 2, top: y - PRINT / 2, width: PRINT, height: PRINT + 6 }}>
-          {count > 1 && <View style={{ ...print, position: "absolute", width: PRINT, height: PRINT, transform: [{ rotate: right ? "-7deg" : "7deg" }] }} />}
-          <View style={{ ...print, width: PRINT, height: PRINT, padding: 6, transform: [{ rotate: right ? "2deg" : "-2deg" }] }}>
+        {prints.map((group, n) => <TossPressable key={group.owner} accessibilityLabel={`${nameOf(stop)}, ${group.owner ? group.owner + " " : ""}사진 ${group.photos.length}장 보기`} onPress={() => onOpen(stop, group.photos[0].id)} scaleTo={0.95}
+          style={{ position: "absolute", left: x - box / 2 + n * (size + PAIR_GAP), top: y - size / 2, width: size, height: size + 6 }}>
+          {group.photos.length > 1 && <View style={{ ...print, position: "absolute", width: size, height: size, transform: [{ rotate: (pair ? n : right) ? "-7deg" : "7deg" }] }} />}
+          <View style={{ ...print, width: size, height: size, padding: 6, transform: [{ rotate: (pair ? n : right) ? "2deg" : "-2deg" }] }}>
             <View style={{ flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
-              <Thumb id={stop.photos[0].id} canDownload={canDownload} />
+              <Thumb id={group.photos[0].id} canDownload={canDownload} />
             </View>
           </View>
-          <RouteTape owner={tapeOwner} width={44} height={13} top={-7} />
-        </TossPressable>
+          <RouteTape owner={group.owner} width={44} height={13} top={-7} />
+        </TossPressable>)}
         <TossPressable accessibilityLabel={`${nameOf(stop)} 사진 ${count}장 열기`} onPress={() => onOpen(stop)} scaleTo={0.98}
           style={alone
             ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
-            : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: PRINT + 36, alignItems: "flex-end" } : { left: PRINT + 36, right: 6 }), gap: 2 }}>
+            : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: box + (pair ? 26 : 36), alignItems: "flex-end" } : { left: box + (pair ? 26 : 36), right: 6 }), gap: 2 }}>
           {stop.looking ? <NameSkeleton align={alone ? "center" : right ? "flex-end" : "flex-start"} style={{ ...text(15, theme.ink, "800"), lineHeight: 20 }} />
             : <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>}
           <Text style={{ ...text(12, theme.inkSub), paddingHorizontal: 4 }}>{[time, `${count}장`].filter(Boolean).join(", ")}</Text>
@@ -311,6 +321,18 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
     return () => window.removeEventListener("keydown", onKey);
   }, [visible, picking, multi, index, photos, onSelectPhoto]);
 
+  // 사진을 넘기면 아래 목록도 지금 사진이 가운데 오게 따라간다. 처음 열 때는 움직임 없이 맞춘다.
+  const strip = useRef(null);
+  const stripShown = useRef(false);
+  useLayoutEffect(() => {
+    if (picking || !multi) { stripShown.current = false; return; }
+    const step = STRIP + STRIP_GAP, view = w - 34;
+    const end = Math.max(0, photos.length * step - STRIP_GAP + 8 - view);
+    const x = Math.max(0, Math.min(end, 4 + index * step + STRIP / 2 - view / 2));
+    strip.current?.scrollTo({ x, y: 0, animated: stripShown.current && !reducedMotion() });
+    stripShown.current = true;
+  }, [index, photos.length, picking, multi, w]);
+
   const back = picking ? () => setEditing("") : onClose;
   const navArrow = (label, icon, next, posStyle) => (
     <TossPressable
@@ -411,8 +433,8 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
       </View>
 
       {multi && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: 8, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 4 }}>
+        <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: STRIP_GAP, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 4 }}>
           {photos.map((p, i) => {
             const active = i === index;
             const pOwner = photoOwner(p);
@@ -425,8 +447,8 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
                 onPress={() => onSelectPhoto(p.id)}
                 scaleTo={0.94}
                 style={{
-                  width: 52,
-                  height: 52,
+                  width: STRIP,
+                  height: STRIP,
                   borderRadius: 6,
                   backgroundColor: "#FFFEF9",
                   borderWidth: active ? 2 : 1.3,
@@ -527,7 +549,6 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
     ? [
         { owner: PHOTO_OWNERS[0], label: PHOTO_OWNERS[0] },
         { owner: PHOTO_OWNERS[1], label: PHOTO_OWNERS[1] },
-        { owner: TOGETHER_OWNER, label: TOGETHER_OWNER },
       ]
     : [{ owner, label: owner }];
   return <View style={{ gap: 22 }}>
@@ -555,7 +576,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
         </View>
         {section.stops.length > 0 && <View style={{ width: roadWidth, alignSelf: "center" }}>
           <Road stops={section.stops} width={roadWidth} canDownload={canDownload}
-            onOpen={stop => setOpenTarget({ kind: "stop", sectionKey: section.key, stopKey: stop.key, photoId: stop.photos[0].id })} />
+            onOpen={(stop, photoId = stop.photos[0].id) => setOpenTarget({ kind: "stop", sectionKey: section.key, stopKey: stop.key, photoId })} />
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
           <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>

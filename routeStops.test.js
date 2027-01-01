@@ -108,7 +108,7 @@ test("다른 날짜에서 옮긴 사진도 앨범에서는 시각순이고 경�
 
 test("여행 사진 전체 모아보기는 시간대 안에서 세현, 장금, 미분류 순으로 나눈다", () => {
   const { ownerSections } = require("./photos");
-  const { stopTapeOwner } = require("./routeStops");
+  const { stopPrints } = require("./routeStops");
   const list = [
     shot("j1", "09:00", { owner: "장금" }),
     shot("s1", "09:05", { owner: "세현" }),
@@ -123,11 +123,12 @@ test("여행 사진 전체 모아보기는 시간대 안에서 세현, 장금, �
     ["미분류", ["u1"]],
   ]);
   assert.deepEqual(ownerSections([shot("j1", "09:00", { owner: "장금" })]).map(s => s.label), ["장금"]);
-  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" })]), "세현");
-  assert.equal(stopTapeOwner([shot("j1", "09:00", { owner: "장금" })]), "장금");
-  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" }), shot("j1", "09:05", { owner: "장금" })]), "함께");
-  assert.equal(stopTapeOwner([shot("s1", "09:00", { owner: "세현" }), shot("u1", "09:05")]), "세현");
-  assert.equal(stopTapeOwner([shot("u1", "09:05")]), "");
+  const prints = photos => stopPrints(photos).map(x => [x.owner, x.photos.map(p => p.id)]);
+  // 둘이 섞인 지점은 늘 같은 순서로 두 묶음이 된다.
+  assert.deepEqual(prints(list), [["세현", ["s1", "s2"]], ["장금", ["j1", "j2"]]]);
+  assert.deepEqual(prints([list[0]]), [["장금", ["j1"]]]);
+  assert.deepEqual(prints([list[1], list[2]]), [["세현", ["s1", "u1"]]]);
+  assert.deepEqual(prints([list[2]]), [["", ["u1"]]]);
 });
 
 test("사진 장소 선택은 일차와 무관하게 장소 탭만 표시하고 예전 지정은 유지한다", () => {

@@ -62,7 +62,8 @@ export default function PlaceSearch({
   const [error, E] = useState("");
   const [errorUrl, setErrorUrl] = useState("");
   const expense = mode === "expense";
-  const [tab, T] = useState(expense ? "일정" : "검색");
+  // 일정을 넣을 때는 저장해 둔 장소부터 고른다. 저장한 장소가 없으면 바로 검색한다.
+  const [tab, T] = useState(() => expense ? "일정" : mode === "add" && !initialQuery && savedPlaces(trip).length ? "저장한 장소" : "검색");
   const [tabSpots, measureTab] = useTabSpots();
   const [savedQuery, setSavedQuery] = useState("");
   const [savedCategory, setSavedCategory] = useState("전체");
@@ -242,7 +243,7 @@ export default function PlaceSearch({
                   style={{ left: 0, bottom: -1, height: 2, backgroundColor: theme.greenDark }}
                 />
               )}
-              {(expense ? ["일정", "저장한 장소", "검색"] : ["검색", "저장한 장소"]).map((x) => {
+              {(expense ? ["일정", "저장한 장소", "검색"] : ["저장한 장소", "검색"]).map((x) => {
                 const active = tab === x;
                 return (
                   <View
