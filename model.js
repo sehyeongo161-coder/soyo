@@ -227,7 +227,6 @@ function resolveTripMunicipality(values) {
 
 const DOMESTIC_TRANSPORTS = [
   { key: "lf", label: "LF 쏘나타" },
-  { key: "cn7", label: "흰색 CN7" },
   { key: "bus", label: "고속버스" },
   { key: "train", label: "기차" },
 ];
@@ -244,7 +243,7 @@ const PAST_TRIP_TRANSPORTS = {
   군산: ["bus"],
   대전: ["bus"],
   대구: ["bus"],
-  여수: ["train", "train", "cn7"],
+  여수: ["train", "train"],
 };
 
 function domesticAreaName(trip) {
@@ -263,10 +262,17 @@ function isDomesticLandTrip(trip) {
   return true;
 }
 
+// 한 번 빌린 차량은 방문 순서와 무관하게 해당 여행에만 표시한다.
+function isYeosuRental(trip) {
+  return isDomesticLandTrip(trip) && domesticAreaName(trip) === "여수"
+    && String(trip.basic?.travelDate || "").startsWith("2025-");
+}
+
 function resolveDomesticTransport(trip, allTrips) {
   const saved = trip?.basic?.transport;
   if (DOMESTIC_TRANSPORT_KEYS.has(saved)) return { value: saved, auto: false };
   if (!isDomesticLandTrip(trip) || !isTripCompleted(trip)) return { value: "lf", auto: false };
+  if (isYeosuRental(trip)) return { value: "cn7", auto: saved !== "cn7" };
   const area = domesticAreaName(trip);
   const plan = Object.hasOwn(PAST_TRIP_TRANSPORTS, area) ? PAST_TRIP_TRANSPORTS[area] : null;
   if (!plan) return { value: "lf", auto: false };
@@ -297,6 +303,8 @@ function tripFormPatch(current, values) {
   }
   if (scope !== "overseas" && province !== "제주" && municipality !== "울릉군") {
     if (DOMESTIC_TRANSPORT_KEYS.has(values.transport)) basic.transport = values.transport;
+    else if (values.transport === "cn7" && isYeosuRental({ ...values, municipality, basic })) basic.transport = "cn7";
+    else if (basic.transport === "cn7") delete basic.transport;
   } else {
     delete basic.transport;
   }

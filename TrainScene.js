@@ -31,7 +31,7 @@ function StationBackdrop() {
         <Path d={`M${x} 42H${x + 26}M${x} 52L${x + 20} 42`} fill="none" strokeWidth={1.4} />
       </G>)}
       <Path d="M-340 44H660" stroke="#45505C" strokeWidth={1.3} />
-      <Path d="M-340 54H660" stroke="#45505C" strokeWidth={1.8} />
+      <Path d="M-340 79H660" stroke="#45505C" strokeWidth={1.8} />
     </G>
 
     {/* 한국 기차역 승강장 지붕과 기둥 */}
@@ -64,8 +64,8 @@ function StationBackdrop() {
     {/* 철길 레일 2줄 */}
     <Path d="M-340 151H660" stroke="#4D545E" strokeWidth={3.6} />
     <Path d="M-340 150H660" stroke="#E2E8F0" strokeWidth={1.3} />
-    <Path d="M-340 165H660" stroke="#4D545E" strokeWidth={4.2} />
-    <Path d="M-340 163.5H660" stroke="#EDF2F7" strokeWidth={1.5} />
+    <Path d="M-340 160H660" stroke="#4D545E" strokeWidth={4.2} />
+    <Path d="M-340 158.5H660" stroke="#EDF2F7" strokeWidth={1.5} />
   </>;
 }
 
@@ -89,43 +89,38 @@ function KtxTrain() {
 
     <G {...outline} strokeWidth={1.75}>
       {/* 팬터그래프 (전차선 접촉) */}
-      <Path d="M168 25L182 11L198 25M174 11H190" fill="none" stroke="#49535E" strokeWidth={2} />
+      <Path d="M167 28L194 19L178 11M166 11H191M163 28H195" fill="none" stroke="#49535E" strokeWidth={2} />
 
       {/* 뒷 객차 */}
       <Rect x={6} y={28} width={140} height={54} rx={5} fill="url(#ktxBody)" />
       {/* 연결부 */}
       <Rect x={144} y={32} width={12} height={48} fill="#3F4752" />
 
-      {/* 선두 동력차 (KTX 유선형 노즈) */}
-      <Path d="M156 28H278Q310 28 334 50L348 64Q353 71 346 77Q338 82 322 82H156Z" fill="url(#ktxBody)" />
+      {/* 객차와 출입문 */}
+      <Path d="M7 31H145" stroke={railBlue} strokeWidth={5} />
+      <Rect x={7} y={40} width={116} height={18} fill="#20344B" />
+      {[12, 35, 58, 81, 104].map(x => <G key={x}>
+        <Rect x={x} y={43} width={17} height={12} rx={3} fill="#77B7D9" stroke="none" />
+        <Path d={`M${x+7} 44h6l-5 10h-6Z`} fill="#C9EEFF" opacity={.6} stroke="none" />
+      </G>)}
+      <Path d="M7 63H145" stroke={railBlue} strokeWidth={6} />
+      <Path d="M7 68H145" stroke={mint} strokeWidth={2} />
+      <Rect x={126} y={36} width={15} height={42} rx={3} fill="#E1EBF4" stroke="#637486" strokeWidth={1.2} />
+      <Rect x={129} y={41} width={9} height={15} rx={2} fill="#365875" stroke="none" />
 
-      {/* 상단 블루 루프 라인 */}
-      <Path d="M6 28H146V35H6ZM156 28H278Q292 28 303 35H156Z" fill={railBlue} />
-
-      {/* 창문 블랙/딥블루 밴드 */}
-      <Path d="M6 41H146V57H6ZM156 41H306L323 55H156Z" fill="#23374D" />
-      {/* 객차 창문들 */}
-      {[18, 42, 66, 90, 114, 170, 194, 218, 242, 266].map(x => (
-        <Rect key={x} x={x} y={44} width={18} height={10} rx={2.5} fill="#5C94BD" stroke="#182738" strokeWidth={1.1} />
-      ))}
-      {/* 운전실 앞유리 */}
-      <Path d="M294 42H312L329 54H306Z" fill="#6AA8D4" stroke="#182738" strokeWidth={1.3} />
-      {/* 창문 하이라이트 */}
-      {[20, 68, 116, 172, 220, 268].map(x => (
-        <Path key={x} d={`M${x + 2} 45H${x + 8}L${x + 4} 53H${x}Z`} fill="#C9EEFF" opacity={0.45} stroke="none" />
-      ))}
-
-      {/* KTX 측면 포인트 스트라이프 (블루 + 민트/골드) */}
-      <Path d="M6 61H146V67H6ZM156 61H338L344 67H156Z" fill="url(#ktxNose)" stroke="none" />
-      <Path d="M6 67H146V70H6ZM156 67H344L347 70H156Z" fill={mint} stroke="none" />
-      <Path d="M156 61H338" fill="none" strokeWidth={1.3} />
-
-      {/* 선두 노즈 하부 스커트 & 헤드라이트 */}
-      <Path d="M312 72H347Q343 81 322 82H304Z" fill="#2A3442" />
-      <Ellipse cx={339} cy={69} rx={5} ry={3} fill="#FFF3B2" strokeWidth={1.2} />
-
-      {/* 출입문 라인 */}
-      {[134, 160].map(x => <Rect key={x} x={x} y={37} width={10} height={43} rx={1.5} fill="none" stroke="#6E7C8E" strokeWidth={1.2} />)}
+      {/* 낮게 뻗는 선두부와 독립된 운전실 */}
+      <Path d="M156 28H252C281 28 290 44 313 52C337 60 352 65 350 72Q348 82 321 82H156Z" fill="url(#ktxBody)" />
+      <Path d="M157 29H252C281 29 290 45 313 53L290 49Q267 34 240 34H157Z" fill={railBlue} stroke="none" />
+      <Path d="M261 36Q279 36 300 49L316 55L280 53Q269 51 261 36Z" fill="#162D47" />
+      <Path d="M273 40Q284 42 298 50L284 49Z" fill="#90D4F4" stroke="none" />
+      <Path d="M157 60H211C241 60 256 73 289 70L347 66Q354 76 333 80H157Z" fill="url(#ktxNose)" stroke="none" />
+      <Path d="M157 68H219Q243 68 261 78Q234 71 213 71H157Z" fill={mint} stroke="none" />
+      <Path d="M157 80H325Q338 80 345 76" stroke="#27384D" strokeWidth={4} />
+      <Path d="M316 60L339 65L327 68L321 67Z" fill="#FFF5AC" strokeWidth={1.4} />
+      <Rect x={164} y={37} width={14} height={40} rx={3} fill="#EAF1F6" stroke="#637486" strokeWidth={1.2} />
+      <Rect x={167} y={41} width={8} height={13} rx={2} fill="#365875" stroke="none" />
+      {range(7).map(i => <Path key={i} d={`M${188+i*4} 40l-2 12`} stroke="#61778A" strokeWidth={2} />)}
+      <Path d="M222 52L250 41L239 52L260 48L233 61L243 49Z" fill={railBlue} stroke="none" />
 
       {/* 대차(바퀴) */}
       {[34, 112, 186, 286].map(x => <G key={x}>
@@ -164,12 +159,13 @@ export default function TrainScene({ sign, height }) {
   const step = (inputRange, outputRange) => phase.interpolate({ inputRange, outputRange, extrapolate: "clamp" });
 
   // 승강장에서 출발해 점점 빨라지며 오른쪽으로 달리고, 승차권이 찍힌 뒤 KTX 선두차가 역명판 아래 온전히 보이게 정차한다.
-  const restX = Math.min(-36 * k, width / 2 - 196 * k);
+  const restX = Math.min(0, width / 2 - 196 * k);
   const startX = restX - 74 * k;
   const exitX = width / 2 + 195 * k;
+  const distance = (stamp ? exitX : restX) - startX;
   const trainX = step(
     [0, 0.16, 0.36, 0.62, 0.84, 1, 2],
-    [startX, startX + 34 * k, startX + 86 * k, startX + 205 * k, startX + 350 * k, stamp ? exitX : restX + 110 * k, restX],
+    [startX, startX + distance * .025, startX + distance * .12, startX + distance * .37, startX + distance * .7, startX + distance, restX],
   );
   const english = Object.hasOwn(roman, sign) ? roman[sign] : "";
 
@@ -180,11 +176,11 @@ export default function TrainScene({ sign, height }) {
     </Svg>
     {/* 역명판 지명 */}
     <View style={[center(-54 * k, 41 * k), { width: 108 * k, height: 30 * k, alignItems: "center", justifyContent: "center" }]}>
-      <Text numberOfLines={1} style={{ fontFamily: "BlackHan", color: "#14345C", fontSize: (sign.length < 4 ? 14.5 : sign.length < 6 ? 12 : 9.5) * k, lineHeight: 16 * k, paddingTop: 1 * k }}>
+      <Text numberOfLines={1} style={{ fontFamily: "BlackHan", color: "#14345C", fontSize: (sign.length < 4 ? 16 : sign.length < 6 ? 12 : 9.5) * k, lineHeight: 16 * k, paddingTop: 1 * k }}>
         {sign}
       </Text>
       {!!english && (
-        <Text numberOfLines={1} style={{ fontFamily: "NunitoExtraBold", fontSize: 7.5 * k, lineHeight: 9 * k, color: railBlue }}>{english}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: "NunitoExtraBold", fontSize: 9 * k, lineHeight: 9 * k, color: railBlue }}>{english}</Text>
       )}
     </View>
     {ready && (

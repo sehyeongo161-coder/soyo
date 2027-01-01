@@ -519,10 +519,15 @@ test("국내 육지 이동 수단은 직접 선택한 값을 우선하고, 완�
   assert.deepEqual(roadScene(history[11], history), { kind: "train", sign: "여수" });
   assert.deepEqual(roadScene(history[12], history), { kind: "bus", sign: "대구" });
   assert.deepEqual(roadScene(history[13], history), { kind: "bus", sign: "서울" });
-  assert.deepEqual(roadScene(history[14], history), { kind: "tollgate", vehicle: "cn7", sign: "여수" });
+  assert.deepEqual(roadScene(history[14], history), { kind: "tollgate", sign: "여수" });
   // 그 이후 완료 여행과 예정 여행은 LF 쏘나타가 기본이다.
   assert.deepEqual(roadScene(history[15], history), { kind: "tollgate", sign: "서울" });
-  assert.deepEqual(roadScene(history[16], history), { kind: "tollgate", sign: "여수" });
+  const rental = { kind: "tollgate", vehicle: "cn7", sign: "여수" };
+  assert.deepEqual(roadScene(history[16], history), rental);
+  assert.deepEqual(roadScene(history[16], []), rental);
+  assert.equal(require("./model").DOMESTIC_TRANSPORTS.some(item => item.key === "cn7"), false);
+  assert.equal(roadScene(past("later", "여수", "전남", "여수시", "2026-07-01"), history).vehicle, undefined);
+  assert.equal(roadScene(past("manual", "여수", "전남", "여수시", "2025-06-01", { transport: "bus" }), history).kind, "bus");
   assert.deepEqual(roadScene({ name: "서울", province: "서울", basic: { status: "계획 중" } }, history), { kind: "tollgate", sign: "서울" });
   // 직접 저장한 값은 추천보다 우선한다.
   const forcedLf = past("t1", "보령", "충남", "보령시", "2023-05-01", { transport: "lf" });
@@ -530,8 +535,10 @@ test("국내 육지 이동 수단은 직접 선택한 값을 우선하고, 완�
   assert.deepEqual(roadScene(forcedLf, history), { kind: "tollgate", sign: "보령" });
   // 폼 저장 시 국내 육지 여행은 transport를 보관하고 제주·해외로 바꾸면 정리한다.
   const base = create("여수", "전남", 2, "여수시");
-  const asCn7 = tripFormPatch(base, { name: "여수", province: "전남", municipality: "여수시", scope: "domestic", date: "2024-07-01", departure: "전주", status: "완료", budget: "0", people: "2", transport: "cn7" });
+  const asCn7 = tripFormPatch(base, { name: "여수", province: "전남", municipality: "여수시", scope: "domestic", date: "2025-07-01", departure: "전주", status: "완료", budget: "0", people: "2", transport: "cn7" });
   assert.equal(asCn7.basic.transport, "cn7");
+  const moved = tripFormPatch({ ...base, ...asCn7 }, { ...asCn7, date: "2026-03-01", transport: "cn7" });
+  assert.equal(moved.basic.transport, undefined);
   const toJeju = tripFormPatch({ ...base, ...asCn7 }, { name: "제주", province: "제주", municipality: "제주시", scope: "domestic", date: "2024-07-01", departure: "전주", status: "완료", budget: "0", people: "2", jejuTransport: "flight", transport: "cn7" });
   assert.equal(toJeju.basic.transport, undefined);
   assert.deepEqual(ticketRoute(history[0], roadScene(history[0], history)), { from: "전주", to: "보령" });

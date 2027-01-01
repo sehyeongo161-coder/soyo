@@ -24,6 +24,9 @@ function TerminalBackdrop() {
     {/* 하늘과 구름 */}
     <Rect x={-340} width={1000} height={180} fill="url(#busSky)" />
     <Path fill={paper} d="M-90 40Q-80 28-64 31Q-56 17-40 23C-29 8-4 12-1 28Q12 24 19 35Q31 34 34 40Z M228 30Q234 21 245 23Q253 12 267 19Q279 16 286 28Q298 26 303 35H224Z" />
+    <Circle cx={65} cy={29} r={15} fill="#FFDA67" />
+    <Path fill={paper} d="M34 41Q39 32 48 34Q58 22 68 35Q77 34 82 41Z" />
+    <Path d="M177 20q5 -1 8 4q3 -5 8 -4M200 12q4 0 6 3q2 -3 6 -3" stroke={navy} strokeWidth={1.6} fill="none" />
     {/* 먼 도시 실루엣과 녹지 */}
     <Path d="M-340 112V82H-290V94H-245V74H-196V98H-148V86H-102V104H-50V76H8V92H56V80H108V96H220V74H265V88H308V68H352V94H410V78H468V96H532V82H660V112Z" fill="#9BC3D4" />
     <Path d="M-340 118Q-220 96-110 112Q-15 95 75 110Q195 94 285 109Q415 92 660 112V132H-340Z" fill="#7AB362" />
@@ -43,10 +46,15 @@ function TerminalBackdrop() {
         <Rect x={x - 5} y={58} width={10} height={65} fill="#E4D6BE" />
         <Rect x={x - 7} y={115} width={14} height={8} rx={1.5} fill="#B3A390" />
       </G>)}
+      <Circle cx={268} cy={79} r={14} fill={paper} strokeWidth={2.5} />
+      <Path d="M268 70V79L275 82" fill="none" strokeWidth={2} />
+      <Circle cx={268} cy={79} r={2} fill={coral} stroke="none" />
       {/* 승차홈 전광판 프레임 (목적지 표지판) */}
-      <Path d="M98 58V66M222 58V66" strokeWidth={2.2} />
+      <G transform="translate(0 -7)">
+      <Path d="M98 65V66M222 65V66" strokeWidth={2.2} />
       <Rect x={86} y={64} width={148} height={34} rx={5} fill={navy} />
       <Rect x={89} y={67} width={142} height={28} rx={3} fill="none" stroke="#6FA3D6" strokeWidth={1.1} />
+      </G>
       {/* 승차홈 번호표 (1번 홈) */}
       <Rect x={24} y={70} width={22} height={22} rx={4} fill={gold} />
       <Path d="M33 76L36 74V87M32 87H40" stroke={ink} strokeWidth={2.2} fill="none" />
@@ -99,20 +107,22 @@ function ExpressBus() {
       {/* 파노라마 측면 창문 + 전면 유리 */}
       <Path d="M14 27H174V51H14Z" fill="url(#busGlass)" />
       <Path d="M178 27H196Q201 28 205 42L207 52H178Z" fill="url(#busGlass)" />
+      {range(10).map(i => <Path key={i} d={`M${18 + i * 14} 50l-2 -10q0 -3 3 -3h3q2 0 3 4l2 9Z`} fill="#21364D" stroke="none" />)}
       {/* 유리창 기둥 및 대각선 반사 */}
       {[42, 70, 98, 126, 154].map(x => <Path key={x} d={`M${x} 27V51`} stroke={ink} strokeWidth={1.6} />)}
       <Path d="M24 28H34L22 50H15ZM80 28H92L80 50H68ZM136 28H146L134 50H124ZM184 28H193L184 50H179Z" fill="#B5E3F9" opacity={0.38} stroke="none" />
       {/* 전면 행선지 LED */}
       <Rect x={180} y={29} width={17} height={6} rx={1.5} fill="#14212E" strokeWidth={1} />
       <Path d="M183 32H194" stroke={gold} strokeWidth={2} />
-      {/* 측면 고속버스 컬러 스트라이프 */}
-      <Path d="M9 55H174L194 49H208V56L176 62H9Z" fill={coral} stroke="none" />
-      <Path d="M9 61H176L208 55V59L176 65H9Z" fill={gold} stroke="none" />
-      <Path d="M9 55H174L194 49H208" fill="none" strokeWidth={1.5} />
-      {/* 하부 수하물 칸 구분선 */}
-      {[64, 96, 128].map(x => <Path key={x} d={`M${x} 61V71`} stroke="#8C7E6B" strokeWidth={1.2} />)}
-      {/* 승하차 앞문 */}
-      <Path d="M162 27V71M175 27V71" strokeWidth={1.5} />
+      {/* 뒤에서 앞으로 흐르는 도색과 수하물 칸 */}
+      <Path d="M9 53H55C83 53 99 68 137 68H161V71H9Z" fill={coral} stroke="none" />
+      <Path d="M9 60H52C74 60 84 67 105 71H9Z" fill={navy} stroke="none" />
+      <Path d="M9 57H51C81 57 93 72 136 70" fill="none" stroke={gold} strokeWidth={2.6} />
+      <Path d="M70 54V71M98 54V71M126 54V71M82 57h5M110 57h5" stroke="#62574C" strokeWidth={1} opacity={.65} />
+      <Path d="M178 53H190L207 49V57L178 65Z" fill={coral} stroke="none" />
+      <Rect x={162} y={27} width={15} height={43} rx={2} fill={navy} strokeWidth={1.5} />
+      <Path d="M165 30H174V58L165 62Z" fill="#639BC0" stroke="none" />
+      <Path d="M166 67h7" stroke={gold} strokeWidth={1.5} />
       {/* 사이드 미러 */}
       <Path d="M201 34L212 31V41L207 41" fill="none" strokeWidth={1.8} />
       <Rect x={209} y={32} width={4} height={9} rx={1.5} fill="#2B313B" />
@@ -120,9 +130,9 @@ function ExpressBus() {
       <Rect x={201} y={60} width={7} height={6} rx={2} fill="#FFF3B8" strokeWidth={1.4} />
       <Rect x={8} y={58} width={5} height={9} rx={1.5} fill="#E63930" strokeWidth={1.4} />
       {/* 바퀴 2개 */}
-      {[46, 152].map(cx => <G key={cx}>
+      {[46, 145].map(cx => <G key={cx}>
         <Circle cx={cx} cy={73} r={12} fill="#2C2B30" />
-        <Circle cx={cx} cy={73} r={6.5} fill="#D5DCE4" />
+        <Circle cx={cx} cy={73} r={7.5} fill="#D5DCE4" />
         <Circle cx={cx} cy={73} r={2.2} fill="#5C6470" />
       </G>)}
     </G>
@@ -156,9 +166,10 @@ export default function BusScene({ sign, height }) {
   // 승차홈에서 잠시 정차한 뒤 부드럽게 가속해 오른쪽으로 출발하고, 표가 찍힌 뒤 승차홈 중앙에 온전히 대기한다.
   const startX = Math.max(-width / 2 + 114 * k, -44 * k);
   const exitX = width / 2 + 124 * k;
+  const distance = (stamp ? exitX : 0) - startX;
   const busX = step(
     [0, 0.14, 0.34, 0.58, 0.82, 1, 2],
-    [startX, startX + 3 * k, startX + 28 * k, startX + 110 * k, startX + 240 * k, stamp ? exitX : startX + 120 * k, Math.min(0, startX + 12 * k)],
+    [startX, startX, startX + distance * .06, startX + distance * .28, startX + distance * .65, startX + distance, 0],
   );
   const bounce = step([0, 0.12, 0.25, 0.45, 0.7, 1, 2], [0, 1.4 * k, 0, -1 * k, 0.8 * k, 0, 0]);
   const english = Object.hasOwn(roman, sign) ? roman[sign] : "";
@@ -169,15 +180,15 @@ export default function BusScene({ sign, height }) {
       <TerminalBackdrop />
     </Svg>
     {/* 승차홈 전광판 텍스트 */}
-    <View style={[center(-68 * k, 67 * k), { width: 136 * k, height: 28 * k, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * k }]}>
+    <View style={[center(-68 * k, 60 * k), { width: 136 * k, height: 28 * k, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 * k }]}>
       <View style={{ backgroundColor: coral, borderRadius: 3 * k, paddingHorizontal: 4 * k, paddingVertical: 1 * k }}>
         <Text style={{ color: paper, fontSize: 7.5 * k, fontWeight: "900" }}>고속</Text>
       </View>
-      <Text numberOfLines={1} style={{ fontFamily: "BlackHan", color: "#FFE082", fontSize: (sign.length < 4 ? 15 : sign.length < 6 ? 12.5 : 10) * k, lineHeight: 18 * k, paddingTop: 1 * k }}>
+      <Text numberOfLines={1} style={{ fontFamily: "BlackHan", color: "#FFE082", fontSize: (sign.length < 4 ? 17 : sign.length < 6 ? 12.5 : 10) * k, lineHeight: 18 * k, paddingTop: 1 * k }}>
         {sign}
       </Text>
       {!!english && sign.length < 5 && (
-        <Text numberOfLines={1} style={{ fontFamily: "NunitoExtraBold", fontSize: 8.5 * k, color: "#9CD4FF" }}>{english}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: "NunitoExtraBold", fontSize: 10 * k, color: "#9CD4FF" }}>{english}</Text>
       )}
     </View>
     {ready && (

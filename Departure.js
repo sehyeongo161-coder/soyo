@@ -157,6 +157,8 @@ function BrakeLights({ opacity }) {
 }
 
 // 아반떼 CN7 페이스리프트(더 뉴 아반떼, 아틀라스 화이트): 일자형 H-테일램프와 굵은 블랙 투톤 리어 범퍼가 특징이다.
+const cn7Lamp = "M26 83L44 86L32 97M44 86H196M214 83L196 86L208 97";
+
 function Cn7Car() {
   return <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
     <Defs>
@@ -190,6 +192,7 @@ function Cn7Car() {
       <Path d="M114 19L118 11Q120 9 122 11L126 19Z" fill="#2A2D34" strokeWidth={2.2}/>
       {/* 패스트백 리어 글래스 */}
       <Path d="M39 63L54 32Q57 27 65 27Q120 23 175 27Q183 27 186 32L201 63Q120 60 39 63Z" fill="url(#cn7Glass)"/>
+      <Path d="M52 60Q53 45 62 45H79Q86 45 87 60M153 60Q154 45 161 45H178Q187 45 188 60" fill="#172635" stroke="none"/>
       <Path d="M62 59L94 28H109L77 59ZM81 59L113 28H120L88 59Z" fill="#7393AD" opacity={.5} stroke="none"/>
       {/* 트렁크 리드 날카로운 수평 캐릭터 라인 */}
       <Path d="M25 75L52 70H188L215 75" fill="none" stroke="#B9C2D0" strokeWidth={2}/>
@@ -201,21 +204,18 @@ function Cn7Car() {
       {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
         <Path d="M27 127L52 121L56 127L31 133Z" fill="#E63B32" strokeWidth={1.6}/>
       </G>)}
-      {/* CN7 H-형 일자 수평 연결 LED 테일램프 */}
-      <Path d="M22 83L39 79H201L218 83L215 95L197 91H43L25 95Z" fill="#34191D" strokeWidth={2.2}/>
-      {/* 중앙 수평 라이트바 */}
-      <Path d="M34 86.5H206" stroke="#E82A2A" strokeWidth={4.5} strokeLinecap="round"/>
-      <Path d="M40 86.5H200" stroke="#FF786E" strokeWidth={1.8} strokeLinecap="round"/>
-      {/* 좌우 H-윙 사선 테일램프 */}
-      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
-        <Path d="M22 81L38 78L44 96L26 98Z" fill="#E82A2A" strokeWidth={2}/>
-        <Path d="M26 84L37 82L40 92L29 94Z" fill="#FFD9CF" stroke="none"/>
-        <Path d="M44 82L51 95" stroke="#E82A2A" strokeWidth={3.2}/>
-      </G>)}
+      {/* 트렁크 양쪽의 접힌 면과 H자 램프 */}
+      <Path d="M23 93L62 110H178L217 93L199 113H41Z" fill="#B6C2D2" stroke="none"/>
+      <Path d="M21 78L60 83H180L219 78L211 102L185 91H55L29 102Z" fill="#311C28" strokeWidth={2}/>
+      <Path d={cn7Lamp} fill="none" stroke="#F42739" strokeWidth={6}/>
+      <Path d={cn7Lamp} fill="none" stroke="#FF928A" strokeWidth={1.7}/>
+      <Path d="M92 101H148" stroke="#8491A1" strokeWidth={4} strokeDasharray="4 5"/>
       {/* 중앙 현대 엠블럼 & 번호판 */}
       <Ellipse cx={120} cy={75} rx={10} ry={4.8} fill="#D9E0EA" strokeWidth={1.5}/>
       <Path d="M115 77L118 72M122 77L125 72M117 75H123" stroke="#535D6E" strokeWidth={1.6} fill="none"/>
       <Rect x={91} y={115} width={58} height={17} rx={3} fill={white} strokeWidth={2.4}/>
+      <Path d="M95 117V130" stroke="#285C9E" strokeWidth={5}/>
+      <Path d="M103 124h9m7 0h20" stroke="#475361" strokeWidth={4}/>
     </G>
   </Svg>;
 }
@@ -223,14 +223,11 @@ function Cn7Car() {
 function Cn7BrakeLights({ opacity }) {
   return <Animated.View style={{position:"absolute",left:0,top:0,width:"100%",height:"100%",opacity}}>
     <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
-      {/* 일자형 H-라이트바 전체 발광 */}
-      <Path d="M28 86.5H212" stroke="#FF2318" strokeWidth={12} strokeLinecap="round" strokeOpacity={.35}/>
-      <Path d="M30 86.5H210" stroke="#FF3B2E" strokeWidth={5.5} strokeLinecap="round"/>
-      <Path d="M36 86.5H204" stroke="#FFF0C8" strokeWidth={2.2} strokeLinecap="round"/>
-      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
-        <Path d="M22 81L38 78L44 96L26 98Z" fill="#FF2318" stroke="#FF291D" strokeWidth={12} strokeLinejoin="round" strokeOpacity={.28}/>
-        <Path d="M26 84L37 82L40 92L29 94Z" fill="#FFF4CC"/>
-      </G>)}
+      <G fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <Path d={cn7Lamp} stroke="#FF2318" strokeWidth={16} strokeOpacity={.36}/>
+        <Path d={cn7Lamp} stroke="#FF3829" strokeWidth={8}/>
+        <Path d={cn7Lamp} stroke="#FFF2BD" strokeWidth={3}/>
+      </G>
       <Rect x={94} y={32} width={52} height={7} rx={3} fill="#FF3829" stroke="#FF2214" strokeWidth={6} strokeOpacity={.3}/>
       <Rect x={99} y={34} width={42} height={3} rx={1.5} fill="#FFE5A8"/>
     </Svg>

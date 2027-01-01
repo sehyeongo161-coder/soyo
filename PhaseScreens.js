@@ -1949,7 +1949,9 @@ export function TripForm({ values, onChange, areas, edit = false }) {
                 );
               })}
             </View>
-            {!!values.transportAuto && (
+            {values.transport === "cn7" ? (
+              <Text style={{ fontSize: 12, color: theme.inkSub }}>이 여행은 흰색 CN7을 렌트했어요.</Text>
+            ) : !!values.transportAuto && (
               <Text style={{ fontSize: 12, color: theme.inkSub }}>
                 이전 여행 기록을 바탕으로 추천했어요. 직접 바꿀 수 있어요.
               </Text>
