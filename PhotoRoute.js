@@ -239,7 +239,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
   const searching = !!query.trim();
   const showTypes = !schedule && categories.length > 1 && (available >= 450 || current !== "전체");
   const located = valid(gps);
-  const orderHint = schedule || !choices.length ? "" : located ? (count > 1 ? "위치가 있는 첫 사진에서 가까운 순" : "사진 찍은 곳에서 가까운 순") : "사진에 위치 정보가 없어 거리순으로 볼 수 없어요";
+  const orderHint = schedule || !choices.length ? "" : located ? (count > 1 ? "위치가 있는 첫 사진에서 가까운 순" : "사진 찍은 곳에서 가까운 순") : "위치 정보가 없는 사진이에요";
   const hint = [count > 1 ? `사진 ${count}장` : "", orderHint].filter(Boolean).join(", ");
   const showHint = !!hint && available >= 450;
   const chrome = (bottom ? 216 : 196) + chromeOffset + (showTypes ? 52 : 0) + (showHint ? 22 : 0);
