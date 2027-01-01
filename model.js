@@ -225,9 +225,67 @@ function resolveTripMunicipality(values) {
   return options.length ? inferMunicipality(values.name, values.province) : "";
 }
 
+const DOMESTIC_TRANSPORTS = [
+  { key: "lf", label: "LF 쏘나타" },
+  { key: "cn7", label: "흰색 CN7" },
+  { key: "bus", label: "고속버스" },
+  { key: "train", label: "기차" },
+];
+const DOMESTIC_TRANSPORT_KEYS = new Set(DOMESTIC_TRANSPORTS.map(x => x.key));
+// LF 쏘나타 이전 완료된 국내 여행의 지역별 이동 수단 순서를 기본 추천값으로 사용한다.
+// 사용자가 basic.transport를 직접 저장하면 항상 그 값을 우선한다.
+const PAST_TRIP_TRANSPORTS = {
+  보령: ["bus"],
+  광주: ["train"],
+  전주: ["bus"],
+  서울: ["bus", "bus", "bus", "bus"],
+  창원: ["bus"],
+  순천: ["train"],
+  군산: ["bus"],
+  대전: ["bus"],
+  대구: ["bus"],
+  여수: ["train", "train", "cn7"],
+};
+
+function domesticAreaName(trip) {
+  const province = String(trip?.province || "").trim();
+  const municipality = resolveTripMunicipality(trip || {});
+  if (municipality) return areaBaseName(municipality);
+  if (province && province !== "기타") return province;
+  return areaBaseName(String(trip?.name || "").trim());
+}
+
+function isDomesticLandTrip(trip) {
+  if (!trip || isOverseasTrip(trip)) return false;
+  const province = String(trip.province || "").trim();
+  if (province === "제주") return false;
+  if (resolveTripMunicipality(trip) === "울릉군") return false;
+  return true;
+}
+
+function resolveDomesticTransport(trip, allTrips) {
+  const saved = trip?.basic?.transport;
+  if (DOMESTIC_TRANSPORT_KEYS.has(saved)) return { value: saved, auto: false };
+  if (!isDomesticLandTrip(trip) || !isTripCompleted(trip)) return { value: "lf", auto: false };
+  const area = domesticAreaName(trip);
+  const plan = Object.hasOwn(PAST_TRIP_TRANSPORTS, area) ? PAST_TRIP_TRANSPORTS[area] : null;
+  if (!plan) return { value: "lf", auto: false };
+  if (Array.isArray(allTrips) && allTrips.length) {
+    const sameCity = allTrips
+      .filter(t => t && isDomesticLandTrip(t) && isTripCompleted(t) && domesticAreaName(t) === area)
+      .sort((a, b) => String(a.basic?.travelDate || "9999").localeCompare(String(b.basic?.travelDate || "9999"))
+        || String(a.id || "").localeCompare(String(b.id || "")));
+    const idx = sameCity.findIndex(t => (trip.id && t.id === trip.id) || t === trip);
+    const picked = idx >= 0 ? plan[idx] : plan[0];
+    return picked ? { value: picked, auto: true } : { value: "lf", auto: false };
+  }
+  return { value: plan[0], auto: true };
+}
+
 // 편집 중 들어온 사진과 일정은 유지하고 폼에서 입력한 필드만 갱신한다.
 function tripFormPatch(current, values) {
   const { province, scope = "domestic", departure, status } = values;
+  const municipality = resolveTripMunicipality(values);
   const basic = {
     ...current.basic, travelDate: values.date, departure, status,
     budget: Number(values.budget), people: Number(values.people),
@@ -237,7 +295,12 @@ function tripFormPatch(current, values) {
   } else {
     delete basic.jejuTransport;
   }
-  const next = { name: values.name.trim(), province, scope, municipality: resolveTripMunicipality(values), basic };
+  if (scope !== "overseas" && province !== "제주" && municipality !== "울릉군") {
+    if (DOMESTIC_TRANSPORT_KEYS.has(values.transport)) basic.transport = values.transport;
+  } else {
+    delete basic.transport;
+  }
+  const next = { name: values.name.trim(), province, scope, municipality, basic };
   if (tripCurrency(current)?.code !== tripCurrency(next)?.code) {
     delete basic.exchangeRate;
     delete basic.exchangeRateCurrency;
@@ -246,7 +309,7 @@ function tripFormPatch(current, values) {
 }
 
 // 이동 수단과 국내·해외 분류는 별도로 판단한다.
-function roadScene(trip) {
+function roadScene(trip, allTrips) {
   const province = String(trip?.province || "").trim();
   if (isOverseasTrip(trip)) {
     const japanCity = japan.japanDestination(trip);
@@ -258,13 +321,18 @@ function roadScene(trip) {
   if (province === "제주") return { kind: trip.basic?.jejuTransport === "flight" ? "flight" : "ferry", sign: "제주" };
   if (municipality === "울릉군") return { kind: "ferry", sign: "울릉" };
   const area = municipality ? areaBaseName(municipality) : province !== "기타" ? province : "";
-  return { kind: "tollgate", sign: area || String(trip?.name || "").trim() };
+  const sign = area || String(trip?.name || "").trim();
+  const { value: transport } = resolveDomesticTransport(trip, allTrips);
+  if (transport === "bus") return { kind: "bus", sign };
+  if (transport === "train") return { kind: "train", sign };
+  if (transport === "cn7") return { kind: "tollgate", vehicle: "cn7", sign };
+  return { kind: "tollgate", sign };
 }
 
 // 표에만 실제 출도착지를 사용한다. 배경 표지판은 여행 지역을 유지한다.
 function ticketRoute(trip, scene = roadScene(trip)) {
   const fallback = { from: String(trip?.basic?.departure || "").trim(), to: scene.sign };
-  if (scene.kind === "tollgate") return fallback;
+  if (scene.kind !== "flight" && scene.kind !== "ferry") return fallback;
   const flight = scene.kind === "flight";
   const suffix = flight
     ? /\s*(?:국제\s*|국내\s*)?공항(?:\s*(?:제?\d+\s*여객)?터미널.*|\s*\(.*\))?$/i
@@ -777,4 +845,4 @@ function candidatePins(trip) {
     .map(c => ({id:c.savedPlaceKey,p:c.position,title:c.name,type:c.type}));
 }
 
-module.exports = { checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
+module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };

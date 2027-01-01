@@ -5,12 +5,13 @@ import { reducedMotion } from "./motion";
 
 const ink = "#382D28", white = "#FFFEFA", gold = "#FFCA37", mint = "#68D3B4";
 const outline = { stroke: ink, strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" };
-const roman = {
+export const roman = {
   구례:"Gurye", 하동:"Hadong", 곡성:"Gokseong", 무주:"Muju", 진안:"Jinan", 순창:"Sunchang", 남원:"Namwon",
   서울:"Seoul", 부산:"Busan", 대구:"Daegu", 대전:"Daejeon", 광주:"Gwangju", 울산:"Ulsan", 인천:"Incheon",
   세종:"Sejong", 전주:"Jeonju", 여수:"Yeosu", 순천:"Suncheon", 광양:"Gwangyang", 목포:"Mokpo", 담양:"Damyang",
   강릉:"Gangneung", 속초:"Sokcho", 경주:"Gyeongju", 포항:"Pohang", 춘천:"Chuncheon", 양양:"Yangyang",
   수원:"Suwon", 가평:"Gapyeong", 대천:"Daecheon", 보령:"Boryeong", 군산:"Gunsan", 익산:"Iksan", 완주:"Wanju",
+  창원:"Changwon", 통영:"Tongyeong", 거제:"Geoje", 안동:"Andong", 제천:"Jecheon",
   경기:"Gyeonggi", 강원:"Gangwon", 충북:"Chungbuk", 충남:"Chungnam", 전북:"Jeonbuk", 전남:"Jeonnam", 경북:"Gyeongbuk", 경남:"Gyeongnam",
 };
 const range = n => Array.from({length:n}, (_,i)=>i);
@@ -155,6 +156,87 @@ function BrakeLights({ opacity }) {
   </Animated.View>;
 }
 
+// 아반떼 CN7 페이스리프트(더 뉴 아반떼, 아틀라스 화이트): 일자형 H-테일램프와 굵은 블랙 투톤 리어 범퍼가 특징이다.
+function Cn7Car() {
+  return <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
+    <Defs>
+      <LinearGradient id="cn7White" x1="0%" y1="0%" x2="0%" y2="100%">
+        <Stop offset="0" stopColor="#FFFFFF"/>
+        <Stop offset=".26" stopColor="#F4F6FA"/>
+        <Stop offset=".52" stopColor="#E4E9F1"/>
+        <Stop offset=".74" stopColor="#FAFBFD"/>
+        <Stop offset="1" stopColor="#CFD6E2"/>
+      </LinearGradient>
+      <LinearGradient id="cn7Glass" x1="0%" y1="0%" x2="0%" y2="100%">
+        <Stop offset="0" stopColor="#2E3F54"/>
+        <Stop offset="1" stopColor="#465E76"/>
+      </LinearGradient>
+    </Defs>
+    <Ellipse cx={120} cy={179} rx={113} ry={10} fill={ink} opacity={.4}/>
+    <G {...outline} strokeWidth={3}>
+      {/* 뒷바퀴 */}
+      {[17,187].map(x=><G key={x}>
+        <Rect x={x} y={144} width={36} height={37} rx={8} fill="#262529"/>
+        <Path d={`M${x+10} 158v19m13-19v19`} stroke="#434248" strokeWidth={2}/>
+      </G>)}
+      {/* 날렵한 사이드미러 */}
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d="M27 77L11 73Q4 70 8 62Q11 56 26 58Q32 59 33 69Z" fill="#F4F6FA"/>
+        <Path d="M26 72L13 69Q9 68 11 63Q13 60 25 61Z" fill="#8AA8BA" stroke="none"/>
+      </G>)}
+      {/* 아틀라스 화이트 와이드·로우 패스트백 바디 */}
+      <Path d="M14 142Q13 116 20 82Q23 72 34 62L50 28Q55 19 68 18Q120 13 172 18Q185 19 190 28L206 62Q217 72 220 82Q227 116 226 142Q223 158 214 159H26Q17 158 14 142Z" fill="url(#cn7White)"/>
+      {/* 블랙 루프 샤크핀 안테나 */}
+      <Path d="M114 19L118 11Q120 9 122 11L126 19Z" fill="#2A2D34" strokeWidth={2.2}/>
+      {/* 패스트백 리어 글래스 */}
+      <Path d="M39 63L54 32Q57 27 65 27Q120 23 175 27Q183 27 186 32L201 63Q120 60 39 63Z" fill="url(#cn7Glass)"/>
+      <Path d="M62 59L94 28H109L77 59ZM81 59L113 28H120L88 59Z" fill="#7393AD" opacity={.5} stroke="none"/>
+      {/* 트렁크 리드 날카로운 수평 캐릭터 라인 */}
+      <Path d="M25 75L52 70H188L215 75" fill="none" stroke="#B9C2D0" strokeWidth={2}/>
+      {/* CN7 페리 시그니처: 굵은 블랙 투톤 리어 범퍼 & 실버 스키드 가니시 */}
+      <Path d="M18 124L40 112H200L222 124Q224 142 221 151Q219 159 211 159H29Q21 159 19 151Q16 142 18 124Z" fill="#272A31"/>
+      <Path d="M32 149L44 139H196L208 149L201 157H39Z" fill="#3B3F49" strokeWidth={2}/>
+      <Path d="M48 153H192" stroke="#D5DCE6" strokeWidth={3.5}/>
+      {/* 하단 반사등 & 사이드 에어커튼 슬릿 */}
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d="M27 127L52 121L56 127L31 133Z" fill="#E63B32" strokeWidth={1.6}/>
+      </G>)}
+      {/* CN7 H-형 일자 수평 연결 LED 테일램프 */}
+      <Path d="M22 83L39 79H201L218 83L215 95L197 91H43L25 95Z" fill="#34191D" strokeWidth={2.2}/>
+      {/* 중앙 수평 라이트바 */}
+      <Path d="M34 86.5H206" stroke="#E82A2A" strokeWidth={4.5} strokeLinecap="round"/>
+      <Path d="M40 86.5H200" stroke="#FF786E" strokeWidth={1.8} strokeLinecap="round"/>
+      {/* 좌우 H-윙 사선 테일램프 */}
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d="M22 81L38 78L44 96L26 98Z" fill="#E82A2A" strokeWidth={2}/>
+        <Path d="M26 84L37 82L40 92L29 94Z" fill="#FFD9CF" stroke="none"/>
+        <Path d="M44 82L51 95" stroke="#E82A2A" strokeWidth={3.2}/>
+      </G>)}
+      {/* 중앙 현대 엠블럼 & 번호판 */}
+      <Ellipse cx={120} cy={75} rx={10} ry={4.8} fill="#D9E0EA" strokeWidth={1.5}/>
+      <Path d="M115 77L118 72M122 77L125 72M117 75H123" stroke="#535D6E" strokeWidth={1.6} fill="none"/>
+      <Rect x={91} y={115} width={58} height={17} rx={3} fill={white} strokeWidth={2.4}/>
+    </G>
+  </Svg>;
+}
+
+function Cn7BrakeLights({ opacity }) {
+  return <Animated.View style={{position:"absolute",left:0,top:0,width:"100%",height:"100%",opacity}}>
+    <Svg width="100%" height="100%" viewBox="0 0 240 192" preserveAspectRatio="none">
+      {/* 일자형 H-라이트바 전체 발광 */}
+      <Path d="M28 86.5H212" stroke="#FF2318" strokeWidth={12} strokeLinecap="round" strokeOpacity={.35}/>
+      <Path d="M30 86.5H210" stroke="#FF3B2E" strokeWidth={5.5} strokeLinecap="round"/>
+      <Path d="M36 86.5H204" stroke="#FFF0C8" strokeWidth={2.2} strokeLinecap="round"/>
+      {[false,true].map(right=><G key={String(right)} transform={right?"translate(240 0) scale(-1 1)":"translate(0 0)"}>
+        <Path d="M22 81L38 78L44 96L26 98Z" fill="#FF2318" stroke="#FF291D" strokeWidth={12} strokeLinejoin="round" strokeOpacity={.28}/>
+        <Path d="M26 84L37 82L40 92L29 94Z" fill="#FFF4CC"/>
+      </G>)}
+      <Rect x={94} y={32} width={52} height={7} rx={3} fill="#FF3829" stroke="#FF2214" strokeWidth={6} strokeOpacity={.3}/>
+      <Rect x={99} y={34} width={42} height={3} rx={1.5} fill="#FFE5A8"/>
+    </Svg>
+  </Animated.View>;
+}
+
 function Airport() {
   return <>
     <Rect x={-340} y={124} width={1000} height={56} fill="#9BC752"/>
@@ -257,7 +339,7 @@ function Airliner() {
 // in the centre on wide cards and extend the landscape to the edges.
 export const TravelPassContext = React.createContext(null);
 
-export function Departure({ flight, sign, height }) {
+export function Departure({ flight, vehicle = "lf", sign, height }) {
   const {onPassed, stamp, vehicleOpacity = 1} = React.useContext(TravelPassContext) || {};
   const [width,setWidth] = useState(0);
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
@@ -315,8 +397,13 @@ export function Departure({ flight, sign, height }) {
         {translateY:step(driveTimes,drive.map(f=>f.top*k))},
         {scale:step(driveTimes,driveScale)},
       ]}]}>
-        <Car/>
-        <BrakeLights opacity={step([0,.18,.22,BRAKE_RELEASE-.05,BRAKE_RELEASE,1],[0,0,1,1,0,0])}/>
+        {vehicle === "cn7" ? <>
+          <Cn7Car/>
+          <Cn7BrakeLights opacity={step([0,.18,.22,BRAKE_RELEASE-.05,BRAKE_RELEASE,1],[0,0,1,1,0,0])}/>
+        </> : <>
+          <Car/>
+          <BrakeLights opacity={step([0,.18,.22,BRAKE_RELEASE-.05,BRAKE_RELEASE,1],[0,0,1,1,0,0])}/>
+        </>}
       </Animated.View>
     </>}
   </View>;

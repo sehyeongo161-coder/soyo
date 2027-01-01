@@ -108,7 +108,7 @@ function NativeChevronToggle({ open, size = 18, color = theme.inkSub }) {
 
 const ChevronToggle = web ? WebChevronToggle : NativeChevronToggle;
 
-const { visitTripId, isVisitTrip, offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
+const { DOMESTIC_TRANSPORTS, resolveTripMunicipality, visitTripId, isVisitTrip, offset, isTripCompleted, total, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, OVERSEAS_AREAS, isOverseasTrip, tripCurrency, krwToForeign, formatForeignMoney, formatRateLabel } = require("./model");
 
 const { footprintIndex, regionGroupOf } = require("./footprints");
 const money = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
@@ -633,7 +633,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, select,
       {isWide && <TossButton solid small title="새 여행" icon="plus" onPress={() => addForScope(selectedProvince || undefined)}/>}
     </View>
     <PageIn trigger={resumeTrip?.id || "empty"} skipFirst>
-      <TravelPass overseas={isOverseas} small={width < 380} trip={resumeTrip} metrics={resume}
+      <TravelPass overseas={isOverseas} small={width < 380} trip={resumeTrip} trips={trips} metrics={resume}
         onPress={() => resumeTrip ? select(resumeTrip) : addForScope()}/>
     </PageIn>
   </>;
@@ -1880,6 +1880,44 @@ export function TripForm({ values, onChange, areas, edit = false }) {
               value={values.jejuTransport === "flight" ? "비행기" : "배"}
               onChange={label => setField({ jejuTransport: label === "비행기" ? "flight" : "ferry" })}
             />
+          </View>
+        )}
+        {!isOverseas && values.province !== "제주" && resolveTripMunicipality(values) !== "울릉군" && (
+          <View style={{ gap: 8 }}>
+            <Text style={labelStyle}>어떻게 가나요?</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {DOMESTIC_TRANSPORTS.map((item) => {
+                const active = (values.transport || "lf") === item.key;
+                return (
+                  <TossPressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`이동 수단 ${item.label}`}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setField({ transport: item.key, transportAuto: false })}
+                    hoverBg={active ? "#113E3B" : "#EDDEBD"}
+                    style={{
+                      paddingHorizontal: 13,
+                      paddingVertical: 8,
+                      minHeight: 40,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 99,
+                      backgroundColor: active ? theme.greenDark : theme.inputBg,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#FFFFFF" : theme.inkSub }}>
+                      {item.label}
+                    </Text>
+                  </TossPressable>
+                );
+              })}
+            </View>
+            {!!values.transportAuto && (
+              <Text style={{ fontSize: 12, color: theme.inkSub }}>
+                이전 여행 기록을 바탕으로 추천했어요. 직접 바꿀 수 있어요.
+              </Text>
+            )}
           </View>
         )}
         {isJapan && <JapanPicker value={citySelected} onSelect={chooseCity} initiallyOpen={!edit && !citySelected}/>}

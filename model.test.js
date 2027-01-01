@@ -480,6 +480,64 @@ test("대표 여행 장면은 지명 표지판의 톨게이트이고 섬은 뱃�
   assert.deepEqual(roadScene({ name: "괌", scope: "overseas", province: "" }), flight("괌"));
 });
 
+test("국내 육지 이동 수단은 직접 선택한 값을 우선하고, 완료된 과거 여행은 지역·순서에 맞춰 추천한다", () => {
+  const { roadScene, resolveDomesticTransport, tripFormPatch, ticketRoute } = require("./model");
+  const past = (id, name, province, municipality, travelDate, extra = {}) => ({
+    id, name, province, municipality, days: [{ items: [] }],
+    basic: { travelDate, departure: "전주", status: "완료", ...extra },
+  });
+  const history = [
+    past("t1", "보령", "충남", "보령시", "2023-05-01"),
+    past("t2", "광주", "광주", "", "2023-06-01"),
+    past("t3", "여수 1", "전남", "여수시", "2023-07-01"),
+    past("t4", "전주", "전북", "전주시", "2023-08-01"),
+    past("t5", "서울 1", "서울", "", "2023-09-01"),
+    past("t6", "서울 2", "서울", "", "2023-10-01"),
+    past("t7", "창원", "경남", "창원시", "2023-11-01"),
+    past("t8", "순천", "전남", "순천시", "2023-12-01"),
+    past("t9", "군산", "전북", "군산시", "2024-01-01"),
+    past("t10", "대전", "대전", "", "2024-02-01"),
+    past("t11", "서울 3", "서울", "", "2024-03-01"),
+    past("t12", "여수 2", "전남", "여수시", "2024-04-01"),
+    past("t13", "대구", "대구", "", "2024-05-01"),
+    past("t14", "서울 4", "서울", "", "2024-06-01"),
+    past("t15", "여수 3", "전남", "여수시", "2024-07-01"),
+    past("t16", "서울 5", "서울", "", "2025-05-01"),
+    past("t17", "여수 4", "전남", "여수시", "2025-06-01"),
+  ];
+  assert.deepEqual(roadScene(history[0], history), { kind: "bus", sign: "보령" });
+  assert.deepEqual(roadScene(history[1], history), { kind: "train", sign: "광주" });
+  assert.deepEqual(roadScene(history[2], history), { kind: "train", sign: "여수" });
+  assert.deepEqual(roadScene(history[3], history), { kind: "bus", sign: "전주" });
+  assert.deepEqual(roadScene(history[4], history), { kind: "bus", sign: "서울" });
+  assert.deepEqual(roadScene(history[5], history), { kind: "bus", sign: "서울" });
+  assert.deepEqual(roadScene(history[6], history), { kind: "bus", sign: "창원" });
+  assert.deepEqual(roadScene(history[7], history), { kind: "train", sign: "순천" });
+  assert.deepEqual(roadScene(history[8], history), { kind: "bus", sign: "군산" });
+  assert.deepEqual(roadScene(history[9], history), { kind: "bus", sign: "대전" });
+  assert.deepEqual(roadScene(history[10], history), { kind: "bus", sign: "서울" });
+  assert.deepEqual(roadScene(history[11], history), { kind: "train", sign: "여수" });
+  assert.deepEqual(roadScene(history[12], history), { kind: "bus", sign: "대구" });
+  assert.deepEqual(roadScene(history[13], history), { kind: "bus", sign: "서울" });
+  assert.deepEqual(roadScene(history[14], history), { kind: "tollgate", vehicle: "cn7", sign: "여수" });
+  // 그 이후 완료 여행과 예정 여행은 LF 쏘나타가 기본이다.
+  assert.deepEqual(roadScene(history[15], history), { kind: "tollgate", sign: "서울" });
+  assert.deepEqual(roadScene(history[16], history), { kind: "tollgate", sign: "여수" });
+  assert.deepEqual(roadScene({ name: "서울", province: "서울", basic: { status: "계획 중" } }, history), { kind: "tollgate", sign: "서울" });
+  // 직접 저장한 값은 추천보다 우선한다.
+  const forcedLf = past("t1", "보령", "충남", "보령시", "2023-05-01", { transport: "lf" });
+  assert.deepEqual(resolveDomesticTransport(forcedLf, history), { value: "lf", auto: false });
+  assert.deepEqual(roadScene(forcedLf, history), { kind: "tollgate", sign: "보령" });
+  // 폼 저장 시 국내 육지 여행은 transport를 보관하고 제주·해외로 바꾸면 정리한다.
+  const base = create("여수", "전남", 2, "여수시");
+  const asCn7 = tripFormPatch(base, { name: "여수", province: "전남", municipality: "여수시", scope: "domestic", date: "2024-07-01", departure: "전주", status: "완료", budget: "0", people: "2", transport: "cn7" });
+  assert.equal(asCn7.basic.transport, "cn7");
+  const toJeju = tripFormPatch({ ...base, ...asCn7 }, { name: "제주", province: "제주", municipality: "제주시", scope: "domestic", date: "2024-07-01", departure: "전주", status: "완료", budget: "0", people: "2", jejuTransport: "flight", transport: "cn7" });
+  assert.equal(toJeju.basic.transport, undefined);
+  assert.deepEqual(ticketRoute(history[0], roadScene(history[0], history)), { from: "전주", to: "보령" });
+  assert.deepEqual(ticketRoute(history[2], roadScene(history[2], history)), { from: "전주", to: "여수" });
+});
+
 const dayIds = days => days.map(d => d.items.map(x => x.id));
 test("일정을 다른 날로 옮겨도 번호와 기록, 장소 연결, 두 날의 직접 정한 순서를 유지한다", () => {
   const { updateItineraryItem } = require("./model");

@@ -45,6 +45,7 @@ const {
   findVisitTrip,
   reorderDay,
   resolveTripMunicipality,
+  resolveDomesticTransport,
   tripFormPatch,
   isOverseasTrip,
   tripCurrency,
@@ -850,8 +851,11 @@ function Planner() {
   function trip(edit = false, name = "", province = "", scope = "domestic") {
     const targetScope = edit ? (isOverseasTrip(t) ? "overseas" : "domestic") : scope;
     const targetProvince = province || (targetScope === "overseas" ? "일본" : "전남");
+    const resolvedTransport = edit ? resolveDomesticTransport(t, all) : { value: "lf", auto: false };
     open(edit ? "여행 수정" : "새 여행", [["trip"]], edit ? {
       ...b,
+      transport: resolvedTransport.value,
+      transportAuto: resolvedTransport.auto,
       name: t.name,
       province: t.province,
       municipality: resolveTripMunicipality({ ...t, scope: targetScope }),
@@ -865,6 +869,8 @@ function Planner() {
       province: targetProvince,
       municipality: resolveTripMunicipality({ name, province: targetProvince, scope: targetScope }),
       scope: targetScope,
+      transport: "lf",
+      transportAuto: false,
       date: "",
       count: "2",
       budget: "0",
