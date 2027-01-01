@@ -1521,9 +1521,9 @@ function Planner({ waitingFonts }) {
     }
     return null;
   })();
-  // 해외 장소 정보 창의 구글 사진. 우리 사진이 없는 곳만 자동으로 편다.
+  // 장소 정보 창에서 우리 사진이 없을 때만 구글 사진을 자동으로 편다.
   const googlePhoto = (() => {
-    if (!resolvedPlaceInfo || !isOverseasTrip(t)) return {};
+    if (!resolvedPlaceInfo) return {};
     const { data: info, kind } = resolvedPlaceInfo;
     const saved = places.find(x => x.savedPlaceKey === info.savedPlaceKey);
     const known = saved && { ...info, googlePlace: saved.googlePlace };
@@ -1544,7 +1544,8 @@ function Planner({ waitingFonts }) {
       photoRecords.current.push({ tripId, savedPlaceKey, googlePlace, use });
       flushPhotoRecords();
     };
-    return { autoPhoto: !hasPhoto, photoPlace: place, photoState: data, onPhotoData: record };
+    const privateHome = !isOverseasTrip(t) && (info.type === "집" || saved?.type === "집");
+    return { autoPhoto: !hasPhoto && !privateHome, photoPlace: place, photoState: data, onPhotoData: record };
   })();
   // 발자취 방문 기록을 일반 여행과 똑같이 열거나 대표 여행으로 승격한다.
   const openVisitTrip = (cityId, visit, initialMode) => {

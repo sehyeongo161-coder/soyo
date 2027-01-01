@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import Constants from "expo-constants";
 import {
   AccessibilityInfo,
   Keyboard,
@@ -15,6 +16,13 @@ import { reducedMotion, Sheet } from "./motion";
 import GooglePhoto, { useGooglePhoto } from "./GooglePhoto";
 
 const { placeSearchProvider } = require("./model");
+const { naverDirections } = require("./mapRegion");
+
+function iosNaver(trip) {
+  if (placeSearchProvider(trip) !== "naver") return false;
+  return Platform.OS === "ios" || (Platform.OS === "web" && typeof navigator !== "undefined" &&
+    /iPhone|iPad|iPod/i.test(navigator.userAgent));
+}
 
 function latLngToMercator(lat, lng) {
   const x = (lng * 20037508.34) / 180;
@@ -35,7 +43,7 @@ function buildDirectionUrl(trip, place, isDesktop, currentPos) {
   if (isGoogle) {
     const dest = pos ? `${pos[0]},${pos[1]}` : encoded;
     const origin = currentPos ? `&origin=${currentPos[0]},${currentPos[1]}` : "";
-    return `https://www.google.com/maps/dir/?api=1${origin}&destination=${dest}`;
+    return `https://www.google.com/maps/dir/?api=1${origin}&destination=${dest}&travelmode=walking`;
   }
 
   if (isDesktop) {
@@ -48,11 +56,12 @@ function buildDirectionUrl(trip, place, isDesktop, currentPos) {
     if (pos) {
       const m = latLngToMercator(pos[0], pos[1]);
       const endPart = `${m.x},${m.y},${encodeURIComponent(name || query)},`;
-      return `https://map.naver.com/p/directions/${startPart}/${endPart}/-/transit`;
+      return `https://map.naver.com/p/directions/${startPart}/${endPart}/-/car`;
     }
-    return `https://map.naver.com/p/directions/${startPart}/-/-/transit?search=${encoded}`;
+    return `https://map.naver.com/p/directions/${startPart}/-/-/car?search=${encoded}`;
   }
 
+  // 네이버 모바일 웹의 pathType은 0이 자동차, 1이 대중교통이다.
   const params = ["menu=route", "pathType=0", "showMap=true"];
   if (currentPos) {
     params.push(`sname=${encodeURIComponent("내 위치")}`);
@@ -107,7 +116,7 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
       ? `https://search.naver.com/search.naver?ssc=tab.blog.all&sm=tab_jum&query=${encodedReview}`
       : `https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query=${encodedReview}`;
 
-  // 구글 장소 콘텐츠는 네이버 지도와 함께 쓸 수 없어 국내는 이미지 검색 링크만 연다.
+  // 사진이 없거나 조회에 실패했을 때 사용할 외부 검색 링크.
   const imageUrl = `https://www.google.com/search?udm=2&q=${encodeURIComponent([isGoogle ? trip?.name : regionHint, name].filter(Boolean).join(" "))}`;
 
   return {
@@ -129,8 +138,7 @@ function openUrl(url) {
   Linking.openURL(url).catch(() => {});
 }
 
-// 장소 팝업과 다음 일정 카드가 함께 쓴다.
-export function openDirections(trip, place, isDesktop, currentPos, onPosition) {
+function openWebDirections(trip, place, isDesktop, currentPos, onPosition) {
   if (
     !currentPos &&
     Platform.OS === "web" &&
@@ -171,6 +179,62 @@ export function openDirections(trip, place, isDesktop, currentPos, onPosition) {
   openUrl(buildDirectionUrl(trip, place, isDesktop, currentPos));
 }
 
+// 장소 팝업과 다음 일정 카드에서 동일한 방식으로 앱을 호출한다.
+export function useDirections(trip, place, isDesktop, currentPos, onPosition) {
+  const [fallbackFor, setFallbackFor] = useState(null);
+  const stop = useRef(null);
+  const placeId = place?.id;
+  useEffect(() => () => stop.current?.(), [trip?.id, placeId]);
+
+  const open = () => {
+    if (!iosNaver(trip)) return openWebDirections(trip, place, isDesktop, currentPos, onPosition);
+    const web = Platform.OS === "web";
+    const appName = web ? window.location.origin + window.location.pathname :
+      Constants.expoConfig?.ios?.bundleIdentifier || (Constants.executionEnvironment === "storeClient" ? "host.exp.Exponent" : "");
+    const url = naverDirections(trip, place, appName);
+    if (!url) return openWebDirections(trip, place, false, currentPos, onPosition);
+
+    stop.current?.();
+    setFallbackFor(null);
+    let active = true;
+    let timer;
+    const cancel = () => {
+      active = false;
+      clearTimeout(timer);
+      if (web) {
+        window.removeEventListener("pagehide", cancel);
+        document.removeEventListener("visibilitychange", checkHidden);
+      }
+    };
+    const checkHidden = () => { if (document.hidden) cancel(); };
+    const failed = () => {
+      if (active) setFallbackFor(placeId);
+      cancel();
+    };
+    stop.current = cancel;
+    if (!web) {
+      Linking.openURL(url).catch(failed);
+      return;
+    }
+    // 사용자 탭 안에서 즉시 실행한다. 웹에서는 설치 여부를 알 수 없어 강제로 다른 페이지로 보내지 않는다.
+    window.addEventListener("pagehide", cancel);
+    document.addEventListener("visibilitychange", checkHidden);
+    timer = setTimeout(failed, 1800);
+    try { window.location.assign(url); } catch { failed(); }
+  };
+
+  const fallback = fallbackFor !== null && fallbackFor === placeId && (
+    <View style={{ backgroundColor: theme.surfaceTint, borderRadius: 12, padding: 10, gap: 6 }}>
+      <Text style={{ fontSize: 13, color: theme.inkSub }}>네이버 지도 앱이 열리지 않나요?</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <TossButton small title="웹 길찾기" onPress={() => openUrl(buildDirectionUrl(trip, place, false, null))} style={{ flex: 1 }} />
+        <TossButton small title="앱 설치" onPress={() => openUrl("https://apps.apple.com/kr/app/id311867728")} style={{ flex: 1 }} />
+      </View>
+    </View>
+  );
+  return { open, fallback };
+}
+
 export default function PlaceInfoPopup({
   visible,
   swap,
@@ -196,7 +260,7 @@ export default function PlaceInfoPopup({
   const [editingMemo, setEditingMemo] = useState(false);
   const [currentPos, setCurrentPos] = useState(null);
   const memoScroll = useRef(null);
-  // null이면 아직 누르지 않은 상태. 이때는 우리 사진이 없는 해외 장소만 자동으로 편다.
+  // null이면 자동 표시 설정을 따르고, 직접 펼치거나 접은 뒤에는 그 선택을 유지한다.
   const [photoOpen, setPhotoOpen] = useState(null);
   const auto = photoOpen === null && !!autoPhoto;
   const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
@@ -204,6 +268,7 @@ export default function PlaceInfoPopup({
   });
 
   const data = target?.data || null;
+  const directions = useDirections(trip, data, isDesktop, currentPos, setCurrentPos);
   const isItem = target?.kind === "item";
   const memoText =
     typeof data?.memo === "string"
@@ -224,9 +289,10 @@ export default function PlaceInfoPopup({
     };
   }, [visible, editingMemo, isDesktop, webKeyboardInset]);
 
-  // 팝업이 열릴 때 미리 현재 위치를 확보해 길찾기 클릭 시 팝업 차단 없이 출발지를 자동 입력한다.
+  // 아이폰의 국내 길찾기는 네이버 지도 앱에서 출발지를 정한다.
+  const useAppLocation = iosNaver(trip);
   useEffect(() => {
-    if (!visible || Platform.OS !== "web" || typeof navigator === "undefined" || !navigator.geolocation) return;
+    if (!visible || useAppLocation || Platform.OS !== "web" || typeof navigator === "undefined" || !navigator.geolocation) return;
     let active = true;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -240,7 +306,7 @@ export default function PlaceInfoPopup({
     return () => {
       active = false;
     };
-  }, [visible]);
+  }, [visible, useAppLocation]);
 
   if (!data) return null;
 
@@ -300,7 +366,7 @@ export default function PlaceInfoPopup({
       key: "dir",
       label: "길찾기",
       icon: "navigation",
-      onPress: () => openDirections(trip, data, isDesktop, currentPos, setCurrentPos),
+      onPress: directions.open,
     },
     ...(reviewUrl
       ? [
@@ -316,8 +382,8 @@ export default function PlaceInfoPopup({
       key: "gphoto",
       label: "구글 사진",
       icon: "image",
-      state: isGoogle ? { expanded: photoShown } : undefined,
-      onPress: () => (isGoogle ? setPhotoOpen(!photoShown) : openUrl(imageUrl)),
+      state: { expanded: photoShown },
+      onPress: () => setPhotoOpen(!photoShown),
     },
     ...(hasPin && onFocusMap
       ? [
@@ -358,7 +424,12 @@ export default function PlaceInfoPopup({
       dismissLabel="장소 정보 닫기"
       bottom={!isDesktop}
       keyboard={isDesktop || Platform.OS === "web" ? null : Platform.OS === "ios" ? "padding" : "height"}
-      containerStyle={{ padding: isDesktop ? 24 : 0, paddingBottom: isDesktop ? 24 : webKeyboardInset }}
+      containerStyle={{
+        padding: isDesktop ? 24 : 0,
+        paddingBottom: isDesktop ? 24 : webKeyboardInset,
+        // 국내 사진은 지도와 분리된 불투명한 상세 화면에서만 보여 준다.
+        ...(!isGoogle && photoShown ? { backgroundColor: theme.bg } : {}),
+      }}
       panelStyle={{
         width: "100%",
         maxWidth: isDesktop ? 460 : 540,
@@ -498,7 +569,8 @@ export default function PlaceInfoPopup({
               ))}
             </View>
 
-            {isGoogle && photoShown && (
+            {directions.fallback}
+            {photoShown && (
               <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} searchUrl={imageUrl} openUrl={openUrl} />
             )}
 

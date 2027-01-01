@@ -165,7 +165,7 @@ export function useGooglePhoto({ trip, place, open, auto, visible, state, onData
   };
 }
 
-// 해외 장소의 구글 사진 1장.
+// 장소 정보에서 보여 줄 구글 사진 1장.
 export default function GooglePhoto({ result, used, onImageError, searchUrl, openUrl }) {
   if (!result || result.status === "loading")
     return (

@@ -1,5 +1,5 @@
 const {isOverseasTrip}=require("./model");
-const {valid}=require("./route");
+const {valid,locationOf}=require("./route");
 function centerFor(trip,stops,centers){
  if(valid(stops?.[0]?.p))return stops[0].p;
  const city=Object.keys(centers).sort((a,b)=>b.length-a.length).find(k=>
@@ -9,4 +9,19 @@ function centerFor(trip,stops,centers){
 function mapLink(trip,query){
  return (isOverseasTrip(trip)?"https://www.google.com/maps/search/?api=1&query=":"https://map.naver.com/p/search/")+encodeURIComponent(query);
 }
-module.exports={centerFor,mapLink};
+// iOS 네이버 지도의 자동차 내비게이션. 출발지는 앱에서 현재 위치를 사용한다.
+function naverDirections(trip, place, appName) {
+ if (!trip || !place || !appName || isOverseasTrip(trip)) return null;
+ const name = (place.place || place.name || "").trim();
+ const address = (place.address || "").trim();
+ const pos = locationOf(trip, place);
+ const app = encodeURIComponent(appName);
+ if (valid(pos) && pos[0] >= 31.43 && pos[0] <= 44.35 && pos[1] >= 122.37 && pos[1] <= 132) {
+   const label = name || address;
+   return `nmap://navigation?dlat=${pos[0]}&dlng=${pos[1]}` +
+     (label ? "&dname=" + encodeURIComponent(label) : "") + "&appname=" + app;
+ }
+ const query = [name, address].filter(Boolean).join(" ");
+ return query ? "nmap://search?query=" + encodeURIComponent(query) + "&appname=" + app : null;
+}
+module.exports={centerFor,mapLink,naverDirections};

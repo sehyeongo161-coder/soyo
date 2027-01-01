@@ -295,6 +295,37 @@ test("empty Google coordinates never introduce a zero location bias",async()=>{
   assert.equal(!!request.locationBias,coords==='lat=0&lng=0');
  }
 });
+test("NAVER iOS car navigation passes only the destination, with Korean names safely encoded",()=>{
+ const {naverDirections}=require("./mapRegion");
+ const app="https://example.org/soyo/trip", name="전주 & 한옥마을 #1";
+ const url=new URL(naverDirections({province:"전북"},{name,position:[35.815,127.153]},app));
+ assert.equal(url.protocol,"nmap:");
+ assert.equal(url.host,"navigation");
+ assert.deepEqual(Object.fromEntries(url.searchParams),{dlat:"35.815",dlng:"127.153",dname:name,appname:app});
+});
+test("unpinned domestic places open app search and foreign trips bypass NAVER",()=>{
+ const {naverDirections}=require("./mapRegion");
+ const place={place:"테스트 역",address:"전주시",position:null};
+ for(const position of [null,[0,0],[NaN,127]]) {
+  const url=new URL(naverDirections({province:"전북"},{...place,position},"com.example.soyo"));
+  assert.equal(url.host,"search");
+  assert.equal(url.searchParams.get("query"),"테스트 역 전주시");
+ }
+ assert.equal(naverDirections({province:"일본"},place,"com.example.soyo"),null);
+});
+test("web directions default to driving on NAVER and walking on Google",()=>{
+ const source=require('node:fs').readFileSync(require.resolve('./PlaceInfoPopup.js'),'utf8');
+ const build=new Function('placeSearchProvider',source.slice(source.indexOf('function latLngToMercator'),source.indexOf('function buildExternalUrls'))+';return buildDirectionUrl')(require("./model").placeSearchProvider);
+ const kr={name:"나들이",province:"전북"},jp={name:"도쿄",province:"일본"};
+ const pinned={name:"테스트",position:[35.8,127.1]},unpinned={name:"테스트"};
+ for(const place of [pinned,unpinned]) for(const from of [null,[35.7,127]]) {
+  assert.match(new URL(build(kr,place,true,from)).pathname,/\/car$/);
+  assert.equal(new URL(build(kr,place,false,from)).searchParams.get("pathType"),"0");
+  const google=new URL(build(jp,place,false,from)).searchParams;
+  assert.equal(google.get("travelmode"),"walking");
+  assert.equal(google.get("destination"),place.position?"35.8,127.1":"테스트");
+ }
+});
 test("official map links reject lookalike domains",()=>{
  const source=require('node:fs').readFileSync(require.resolve('./PlaceInfoPopup.js'),'utf8');
  const build=new Function('isGoogle',source.slice(source.indexOf('  const isOfficialMapLink ='),source.indexOf('  const officialLink ='))+';return isOfficialMapLink');
@@ -371,7 +402,41 @@ test("concurrent photo requests cannot pass the daily limit",async()=>{
  assert.equal(f.calls.filter(c=>c.url.pathname.endsWith("/media")).length,1);
  assert.equal(f.usage().googlePhoto.dayCount,1);
 });
-test("photos are overseas only and plain search responses stay unchanged",async()=>{
+test("domestic photos use Google with the place coordinates while searches stay on NAVER",async()=>{
+ const {placePhotoPath,placeSearchPath}=require("./model");
+ const trip={name:"주말 나들이",province:"전북",municipality:"전주시"};
+ const place={source:"naver",name:"한옥마을",address:"전북 전주시",position:[35.815,127.153]};
+ const f=photoFixture({places:[{...foundPlace,displayName:{text:"한옥마을"},location:{latitude:35.815,longitude:127.153}}]});
+ const path=placePhotoPath(trip,place);
+ const params=new URL(path,"https://example.org").searchParams;
+ assert.equal(params.get("area"),null);
+ assert.equal(params.get("provider"),"google");
+ assert.equal(new URL(placeSearchPath(trip,place.name),"https://example.org").searchParams.get("provider"),"naver");
+ const r=await get(f.handler,path);
+ assert.equal(r.status,200);
+ assert.equal(r.body.name,"한옥마을");
+ assert.equal(r.body.photo.authors[0].name,"작성자");
+ const sent=JSON.parse(f.calls[0].options.body);
+ assert.equal(sent.regionCode,"KR");
+ assert.equal(sent.textQuery,place.name);
+ assert.deepEqual(sent.locationBias.circle.center,{latitude:35.815,longitude:127.153});
+ assert.equal(f.usage().googlePhoto.dayCount,1);
+});
+
+test("domestic photo lookup distinguishes unpinned branches by address, without using trip titles",()=>{
+ const {placePhotoPath,googlePlaceKey}=require("./model");
+ const trip={name:"주말 나들이",province:"전북",municipality:"전주시"};
+ const a={name:"카페",address:"전북 전주시 완산구"},b={...a,address:"전북 전주시 덕진구"};
+ const query=place=>new URL(placePhotoPath(trip,place),"https://example.org").searchParams;
+ assert.equal(query(a).get("area"),a.address);
+ assert.equal(query({place:"카페"}).get("area"),"전북 전주시");
+ assert.notEqual(googlePlaceKey(trip,a),googlePlaceKey(trip,b));
+ const googlePlace={id:"ChIJraeA2rarQjQRPBBjyR3RxKw",key:googlePlaceKey(trip,a)};
+ assert.equal(query({...a,googlePlace}).get("placeId"),googlePlace.id);
+ assert.equal(query({...b,googlePlace}).has("placeId"),false);
+});
+
+test("photo requests require Google and plain search responses stay unchanged",async()=>{
  const f=photoFixture();
  assert.equal((await get(f.handler,"/api/places/search?provider=naver&photo=1&q=Taipei")).status,400);
  assert.equal(f.calls.length,0);

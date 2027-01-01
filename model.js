@@ -157,10 +157,16 @@ function placeSearchPath(trip, query, priority = {}) {
   return "/api/places/search?" + params.toString();
 }
 // 저장한 구글 장소 번호는 이름과 좌표가 그대로일 때만 쓴다. 고치면 지우지 않아도 저절로 무효가 된다.
-// 좌표가 없는 장소는 여행지가 다르면 다른 곳이라 여행지를 함께 넣는다.
+// 국내에서는 사용자가 붙인 여행 제목 대신 도로명 주소 또는 행정구역으로 장소를 구분한다.
+function photoArea(trip, place) {
+  if (isOverseasTrip(trip)) return searchArea(trip);
+  const address = String(place?.address || "").trim();
+  const province = trip?.province === "기타" ? "" : trip?.province;
+  return address || [province, trip && resolveTripMunicipality(trip)].filter(Boolean).join(" ") || "대한민국";
+}
 function googlePlaceKey(trip, place) {
   const name = String(place?.place || place?.name || "").trim().slice(0, 200);
-  return name + "|" + (valid(place?.position) ? place.position.slice(0, 2).map(x => Number(x).toFixed(5)).join(",") : "|" + searchArea(trip).slice(0, 80));
+  return name + "|" + (valid(place?.position) ? place.position.slice(0, 2).map(x => Number(x).toFixed(5)).join(",") : "|" + photoArea(trip, place).slice(0, 80));
 }
 function googlePlaceId(trip, place) {
   const saved = place?.googlePlace;
@@ -172,19 +178,20 @@ function searchedGooglePlace(place) {
   // 좌표가 없으면 지문에 여행지가 필요한데 여기서는 알 수 없어 저장하지 않는다.
   return GOOGLE_PLACE_ID.test(id) && valid(place.position) ? { id, key: googlePlaceKey(null, place) } : null;
 }
-// 해외 장소의 구글 사진. 여행 중심이 아니라 장소 자체의 좌표만 보낸다.
+// 구글 사진은 장소 자체의 좌표만 보낸다.
 function placePhotoPath(trip, place) {
   const name = String(place?.place || place?.name || "").trim().slice(0, 100);
-  const area = searchArea(trip);
+  const overseas = isOverseasTrip(trip);
+  const area = photoArea(trip, place).slice(0, 60);
   // 서버 검색어는 두 글자부터라 한 글자 이름에는 여행지를 붙인다.
   const params = new URLSearchParams({ provider: "google", q: name.length < 2 ? `${name} ${area}`.trim() : name });
-  const region = searchRegion(trip);
+  const region = overseas ? searchRegion(trip) : "KR";
   if (region) params.set("region", region);
   if (valid(place?.position)) {
     params.set("lat", String(place.position[0]));
     params.set("lng", String(place.position[1]));
   }
-  if (area) params.set("area", area);
+  if (area && (overseas || !valid(place?.position))) params.set("area", area);
   params.set("photo", "1");
   const placeId = googlePlaceId(trip, place);
   if (placeId) params.set("placeId", placeId);

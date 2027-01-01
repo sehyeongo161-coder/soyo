@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AppState, Text, View, useWindowDimensions } from "react-native";
-import { openDirections } from "./PlaceInfoPopup";
+import { useDirections } from "./PlaceInfoPopup";
 import { theme, cardShadow, TossPressable, AppIcon as Icon } from "./ui";
 
 const { nextItineraryItem, tripTodayIndex } = require("./model");
@@ -23,25 +23,28 @@ export function WithNow({ children }) {
 
 export default function NextStopCard({ trip, day, now, onInspect }) {
   const isDesktop = useWindowDimensions().width >= 900;
-  if (tripTodayIndex(trip, now) !== day) return null;
-  const item = nextItineraryItem(trip.days[day].items, now);
+  const item = tripTodayIndex(trip, now) === day ? nextItineraryItem(trip.days[day].items, now) : null;
+  const directions = useDirections(trip, item, isDesktop);
   if (!item) return null;
   const place = item.place || "이름 없는 장소";
   const time = item.time || "시간 미정";
 
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, marginBottom: 12, borderRadius: 14, backgroundColor: theme.greenSoft, ...cardShadow }}>
-    <TossPressable accessibilityLabel={`다음 일정 ${time} ${place}, 장소 정보 보기`} onPress={() => onInspect(item.id)} scaleTo={0.985}
-      style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center", gap: 2, paddingHorizontal: 4 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8 }}>
-        <Text style={{ fontSize: 12, fontWeight: "800", color: theme.greenDark }}>다음 일정</Text>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>{time}</Text>
-      </View>
-      <Text numberOfLines={2} style={{ fontSize: 16, lineHeight: 22, fontWeight: "700", color: theme.ink }}>{place}</Text>
-    </TossPressable>
-    <TossPressable accessibilityLabel={place + " 길찾기"} onPress={() => openDirections(trip, item, isDesktop, null)} hoverBg="#113E3B"
-      style={{ flexShrink: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.greenDark }}>
-      <Icon name="navigation" size={15} color="#FFFFFF" />
-      <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>길찾기</Text>
-    </TossPressable>
+  return <View style={{ gap: 8, padding: 10, marginBottom: 12, borderRadius: 14, backgroundColor: theme.greenSoft, ...cardShadow }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <TossPressable accessibilityLabel={`다음 일정 ${time} ${place}, 장소 정보 보기`} onPress={() => onInspect(item.id)} scaleTo={0.985}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center", gap: 2, paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8 }}>
+          <Text style={{ fontSize: 12, fontWeight: "800", color: theme.greenDark }}>다음 일정</Text>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub, fontVariant: ["tabular-nums"] }}>{time}</Text>
+        </View>
+        <Text numberOfLines={2} style={{ fontSize: 16, lineHeight: 22, fontWeight: "700", color: theme.ink }}>{place}</Text>
+      </TossPressable>
+      <TossPressable accessibilityLabel={place + " 길찾기"} onPress={directions.open} hoverBg="#113E3B"
+        style={{ flexShrink: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, borderRadius: 10, backgroundColor: theme.greenDark }}>
+        <Icon name="navigation" size={15} color="#FFFFFF" />
+        <Text style={{ fontSize: 13, fontWeight: "700", color: "#FFFFFF" }}>길찾기</Text>
+      </TossPressable>
+    </View>
+    {directions.fallback}
   </View>;
 }

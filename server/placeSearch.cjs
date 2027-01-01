@@ -155,7 +155,7 @@ function createPlaceSearch({
 
     const photo = url.searchParams.get("photo") === "1";
     if (photo && provider !== "google")
-      return reply(res, 400, { message: "사진은 해외 장소만 볼 수 있어요." });
+      return reply(res, 400, { message: "장소 사진은 Google 제공자로 요청해 주세요." });
 
     if (provider === "naver" && (!clientId || !clientSecret))
       return reply(res, 503, {
