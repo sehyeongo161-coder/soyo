@@ -13,7 +13,9 @@ const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, ALL_PHOTOS, photoOwner } = require("./photos");
 
 const WEB = Platform.OS === "web";
-const ROW = 176, TOP = 78, PRINT = 104, PAIR_GAP = 10;
+const ROW = 176, TOP = 78, PRINT = 104;
+// 둘의 사진은 스크랩북에 툭 놓은 것처럼 위아래로 어긋나고 살짝 겹치게 둔다(앞이 위, 뒤가 아래이면서 위에 덮인다).
+const PAIR_OVERLAP = 8, PAIR_STAGGER = 13, PAIR_TILT = ["-5deg", "4deg"];
 // 팝업 아래 사진 목록의 한 칸 크기와 간격.
 const STRIP = 52, STRIP_GAP = 8;
 const print = {
@@ -126,11 +128,11 @@ function Thumb({ id, canDownload, fit = "cover" }) {
 
 // 지점은 왼쪽과 오른쪽에 번갈아 놓고, 그 사이를 구불구불한 길로 잇는다.
 function Road({ stops, width, canDownload, onOpen }) {
-  // 둘의 사진이 섞인 지점은 두 장을 나란히 놓는다. 좁은 화면에서는 이름 자리를 남기려고 줄인다.
+  // 둘의 사진이 섞인 지점은 두 장을 놓는다. 좁은 화면에서는 이름 자리를 남기려고 줄인다.
   const pairSize = Math.max(64, Math.min(PRINT, Math.floor((width - 128) / 2.3)));
   const shape = stop => {
     const prints = stopPrints(stop.photos), pair = prints.length > 1, size = pair ? pairSize : PRINT;
-    return { prints, pair, size, box: pair ? size * 2 + PAIR_GAP : size };
+    return { prints, pair, size, box: pair ? size * 2 - PAIR_OVERLAP : size };
   };
   const at = i => {
     const edge = shape(stops[i]).box / 2 + 14;
@@ -143,7 +145,9 @@ function Road({ stops, width, canDownload, onOpen }) {
     const a = at(i - 1), bend = ROW * 0.62;
     return `C${a.x} ${a.y + bend} ${b.x} ${b.y - bend} ${b.x} ${b.y}`;
   }).join(" ");
-  return <View style={{ height: stops.length === 1 ? height + 56 : height }}>
+  // 지점이 하나면 이름을 사진 아래에 두므로 그만큼 높이를 늘린다.
+  const aloneExtra = stops.length === 1 ? 56 + (shape(stops[0]).pair ? PAIR_STAGGER : 0) : 0;
+  return <View style={{ height: height + aloneExtra }}>
     <Svg width={width} height={height} style={{ position: "absolute", left: 0, top: 0 }} aria-hidden>
       <Path d={road} fill="none" stroke={theme.ink} strokeWidth={19} strokeLinecap="round" />
       <Path d={road} fill="none" stroke={theme.gold} strokeWidth={15} strokeLinecap="round" />
@@ -159,9 +163,9 @@ function Road({ stops, width, canDownload, onOpen }) {
           </View>
         </View>}
         {prints.map((group, n) => <TossPressable key={group.owner} accessibilityLabel={`${nameOf(stop)}, ${group.owner ? group.owner + " " : ""}사진 ${group.photos.length}장 보기`} onPress={() => onOpen(stop, group.photos[0].id)} scaleTo={0.95}
-          style={{ position: "absolute", left: x - box / 2 + n * (size + PAIR_GAP), top: y - size / 2, width: size, height: size + 6 }}>
+          style={{ position: "absolute", left: x - box / 2 + n * (size - PAIR_OVERLAP), top: y - size / 2 + (pair ? (n ? PAIR_STAGGER : -PAIR_STAGGER) : 0), width: size, height: size + 6 }}>
           {group.photos.length > 1 && <View style={{ ...print, position: "absolute", width: size, height: size, transform: [{ rotate: (pair ? n : right) ? "-7deg" : "7deg" }] }} />}
-          <View style={{ ...print, width: size, height: size, padding: 6, transform: [{ rotate: (pair ? n : right) ? "2deg" : "-2deg" }] }}>
+          <View style={{ ...print, width: size, height: size, padding: 6, transform: [{ rotate: pair ? PAIR_TILT[n] : right ? "2deg" : "-2deg" }] }}>
             <View style={{ flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
               <Thumb id={group.photos[0].id} canDownload={canDownload} />
             </View>
@@ -170,7 +174,7 @@ function Road({ stops, width, canDownload, onOpen }) {
         </TossPressable>)}
         <TossPressable accessibilityLabel={`${nameOf(stop)} 사진 ${count}장 열기`} onPress={() => onOpen(stop)} scaleTo={0.98}
           style={alone
-            ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
+            ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + (pair ? PAIR_STAGGER : 0) + 14, alignItems: "center", gap: 2 }
             : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: box + (pair ? 26 : 36), alignItems: "flex-end" } : { left: box + (pair ? 26 : 36), right: 6 }), gap: 2 }}>
           {stop.looking ? <NameSkeleton align={alone ? "center" : right ? "flex-end" : "flex-start"} style={{ ...text(15, theme.ink, "800"), lineHeight: 20 }} />
             : <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>}
@@ -550,7 +554,16 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
   </Sheet>;
 }
 
-export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand, onChange }) {
+// 위치를 모르는 사진 상자의 오른쪽 위 작은 버튼.
+function BoxButton({ label, icon, title, onPress }) {
+  return <TossPressable accessibilityLabel={label} onPress={onPress} hoverBg="#EDDEBD"
+    style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.line }}>
+    {!!icon && <Icon name={icon} size={14} color={theme.inkSub} />}
+    <Text style={text(12, theme.inkSub)}>{title}</Text>
+  </TossPressable>;
+}
+
+export default function PhotoRoute({ trip, owner, view, width, canDownload, onExpand, onChange, selecting, selectedIds, onTogglePhoto, onToggleGroup, onStartBatch }) {
   const route = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
   const names = useSpotNames(route);
   const sections = useMemo(() => route.map(section => ({
@@ -599,6 +612,7 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
       if (section.keepsake) return <Keepsakes key={section.key} photos={section.unplaced} width={width} canDownload={canDownload}
         onOpen={photoId => setOpenTarget({ kind: "unplaced", sectionKey: section.key, photoId })} />;
       const km = section.stops.reduce((sum, s) => sum + (s.km || 0), 0);
+      const allSelected = selecting && section.unplaced.every(p => selectedIds.has(p.id));
       return <View key={section.key} style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2 }}>
           <Text style={{ ...display, fontSize: 18 }}>{section.label}</Text>
@@ -609,18 +623,33 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
             onOpen={(stop, photoId = stop.photos[0].id) => setOpenTarget({ kind: "stop", sectionKey: section.key, stopKey: stop.key, photoId })} />
         </View>}
         {section.unplaced.length > 0 && <View style={{ borderWidth: 1.5, borderStyle: "dashed", borderColor: theme.gray, borderRadius: 12, padding: 12, gap: 10 }}>
-          <Text style={text(13.5)}>위치를 모르는 사진 {section.unplaced.length}장</Text>
-          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>사진을 눌러 찍은 장소를 고를 수 있어요. 콜라주나 기념사진은 ‘장소 없음’을 골라 주세요.</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ ...text(13.5), flex: 1 }}>위치를 모르는 사진 {section.unplaced.length}장</Text>
+            {selecting
+              ? <BoxButton label={`${section.label} 위치를 모르는 사진 전체 ${allSelected ? "해제" : "선택"}`} title={allSelected ? "전체 해제" : "전체 선택"}
+                onPress={() => onToggleGroup(section.unplaced.map(p => p.id), allSelected)} />
+              : <BoxButton label="위치를 모르는 사진 여러 장 선택" icon="square-outline" title="선택" onPress={onStartBatch} />}
+          </View>
+          <Text style={{ ...text(12.5, theme.inkSub, "600"), lineHeight: 18 }}>{selecting ? "사진을 고른 뒤 아래 ‘장소 지정’을 눌러 주세요." : "사진을 눌러 찍은 장소를 고를 수 있어요. 콜라주나 기념사진은 ‘장소 없음’을 골라 주세요."}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, paddingTop: 6 }}>
             {section.unplaced.map((photo, i) => {
               const who = photoOwner(photo);
-              return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}위치를 모르는 사진 ${i + 1} 보기`}
-                onPress={() => setOpenTarget({ kind: "unplaced", sectionKey: section.key, photoId: photo.id })}
+              const selected = selecting ? selectedIds.has(photo.id) : undefined;
+              return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}위치를 모르는 사진 ${i + 1} ${selecting ? "선택" : "보기"}`}
+                accessibilityState={selecting ? { selected } : undefined}
+                onPress={() => selecting ? onTogglePhoto(photo.id) : setOpenTarget({ kind: "unplaced", sectionKey: section.key, photoId: photo.id })}
                 style={{ width: 68, height: 68, borderRadius: 4, borderWidth: 1.4, borderColor: theme.ink, backgroundColor: "#FFFEF9", padding: 4, alignItems: "center", justifyContent: "center" }}>
                 <View style={{ width: "100%", height: "100%", overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
                   <Thumb id={photo.id} canDownload={canDownload} />
                 </View>
                 <RouteTape owner={who} width={30} height={9} top={-5} />
+                {selecting && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 3, borderWidth: selected ? 3 : 0,
+                  borderColor: theme.greenDark, backgroundColor: selected ? "rgba(23,84,76,0.18)" : "transparent", zIndex: 3 }}>
+                  <View style={{ position: "absolute", right: 3, top: 3, width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center",
+                    backgroundColor: selected ? theme.greenDark : "rgba(0,0,0,0.26)", borderColor: "#fff", borderWidth: 2 }}>
+                    {selected && <Icon name="check" size={12} color="#fff" />}
+                  </View>
+                </View>}
               </TossPressable>;
             })}
           </View>

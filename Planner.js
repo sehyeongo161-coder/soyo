@@ -15,7 +15,7 @@ import SettingsScreen from "./SettingsScreen";
 import DailyPhotos from "./DailyPhotos";
 import PhotoAlbum from "./PhotoAlbum";
 import { CoverViewer, CoverPicker } from "./CoverViewer";
-import { assignPhotoPlace, assignPhotoDay } from "./routeStops";
+import { assignPhotoPlace, assignPhotoDay, unplacedGroups } from "./routeStops";
 import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, interruptedPhotos, removePhotos, restorePhotos, runUploads } from "./photoStore";
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
@@ -485,6 +485,11 @@ function Planner({ waitingFonts }) {
     setPhotoBatch(false);
     setPhotoBatchAction("");
     setPhotoSelectedIds(new Set());
+  };
+  const startPhotoBatch = () => {
+    setPhotoSelectedIds(new Set());
+    setPhotoBatchAction("");
+    setPhotoBatch(true);
   };
   const togglePhotoId = (id) => {
     setPhotoSelectedIds(prev => {
@@ -1236,9 +1241,13 @@ function Planner({ waitingFonts }) {
     : placeGroups.filter(g => g.category === activePlaceCategory);
 
   const albumDay = photoDays.some(v => v.view === photoDayView) ? photoDayView : "all";
-  const photoGroups = detail && mode === "사진" && photoAlbumMode === "모아보기" ? albumGroups(t, photoView, albumDay) : [];
+  // 경로에서는 선택하는 동안에만 위치를 모르는 사진 묶음을 만든다.
+  const photoGroups = !detail || mode !== "사진" ? []
+    : photoAlbumMode === "모아보기" ? albumGroups(t, photoView, albumDay)
+      : photoBatch ? unplacedGroups(t, photoView, albumDay) : [];
+  const photoSelecting = photoBatch && (photoAlbumMode === "모아보기" || photoGroups.length > 0);
   const visiblePhotoList = photoGroups.flatMap(g => g.photos);
-  const photoSel = photoBatch && photoAlbumMode === "모아보기"
+  const photoSel = photoSelecting
     ? photoSelection(photoGroups, photoSelectedIds)
     : { chosen: [], day: 0, assigned: undefined };
   const allVisibleSelected = photoBatch && visiblePhotoList.length > 0 && photoSel.chosen.length === visiblePhotoList.length;
@@ -1361,7 +1370,7 @@ function Planner({ waitingFonts }) {
     pickPhotos(setPhotoWait, false).then(([file]) => file && addCoverFile(target, file));
   };
 
-  const homeContent = !detail ? null : mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
+  const homeContent = !detail ? null : mode === "사진" ? <PhotoAlbum key={t.id} trip={t} owner={photoView} view={albumDay} mode={photoAlbumMode} batch={photoBatch} batchEnded={photoBatch && !photoSelecting} selectedIds={photoSelectedIds} selection={photoSel} batchAction={photoBatchAction} onTogglePhoto={togglePhotoId} onToggleGroup={togglePhotoList} onStartBatch={startPhotoBatch} onCloseBatchAction={() => setPhotoBatchAction("")} onBatchDone={exitPhotoBatch} canDownload={photosOnline} onRemove={removeTripPhotos}
     onDay={(ids, day, allVisible) => {
       patch(x => ({ photos: assignPhotoDay(x, ids, day) }));
       if (allVisible && albumDay !== "all") setPhotoDayView(day ?? "all");
@@ -1716,7 +1725,7 @@ function Planner({ waitingFonts }) {
         <TossButton small title="닫기" onPress={() => setRetryBatch(null)} />
       </View>}
       <View style={space}>
-        {photoBatch && photoAlbumMode === "모아보기" ? (
+        {photoSelecting ? (
           <>
             <Text style={{ ...txt(13, "800", photoSel.chosen.length ? theme.greenDark : theme.inkSub), flex: 1, fontVariant: ["tabular-nums"] }}>
               {photoSel.chosen.length ? `${photoSel.chosen.length}장 선택` : "사진을 눌러 선택하세요"}
@@ -1750,7 +1759,7 @@ function Planner({ waitingFonts }) {
             {photoAlbumMode === "모아보기" && visiblePhotoCount > 0 && (
               <TossPressable
                 accessibilityLabel="사진 여러 장 선택"
-                onPress={() => { setPhotoSelectedIds(new Set()); setPhotoBatchAction(""); setPhotoBatch(true); }}
+                onPress={startPhotoBatch}
                 hoverBg="#EDDEBD"
                 style={{ ...row, gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: theme.inputBg, borderWidth: 1, borderColor: theme.line }}
               >
@@ -1800,7 +1809,7 @@ function Planner({ waitingFonts }) {
   </View>;
   const formDay = form?.kind === "itinerary" ? (form.values.targetDay + 1) + "일차" : "";
   const homeFooter = mode === "사진" ? <View style={{ flexDirection: "row", gap: 8 }}>
-    {photoBatch && photoAlbumMode === "모아보기" ? (
+    {photoSelecting ? (
       <>
         <TossButton small danger disabled={!photoSel.chosen.length} title="삭제" icon={width >= 360 ? "trash-outline" : undefined}
           onPress={() => setPhotoBatchAction("delete")} style={{ flex: 1, minHeight: 48, borderRadius: 14, paddingHorizontal: 6 }} />

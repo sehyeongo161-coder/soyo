@@ -192,8 +192,10 @@ test("여행 사진 전체 모아보기는 시간대 안에서 세현, 장금, �
   ]);
   assert.deepEqual(ownerSections([shot("j1", "09:00", { owner: "장금" })]).map(s => s.label), ["장금"]);
   const prints = photos => stopPrints(photos).map(x => [x.owner, x.photos.map(p => p.id)]);
-  // 둘이 섞인 지점은 늘 같은 순서로 두 묶음이 된다.
-  assert.deepEqual(prints(list), [["세현", ["s1", "s2"]], ["장금", ["j1", "j2"]]]);
+  // 둘이 섞인 지점은 두 묶음이 되고, 먼저 나오는 사진의 주인이 앞에 온다.
+  assert.deepEqual(prints(list), [["장금", ["j1", "j2"]], ["세현", ["s1", "s2"]]]);
+  assert.deepEqual(prints([list[1], list[0], list[3]]), [["세현", ["s1"]], ["장금", ["j1", "j2"]]]);
+  assert.deepEqual(prints([list[2], list[0], list[1]]), [["장금", ["j1"]], ["세현", ["s1"]]]);
   assert.deepEqual(prints([list[0]]), [["장금", ["j1"]]]);
   assert.deepEqual(prints([list[1], list[2]]), [["세현", ["s1", "u1"]]]);
   assert.deepEqual(prints([list[2]]), [["", ["u1"]]]);
@@ -391,6 +393,36 @@ test("경로 팝업은 앞 지점이 늘어나도 열어 둔 지점을 유지하
   assert.equal(nextPhotoIdAfterMove([{ id: "a" }, { id: "b" }, { id: "c" }], "b"), "c");
   assert.equal(nextPhotoIdAfterMove([{ id: "a" }, { id: "b" }, { id: "c" }], "c"), "b");
   assert.equal(nextPhotoIdAfterMove([{ id: "a" }], "a"), "");
+});
+
+test("위치를 모르는 사진 묶음은 여행 조각과 장소가 있는 사진을 빼고 일차와 주인을 따른다", () => {
+  const { NO_PLACE, unplacedGroups } = require("./routeStops");
+  const t = trip([shot("a", "08:00", { owner: "세현" }), shot("b", "09:00", { owner: "장금" }), shot("c", "10:00", { gps: A }),
+    shot("d", "08:00", { day: 2, owner: "세현" }), shot("k", "08:30", { stop: NO_PLACE })]);
+  const ids = (owner, view) => unplacedGroups(t, owner, view).map(g => [g.day, g.photos.map(p => p.id)]);
+  assert.deepEqual(ids(), [[1, ["a", "b"]], [2, ["d"]]]);
+  assert.deepEqual(ids("전체", 2), [[2, ["d"]]]);
+  assert.deepEqual(ids("장금"), [[1, ["b"]]]);
+  assert.equal(unplacedGroups(t)[0].label, photoRoute(t)[0].label);
+  assert.deepEqual(unplacedGroups(trip([shot("c", "10:00", { gps: A }), shot("k", "08:30", { stop: NO_PLACE })])), []);
+});
+
+test("사진별 장소 상태는 직접 지정, 촬영 위치, 시각 짐작, 미정, 장소 없음을 구분한다", () => {
+  const { NO_PLACE, photoPlaceStates } = require("./routeStops");
+  const states = photoPlaceStates(nearby([
+    shot("manual", "08:00", { stop: "saved:places:b", gps: A }), shot("saved", "08:01", { gps: A }),
+    shot("gps", "08:02", { gps: [35.5, 127.9] }), shot("guess", "13:30"), shot("missing", "07:00"),
+    shot("none", "10:10", { gps: A, stop: NO_PLACE }),
+  ]));
+  assert.deepEqual(Object.fromEntries(states), {
+    manual: { kind: "placed", name: "작은 카페" },
+    saved: { kind: "placed", name: "사성암" },
+    gps: { kind: "placed", name: "위치 있음" },
+    guess: { kind: "guess", name: "짐작 화엄사" },
+    missing: { kind: "missing", name: "장소 미정" },
+    none: { kind: "none", name: "장소 없음" },
+  });
+  assert.equal(photoPlaceStates(trip(undefined)).size, 0);
 });
 
 test("전체 화면 뷰어는 초기 이동 전 scrollLeft=0 이벤트를 무시하고 실제 이동 후에만 인덱스를 갱신한다", () => {

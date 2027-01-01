@@ -5,7 +5,7 @@ import { KeepWhileClosing, PageIn, Sheet, reducedMotion, useBoxWidth } from "./m
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
-const { NO_PLACE, assignedPhotoPlace, resolveViewerScroll } = require("./routeStops");
+const { NO_PLACE, assignedPhotoPlace, photoPlaceStates, resolveViewerScroll } = require("./routeStops");
 const { PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photoOwner, albumStart, albumGroups, ownerSections, photoDay, dayLabel } = require("./photos");
 
 const WEB = Platform.OS === "web";
@@ -28,16 +28,18 @@ function OwnerHeader({ owner, label, count }) {
   );
 }
 
-export const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected, action }) {
+export const Tile = React.memo(function Tile({ id, label, badge, size, canDownload, onOpen, selected, action, placeKind, placeName }) {
   const { url, missing } = usePhotoUrl(id, "thumb", canDownload);
   const Frame = onOpen ? TossPressable : View;
+  const named = placeName ? `${label}, ${placeName}` : label;
+  const unplaced = placeKind === "missing", placeColor = unplaced ? theme.ink : "#FFFFFF";
   return (
     <Frame
       {...(onOpen ? {
-        accessibilityLabel: label + (action ?? (selected === undefined ? " 크게 보기" : " 선택")),
+        accessibilityLabel: named + (action ?? (selected === undefined ? " 크게 보기" : " 선택")),
         accessibilityState: selected === undefined ? undefined : { selected },
         onPress: () => onOpen(id), scaleTo: 0.97,
-      } : { accessible: true, accessibilityRole: "image", accessibilityLabel: label })}
+      } : { accessible: true, accessibilityRole: "image", accessibilityLabel: named })}
       style={{ width: size, height: size, borderRadius: 6, overflow: "hidden", backgroundColor: theme.line, alignItems: "center", justifyContent: "center" }}
     >
       {url ? <Image source={{ uri: url }} resizeMode="cover" style={{ width: size, height: size }} />
@@ -52,6 +54,13 @@ export const Tile = React.memo(function Tile({ id, label, badge, size, canDownlo
       {!!badge && (
         <View pointerEvents="none" style={{ position: "absolute", left: 5, bottom: 5, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
           <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#FFFFFF" }}>{badge}</Text>
+        </View>
+      )}
+      {!!placeKind && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 5, bottom: 5, maxWidth: size - 10, flexDirection: "row", alignItems: "center", gap: 3,
+          backgroundColor: unplaced ? theme.gold : "rgba(0,0,0,0.55)", borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 }}>
+          <Icon name="map-pin" size={10} color={placeColor} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 10.5, fontWeight: "700", color: placeColor }}>{placeName}</Text>
         </View>
       )}
     </Frame>
@@ -102,7 +111,7 @@ function Viewer(props) {
   return props.photos.length ? <ViewerBody {...props} /> : null;
 }
 
-function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onChange, onRemove }) {
+function ViewerBody({ visible, trip, photos, placeStates, startId, canDownload, onClose, onChange, onRemove }) {
   const { width, height } = useWindowDimensions();
   const list = useRef(null);
   const startIndex = Math.max(0, photos.findIndex((p) => p.id === startId));
@@ -188,6 +197,9 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
   const startDate = useMemo(() => albumStart(trip), [trip]);
   const day = photoDay(trip, photo, startDate), owner = photoOwner(photo);
   const selectedPlace = useMemo(() => assignedPhotoPlace(trip, day, photo.stop), [trip, day, photo.stop]);
+  // 직접 고르지 않아도 자동으로 찾은 장소는 타일과 같게 보여 준다. 표시만 하고 저장 파일에는 쓰지 않는다.
+  const state = placeStates.get(photo.id);
+  const placeLabel = selectedPlace?.name || (state?.kind === "placed" || state?.kind === "guess" ? state.name : "");
   const change = (values) => { setPanel(""); onChange(photo.id, values); };
   const time = String(photo.takenAt || "").slice(11, 16);
   const white = (size, weight = "600") => ({ fontSize: size, fontWeight: weight, color: "#FFFFFF" });
@@ -273,7 +285,7 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
               </PageIn>}
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <TossPressable
-                  accessibilityLabel={selectedPlace ? `장소 변경 (현재 ${selectedPlace.name})` : "장소 지정"}
+                  accessibilityLabel={placeLabel ? `장소 변경 (현재 ${placeLabel})` : "장소 지정"}
                   onPress={() => setPanel("place")}
                   hoverBg="rgba(255,255,255,0.22)"
                   style={{
@@ -284,16 +296,16 @@ function ViewerBody({ visible, trip, photos, startId, canDownload, onClose, onCh
                     maxWidth: "100%",
                     paddingHorizontal: 13,
                     borderRadius: 99,
-                    backgroundColor: selectedPlace ? "rgba(156,222,202,0.22)" : "rgba(255,255,255,0.14)",
+                    backgroundColor: placeLabel ? "rgba(156,222,202,0.22)" : "rgba(255,255,255,0.14)",
                     borderWidth: 1,
-                    borderColor: selectedPlace ? "rgba(156,222,202,0.55)" : "rgba(255,255,255,0.24)",
+                    borderColor: placeLabel ? "rgba(156,222,202,0.55)" : "rgba(255,255,255,0.24)",
                   }}
                 >
                   <Icon name="map-pin" size={16} color="#FFFFFF" />
                   <Text numberOfLines={1} style={{ ...white(13.5, "700"), flexShrink: 1 }}>
-                    {selectedPlace ? selectedPlace.name : "장소 지정"}
+                    {placeLabel || "장소 지정"}
                   </Text>
-                  {!!selectedPlace && (
+                  {!!placeLabel && (
                     <Text style={{ fontSize: 11.5, fontWeight: "700", color: "rgba(255,255,255,0.8)" }}>변경</Text>
                   )}
                 </TossPressable>
@@ -383,6 +395,7 @@ function PhotoBatchActionSheet({ trip, action, selection, canDownload, onAssign,
 }
 
 const EMPTY_SET = new Set();
+const NO_STATES = new Map();
 
 export default function PhotoAlbum({
   trip,
@@ -390,11 +403,13 @@ export default function PhotoAlbum({
   view,
   mode = "모아보기",
   batch = false,
+  batchEnded = false,
   selectedIds = EMPTY_SET,
   selection,
   batchAction = "",
   onTogglePhoto,
   onToggleGroup,
+  onStartBatch,
   onCloseBatchAction,
   onBatchDone,
   canDownload,
@@ -413,10 +428,14 @@ export default function PhotoAlbum({
     return () => clearTimeout(timer);
   }, [notice]);
   const groups = useMemo(() => albumGroups(trip, owner, view), [trip, owner, view]);
-  const selecting = batch && mode === "모아보기" && groups.length > 0;
+  const selecting = batch && groups.length > 0;
+  // 경로에서 고를 사진이 없어지면 선택을 끝낸다. 남겨 두면 날짜를 되돌릴 때 저절로 다시 켜진다.
+  useEffect(() => { if (batchEnded) onBatchDone?.(); }, [batchEnded, onBatchDone]);
   // 보는 도중 주인을 바꿔 지금 목록에서 빠져도 보던 사진은 그대로 둔다.
   const byId = useMemo(() => new Map(tripPhotos(trip).map((p) => [p.id, p])), [trip]);
   const shown = viewing ? viewing.order.map((id) => byId.get(id)).filter(Boolean) : [];
+  const needsPlaces = mode === "모아보기" || !!viewing;
+  const placeStates = useMemo(() => needsPlaces ? photoPlaceStates(trip) : NO_STATES, [trip, needsPlaces]);
   const columns = width >= 700 ? 5 : width >= 520 ? 4 : 3;
   const size = Math.floor((width - GAP * (columns - 1)) / columns);
   const currentOrder = useRef([]);
@@ -464,7 +483,7 @@ export default function PhotoAlbum({
         />
       )}
       {width > 0 && groups.length > 0 && <PageIn trigger={mode + owner + view} skipFirst style={{ gap: 24 }}>
-      {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange }} onExpand={(id, order) => setViewing({ id, order })} />}
+      {mode === "경로" && <PhotoRoute {...{ trip, owner, view, width, canDownload, onChange, selecting, selectedIds, onTogglePhoto, onToggleGroup, onStartBatch }} onExpand={(id, order) => setViewing({ id, order })} />}
       {mode === "모아보기" && groups.map((group) => {
         const groupAll = selecting && group.photos.every(p => selectedIds.has(p.id));
         return (
@@ -525,6 +544,8 @@ export default function PhotoAlbum({
                             id={photo.id}
                             label={`${group.label} ${period.label} ${section.label} 사진 ${i + 1}`}
                             badge=""
+                            placeKind={placeStates.get(photo.id)?.kind}
+                            placeName={placeStates.get(photo.id)?.name}
                             size={size}
                             canDownload={canDownload}
                             selected={selecting ? selectedIds.has(photo.id) : undefined}
@@ -542,6 +563,8 @@ export default function PhotoAlbum({
                         id={photo.id}
                         label={`${group.label} ${period.label} 사진 ${i + 1}`}
                         badge=""
+                        placeKind={placeStates.get(photo.id)?.kind}
+                        placeName={placeStates.get(photo.id)?.name}
                         size={size}
                         canDownload={canDownload}
                         selected={selecting ? selectedIds.has(photo.id) : undefined}
@@ -556,7 +579,7 @@ export default function PhotoAlbum({
         );
       })}
       </PageIn>}
-      {(WEB || shown.length > 0) && <KeepWhileClosing visible={shown.length > 0}><Viewer visible={shown.length > 0} trip={trip} photos={shown} startId={viewing?.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} /></KeepWhileClosing>}
+      {(WEB || shown.length > 0) && <KeepWhileClosing visible={shown.length > 0}><Viewer visible={shown.length > 0} trip={trip} photos={shown} placeStates={placeStates} startId={viewing?.id} canDownload={canDownload} onClose={() => setViewing(null)} onChange={onChange} onRemove={onRemove} /></KeepWhileClosing>}
     </View>
   );
 }

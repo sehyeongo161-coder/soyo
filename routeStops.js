@@ -219,6 +219,29 @@ function photoRoute(trip, owner, view) {
   // 여행 조각은 날짜와 상관없이 경로 맨 끝에 한데 모은다.
   return keepsakes.length ? [...sections, { key: "keepsakes", keepsake: true, day: 0, label: "여행 조각", stops: [], unplaced: keepsakes }] : sections;
 }
+// 경로에서 위치를 모르는 사진을 여러 장 고를 때 쓰는 묶음. 여행 조각은 뺀다.
+function unplacedGroups(trip, owner, view) {
+  return photoRoute(trip, owner, view).filter(s => !s.keepsake && s.unplaced.length)
+    .map(({ key, day, label, unplaced }) => ({ key, day, label, photos: unplaced }));
+}
+// 모아보기와 전체 화면에 보여 줄 사진별 장소 상태(사진 번호 → { kind, name }). 판단은 경로와 같다.
+function photoPlaceStates(trip) {
+  const states = new Map();
+  if (!tripPhotos(trip).length) return states;
+  const { byKey, saved, legacy, byId } = placeContext(trip);
+  for (const group of groupPhotos(trip)) {
+    const items = stopItems(trip, group.day);
+    const today = new Set(items.map(itemKey));
+    for (const photo of group.photos) {
+      if (photo.stop === NO_PLACE) { states.set(photo.id, { kind: "none", name: "장소 없음" }); continue; }
+      const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
+      states.set(photo.id, !place ? { kind: "missing", name: "장소 미정" }
+        : place.guess ? { kind: "guess", name: `짐작 ${place.name}` }
+          : { kind: "placed", name: place.name || "위치 있음" });
+    }
+  }
+  return states;
+}
 // 장소마다 그곳에서 찍은 것이 확실한 사진(장소 키 → 순위가 붙은 사진 번호). 시각 추정은 쓰지 않는다.
 // 순위는 직접 지정, 같은 일차, 이른 촬영 순서다. day는 1부터 센다.
 function placeMatches(trip, day) {
@@ -281,9 +304,10 @@ function landmarkName(data, gps) {
 function routePlaceName(data, gps) {
   return landmarkName(data, gps) || formatReversePlace({ ...data, name: "" });
 }
-// 한 지점에 둘의 사진이 섞여 있으면 사람별로 한 묶음씩 나란히 보여 준다. 아니면 한 묶음이다.
+// 한 지점에 둘의 사진이 섞여 있으면 사람별로 한 묶음씩 보여 주고, 먼저 나오는 사진의 주인을 앞(왼쪽)에 둔다. 아니면 한 묶음이다.
 function stopPrints(photos) {
-  const owned = PHOTO_OWNERS.map(owner => ({ owner, photos: photos.filter(p => photoOwner(p) === owner) })).filter(x => x.photos.length);
+  const owned = PHOTO_OWNERS.map(owner => ({ owner, photos: photos.filter(p => photoOwner(p) === owner) })).filter(x => x.photos.length)
+    .sort((a, b) => photos.indexOf(a.photos[0]) - photos.indexOf(b.photos[0]));
   return owned.length > 1 ? owned : [{ owner: owned[0]?.owner || "", photos }];
 }
 // 경로 팝업에서 열어 둔 지점과 사진을 안정적으로 찾는다.
@@ -345,4 +369,4 @@ function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }
   }
   return { ignore: false, clearPending: false, nextIndex: clamped };
 }
-module.exports = { NO_PLACE, photoReference, nearestFirst, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { NO_PLACE, photoReference, nearestFirst, itineraryCovers, placePhotoIds, spotKey, photoRoute, unplacedGroups, photoPlaceStates, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
