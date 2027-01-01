@@ -115,3 +115,13 @@ test("deduplicates regular trip matching same date/city, avoids substring false 
   assert.ok(futureRes.overseas.includes("스위스"));
   assert.deepEqual(footprintIndex().areas, Object.create(null));
 });
+test("a trip planned from the footprint card counts as planned, not visited", () => {
+  const { createPlannedTrip } = require("./model");
+  for (const cityId of ["전남:구례군", "서울:서울", "일본:오사카", "일본:일본", "프랑스:프랑스", "경북:군위군"]) {
+    for (const values of [{}, { date: "2999-01-01" }]) {
+      const index = footprintIndex([createPlannedTrip(cityId, values)], [], {});
+      assert.equal(index.cities[cityId]?.planned, 1, cityId);
+      assert.equal(index.cities[cityId].visited, 0, cityId);
+    }
+  }
+});

@@ -465,7 +465,7 @@ function FeaturedTripPicker({ trips, visits = [], featuredTripId, visible, onClo
   );
 }
 
-export function TripList({ trips, selectedId, featuredTripId, onFeature, onFeatureVisit, onOpenVisit, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onVisitPhotos, photosOnline, homeTab: controlledHomeTab, onHomeTabChange, footprint: controlledFootprint, onFootprintChange, onVisitEditingChange }) {
+export function TripList({ trips, selectedId, featuredTripId, onFeature, onFeatureVisit, onOpenVisit, select, add, width, visitedCities = [], visitedCityMeta = {}, onToggleVisited, onCreatePlan, onVisitPhotos, photosOnline, homeTab: controlledHomeTab, onHomeTabChange, footprint: controlledFootprint, onFootprintChange, onVisitEditingChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [localHomeTab, setLocalHomeTab] = useState("trips");
   const homeTab = controlledHomeTab ?? localHomeTab;
@@ -976,6 +976,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, onFeatu
         onSelection={setFootprint}
         onEditingChange={onVisitEditingChange}
         onToggleVisited={onToggleVisited}
+        onCreatePlan={onCreatePlan}
         onVisitPhotos={onVisitPhotos}
         photosOnline={photosOnline}
         onOpenTrip={select}

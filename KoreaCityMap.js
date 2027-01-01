@@ -10,7 +10,7 @@ import { MotionPop, Sheet } from "./motion";
 
 const { prefectureStats, prefectureOf, prefectures, destinations } = require("./japan");
 const mapData = require("./koreaCitiesMap.json");
-const { isTripCompleted } = require("./model");
+const { isTripCompleted, formatVisitCityName } = require("./model");
 const { REGION_GROUPS, regionGroupOf, citiesById, getCityVisits, provinces } = require("./footprints");
 const { tripPhotos } = require("./photos");
 
@@ -69,7 +69,8 @@ function formatVisitRange(meta) {
   return start;
 }
 
-function VisitCalendarPicker({ startDate, endDate, onChange }) {
+// future가 참이면 예정 여행용으로 오늘부터의 날짜만 고른다.
+function VisitCalendarPicker({ startDate, endDate, onChange, future = false }) {
   const today = useMemo(() => {
     const now = new Date();
     return {
@@ -101,8 +102,10 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
     });
   };
 
+  const isBlocked = (ymd) => (future ? ymd < today.ymd : ymd > today.ymd);
+
   const handleDayPress = (ymd) => {
-    if (ymd > today.ymd) return;
+    if (isBlocked(ymd)) return;
     if (!startDate || (startDate && endDate)) {
       onChange(ymd, "");
       return;
@@ -116,7 +119,9 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
     }
   };
 
-  const yearChoices = [today.y, today.y - 1, today.y - 2, today.y - 3, today.y - 4, today.y - 5];
+  const yearChoices = future
+    ? [today.y, today.y + 1, today.y + 2]
+    : [today.y, today.y - 1, today.y - 2, today.y - 3, today.y - 4, today.y - 5];
 
   return (
     <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 12, gap: 10 }}>
@@ -197,22 +202,22 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
               const isEnd = ymd === endDate;
               const isInRange = !!(startDate && endDate && ymd > startDate && ymd < endDate);
               const isToday = ymd === today.ymd;
-              const isFuture = ymd > today.ymd;
+              const blocked = isBlocked(ymd);
               const active = isStart || isEnd;
               return (
                 <Pressable
                   key={ymd}
-                  disabled={isFuture}
+                  disabled={blocked}
                   accessibilityRole="button"
-                  accessibilityLabel={isFuture ? `${ymd} (미래 날짜 선택 불가)` : ymd}
-                  accessibilityState={{ disabled: isFuture, selected: active }}
+                  accessibilityLabel={blocked ? `${ymd} (${future ? "지난" : "미래"} 날짜 선택 불가)` : ymd}
+                  accessibilityState={{ disabled: blocked, selected: active }}
                   onPress={() => handleDayPress(ymd)}
                   style={{
                     flex: 1,
                     height: 34,
                     alignItems: "center",
                     justifyContent: "center",
-                    opacity: isFuture ? 0.32 : 1,
+                    opacity: blocked ? 0.32 : 1,
                     backgroundColor: isInRange ? theme.greenSoft : "transparent",
                     borderRadius: isInRange ? 0 : 99,
                   }}
@@ -254,7 +259,7 @@ function VisitCalendarPicker({ startDate, endDate, onChange }) {
             ? endDate
               ? `${startDate.replaceAll("-", ".")} ~ ${endDate.replaceAll("-", ".")}`
               : `${startDate.replaceAll("-", ".")} (종료일 선택 가능)`
-            : "방문 날짜 (선택)"}
+            : future ? "여행 날짜 (선택)" : "방문 날짜 (선택)"}
         </Text>
         {!!startDate && (
           <Pressable onPress={() => onChange("", "")} hitSlop={8}>
@@ -718,6 +723,7 @@ export default function KoreaCityMap({
   visitedCityMeta = {},
   onVisitPhotos,
   onToggleVisited,
+  onCreatePlan,
   onOpenTrip,
   onCreateInCity,
   onEditingChange,
@@ -1018,10 +1024,14 @@ export default function KoreaCityMap({
     return () => cancelAnimationFrame(frame);
   }, [province, selectedId, view, seq, fullscreen, isEditingSelected, choosingCity, japanMap]);
 
-  const openVisitEditor = (cityObj, targetVisit = null) => {
+  const openVisitEditor = (cityObj, targetVisit = null, existing = false) => {
     setConfirmDeleteKey(null);
+    const [area, city] = String(cityObj.id).split(":");
     setEditingVisit({
       cityId: cityObj.id,
+      existing,
+      plan: false,
+      name: formatVisitCityName(city, area) || area,
       visitId: targetVisit?.id || null,
       date: targetVisit?.date || "",
       endDate: targetVisit?.endDate || "",
@@ -1031,8 +1041,9 @@ export default function KoreaCityMap({
   };
 
   const saveEditingVisit = () => {
-    if (!editingVisit || !onToggleVisited) return;
-    const { cityId, visitId, date, endDate, spotsText, note } = editingVisit;
+    if (!editingVisit) return;
+    const { cityId, visitId, plan, name, date, endDate, spotsText, note } = editingVisit;
+    if (!plan && !onToggleVisited) return;
     const existing = getCityVisits(visitedCityMeta[cityId]);
     const cleanDate = date.trim();
     const cleanEnd = endDate.trim();
@@ -1042,6 +1053,19 @@ export default function KoreaCityMap({
       .filter(Boolean);
     const cleanNote = note.trim();
     const hasContent = !!(cleanDate || cleanEnd || cleanSpots.length || cleanNote);
+
+    // 예정 여행은 방문 기록을 건드리지 않아 다녀온 곳으로 표시되지 않는다.
+    if (plan) {
+      const tooLong = cleanDate && cleanEnd && (Date.parse(cleanEnd) - Date.parse(cleanDate)) / 86400000 >= 14;
+      const error = !name.trim() ? "여행 이름을 입력해 주세요." : tooLong ? "여행 기간은 14일까지 선택할 수 있어요." : "";
+      if (error) {
+        setEditingVisit({ ...editingVisit, error });
+        return;
+      }
+      onCreatePlan(cityId, { name: name.trim(), date: cleanDate, endDate: cleanEnd, spots: cleanSpots, note: cleanNote });
+      setEditingVisit(null);
+      return;
+    }
 
     if (!hasContent && (visitId || existing.length)) {
       setEditingVisit({ ...editingVisit, error: "날짜나 장소, 메모 중 하나를 입력해 주세요." });
@@ -1123,7 +1147,7 @@ export default function KoreaCityMap({
         {provinceCities.length > 1 && !isEditingSelected && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: theme.inkSub }}>
-              {choosingCity ? "방문한 시/군을 선택해 주세요" : "시/군별 기록"}
+              {choosingCity ? "시/군을 선택해 주세요" : "시/군별 기록"}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator key={province + (selectedId || "")}
               contentContainerStyle={{gap: 5,paddingBottom:5}}>
@@ -1308,7 +1332,7 @@ export default function KoreaCityMap({
                         hitSlop={6}
                         onPress={() => {
                           choose(province, v.cityId);
-                          openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v);
+                          openVisitEditor({ id: v.cityId }, v.legacyCheck ? null : v, true);
                         }}
                         hoverBg={theme.inputBg}
                         style={{ width: 36, height: 36, borderRadius: 9, alignItems: "center", justifyContent: "center" }}
@@ -1334,22 +1358,46 @@ export default function KoreaCityMap({
 
         {isEditingSelected ? (
           <View style={{ gap: 10, paddingTop: 2 }}>
-            <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
-              {editingVisit.visitId ? "방문 날짜 수정" : "언제 다녀왔나요?"}
-            </Text>
+            {!editingVisit.existing && !!onCreatePlan && (
+              <SegmentedControl
+                options={["다녀왔어요", "계획 중"]}
+                value={editingVisit.plan ? "계획 중" : "다녀왔어요"}
+                onChange={(label) => {
+                  const plan = label === "계획 중";
+                  // 두 방식은 고를 수 있는 날짜가 겹치지 않아 날짜만 비운다.
+                  setEditingVisit((cur) => (cur && cur.plan !== plan ? { ...cur, plan, date: "", endDate: "", error: "" } : cur));
+                }}
+              />
+            )}
+            {editingVisit.plan && (
+              <Field
+                small
+                accessibilityLabel="여행 이름"
+                value={editingVisit.name}
+                onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, name: v, error: "" } : cur))}
+                placeholder="여행 이름"
+              />
+            )}
+            <View style={{ gap: 2 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.inkSub }}>
+                {editingVisit.plan ? "언제 떠나나요?" : editingVisit.visitId ? "방문 날짜 수정" : "언제 다녀왔나요?"}
+              </Text>
+              {editingVisit.plan && <Text style={{ fontSize: 11.5, color: theme.gray }}>날짜는 나중에 정해도 돼요.</Text>}
+            </View>
             <VisitCalendarPicker
-              key={`${editingVisit.cityId}-${editingVisit.visitId || "new"}`}
+              key={`${editingVisit.cityId}-${editingVisit.visitId || "new"}-${editingVisit.plan ? "plan" : "visit"}`}
+              future={editingVisit.plan}
               startDate={editingVisit.date}
               endDate={editingVisit.endDate}
               onChange={(date, endDate) =>
-                setEditingVisit((cur) => (cur ? { ...cur, date, endDate } : cur))
+                setEditingVisit((cur) => (cur ? { ...cur, date, endDate, error: "" } : cur))
               }
             />
             <Field
               small
               value={editingVisit.spotsText}
-              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, spotsText: v } : cur))}
-              placeholder="다녀온 곳을 쉼표로 구분해 주세요"
+              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, spotsText: v, error: "" } : cur))}
+              placeholder={editingVisit.plan ? "가고 싶은 곳을 쉼표로 구분해 주세요" : "다녀온 곳을 쉼표로 구분해 주세요"}
             />
             {!!String(editingVisit.spotsText || "").trim() && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -1379,7 +1427,7 @@ export default function KoreaCityMap({
             <Field
               small
               value={editingVisit.note}
-              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v } : cur))}
+              onChangeText={(v) => setEditingVisit((cur) => (cur ? { ...cur, note: v, error: "" } : cur))}
               placeholder="메모 (선택)"
             />
             {!!editingVisit.error && <Text accessibilityRole="alert" style={{color:theme.danger,fontSize:12}}>{editingVisit.error}</Text>}
@@ -1393,7 +1441,7 @@ export default function KoreaCityMap({
               <TossButton
                 small
                 solid
-                title="저장하기"
+                title={editingVisit.plan ? "여행 만들기" : "저장하기"}
                 icon="check"
                 onPress={saveEditingVisit}
                 style={{ flex: 1.4, minHeight: 40, borderRadius: 10 }}
@@ -1406,7 +1454,7 @@ export default function KoreaCityMap({
               <TossButton
                 small
                 solid
-                title={choosingCity ? "선택 취소" : "방문 기록"}
+                title={choosingCity ? "선택 취소" : "기록 추가"}
                 icon={choosingCity ? "x" : "plus"}
                 onPress={() => selectedId ? openVisitEditor(selectedCity) : setChoosingCity(!choosingCity)}
                 style={{ flex: 1, minHeight: 38, borderRadius: 10 }}

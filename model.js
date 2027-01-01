@@ -511,13 +511,17 @@ function create(name, province, count, municipality) {
 // 발자취 방문 기록에 사진을 담을 때 쓰는 여행. 두 기기에서 따로 만들어도 하나로 합쳐지게 번호를 기록에서 정한다.
 const visitTripId = (cityId, visit) => `visit-${cityId}-${visit.id || visit.date}`;
 const isVisitTrip = (trip) => String(trip?.id).startsWith("visit-");
-function createVisitTrip(cityId, visit) {
+// 발자취의 "도:시/군" 번호에서 여행의 지역과 기본 이름을 정한다.
+function cityTripParts(cityId) {
   const [province = "", city = ""] = String(cityId).split(":");
+  return { province, name: formatVisitCityName(city, province) || province, municipality: city === province ? "" : city };
+}
+function createVisitTrip(cityId, visit) {
+  const { province, name, municipality } = cityTripParts(cityId);
   const date = dated(visit.date || "") ? visit.date : "";
   const nights = date && dated(visit.endDate || "") ? (Date.parse(visit.endDate) - Date.parse(date)) / 86400000 : 0;
   const count = Math.min(31, Math.max(1, nights + 1));
-  const name = formatVisitCityName(city, province);
-  const trip = create(name || province, province, count, city === province ? "" : city);
+  const trip = create(name, province, count, municipality);
   const spots = (Array.isArray(visit.spots) ? visit.spots : []).filter(Boolean);
   const isFuture = !!(date && offset(date) > 0);
   return {
@@ -532,6 +536,33 @@ function createVisitTrip(cityId, visit) {
       memo: [spots.length ? "다녀온 곳: " + spots.join(", ") : "", visit.note || ""].filter(Boolean).join("\n"),
     },
     checklist: [],
+  };
+}
+// 발자취에서 만드는 예정 여행. "새 여행" 폼을 기본값 그대로 저장한 것과 같게 만든다.
+function createPlannedTrip(cityId, { name, date = "", endDate = "", spots = [], note = "" } = {}) {
+  const parts = cityTripParts(cityId);
+  const { province } = parts;
+  const start = dated(date) ? date : "";
+  const nights = start && dated(endDate) ? (Date.parse(endDate) - Date.parse(start)) / 86400000 : 0;
+  const count = start ? Math.min(14, Math.max(1, nights + 1)) : 2;
+  const title = String(name || "").trim() || parts.name;
+  const trip = create(title, province, count, parts.municipality);
+  // 국내 시/도 목록에 없는 지역(프랑스 등)은 create가 "기타"로 바꾸므로 해외로 본다.
+  const foreign = OVERSEAS_AREAS.includes(province) || (trip.province === "기타" && province !== "기타");
+  const patch = tripFormPatch(trip, {
+    name: title, province, scope: foreign ? "overseas" : "domestic", municipality: parts.municipality,
+    date: start, status: "계획 중", budget: "0", people: "2", departure: "전주", transport: "lf",
+  });
+  const wanted = spots.filter(Boolean);
+  return {
+    ...trip,
+    ...patch,
+    // 도도부현처럼 시/군 목록에 없는 곳도 누른 지역의 발자취에 남긴다.
+    municipality: patch.municipality || parts.municipality,
+    basic: {
+      ...patch.basic,
+      memo: [wanted.length ? "가고 싶은 곳: " + wanted.join(", ") : "", note].filter(Boolean).join("\n"),
+    },
   };
 }
 // 이미 같은 날 같은 곳의 여행이 있으면 새로 만들지 않고 그 여행을 쓴다.
@@ -909,4 +940,4 @@ function layoutCalendarWeek(weekCells, events) {
   return lanes;
 }
 
-module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, formatVisitCityName, layoutCalendarWeek, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
+module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, formatVisitCityName, layoutCalendarWeek, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, createPlannedTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };

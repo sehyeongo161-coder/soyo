@@ -810,3 +810,42 @@ test("switching to manual input detaches only a renamed place and retains the it
   assert.deepEqual(manualPlaceValues(original,"남원"), { place:"남원", manualPlace:true, position:null, address:"",
     source:"", sourceLink:"", savedPlaceKey:"", time:"12:00", memo:"점심" });
 });
+
+test("planned trips from the footprint card match the new trip form", () => {
+  const { createPlannedTrip, tripFormPatch, resolveTripMunicipality, isVisitTrip } = require("./model");
+  // 새 여행 폼과 같은 순서로 만든 결과와 비교한다.
+  const viaForm = (name, province, scope, count = 2, date = "") => {
+    const values = { name, province, scope, date, status: "계획 중", budget: "0", people: "2", departure: "전주", transport: "lf",
+      municipality: resolveTripMunicipality({ name, province, scope }) };
+    const trip = create(name, province, count, values.municipality);
+    return { ...trip, ...tripFormPatch(trip, values) };
+  };
+  const shape = ({ id, checklist, ...rest }) => ({ ...rest, checklist: checklist.map(x => x.text) });
+  for (const [cityId, name, province, scope] of [
+    ["전남:구례군", "구례", "전남", "domestic"],
+    ["서울:서울", "서울", "서울", "domestic"],
+    ["제주:서귀포시", "서귀포", "제주", "domestic"],
+    ["경북:울릉군", "울릉", "경북", "domestic"],
+    ["일본:오사카", "오사카", "일본", "overseas"],
+    ["일본:일본", "일본", "일본", "overseas"],
+    ["프랑스:프랑스", "프랑스", "프랑스", "overseas"],
+  ]) {
+    const trip = createPlannedTrip(cityId, { name });
+    assert.deepEqual(shape(trip), shape(viaForm(name, province, scope)), cityId);
+    assert.equal(isVisitTrip(trip), false);
+    assert.notEqual(trip.id, createPlannedTrip(cityId, { name }).id);
+  }
+});
+test("planned trips keep dates, wanted places and the default name", () => {
+  const { createPlannedTrip } = require("./model");
+  const range = createPlannedTrip("전남:구례군", { name: "  ", date: "2030-04-30", endDate: "2030-05-02", spots: ["화엄사", "", "산수유마을"], note: "봄" });
+  assert.equal(range.name, "구례");
+  assert.equal(range.days.length, 3);
+  assert.deepEqual(Object.keys(range.ledger), ["day1", "day2", "day3"]);
+  assert.equal(range.basic.travelDate, "2030-04-30");
+  assert.equal(range.basic.memo, "가고 싶은 곳: 화엄사, 산수유마을\n봄");
+  assert.ok(range.checklist.length > 0);
+  assert.equal(createPlannedTrip("전남:구례군", { date: "2030-04-30" }).days.length, 1);
+  assert.equal(createPlannedTrip("전남:구례군").days.length, 2);
+  assert.equal(createPlannedTrip("일본:아이치현").municipality, "아이치현");
+});
