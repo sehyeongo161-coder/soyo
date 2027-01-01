@@ -73,12 +73,12 @@ test("위치 없는 사진은 한 시간 안에 찍은 가장 가까운 사진�
   assert.deepEqual(ref(shot("x", "10:59"), t.photos[0]), { gps: A, borrowed: false });
 });
 
-test("장소 없음을 고른 사진은 짐작하지 않고 경로 맨 끝 기념사진에 모은다", () => {
+test("장소 없음을 고른 사진은 짐작하지 않고 경로 맨 끝 여행 조각에 모은다", () => {
   const { NO_PLACE, assignedPhotoPlace, itineraryCovers, resolveRouteTarget } = require("./routeStops");
   const t = trip([shot("a", "10:10", { gps: A }), shot("k1", "10:20", { gps: A, owner: "장금" }), shot("u", "08:00"), shot("k2", "", { day: 2, owner: "세현" })]);
   t.photos = assignPhotoPlace(t.photos, ["k1", "k2"], NO_PLACE);
-  const ids = (owner, view) => photoRoute(t, owner, view).map(s => [s.label === "기념사진", s.stops.flatMap(x => x.photos.map(p => p.id)), s.unplaced.map(p => p.id)]);
-  // 기념사진만 있는 2일차는 빈 칸으로 남지 않는다.
+  const ids = (owner, view) => photoRoute(t, owner, view).map(s => [s.label === "여행 조각", s.stops.flatMap(x => x.photos.map(p => p.id)), s.unplaced.map(p => p.id)]);
+  // 여행 조각만 있는 2일차는 빈 칸으로 남지 않는다.
   assert.deepEqual(ids(), [[false, ["a"], ["u"]], [true, [], ["k1", "k2"]]]);
   assert.deepEqual(ids("전체", 2), [[true, [], ["k2"]]]);
   assert.deepEqual(ids("세현"), [[true, [], ["k2"]]]);

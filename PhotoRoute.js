@@ -187,11 +187,11 @@ function Keepsakes({ photos, width, canDownload, onOpen }) {
   const gap = 18, columns = Math.min(photos.length, width >= 700 ? 4 : width >= 520 ? 3 : 2);
   const size = Math.min(photos.length === 1 ? 280 : 230, Math.floor((width - 12 - gap * (columns - 1)) / columns));
   return <View style={{ gap: 18 }}>
-    <Strip title="기념사진" code="MEMORIES" icon="camera" color={theme.mint} />
+    <Strip title="여행 조각" code="MEMORIES" icon="camera" color={theme.mint} />
     <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap, paddingBottom: 8 }}>
       {photos.map((photo, i) => {
         const who = photoOwner(photo);
-        return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}기념사진 ${i + 1} 보기`} onPress={() => onOpen(photo.id)} scaleTo={0.97}
+        return <TossPressable key={photo.id} accessibilityLabel={`${who ? who + " " : ""}여행 조각 ${i + 1} 보기`} onPress={() => onOpen(photo.id)} scaleTo={0.97}
           style={{ width: size, height: size + 8 }}>
           <View style={{ ...print, width: size, height: size, padding: 8, transform: [{ rotate: i % 2 ? "1.5deg" : "-1.5deg" }] }}>
             <View style={{ flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: theme.surfaceTint }}>
@@ -403,7 +403,7 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         {stop?.looking ? <NameSkeleton style={{ ...display, fontSize: 19 }} />
-          : <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : section.keepsake ? "기념사진" : "위치를 모르는 사진"}</Text>}
+          : <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : section.keepsake ? "여행 조각" : "위치를 모르는 사진"}</Text>}
         <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>
           {[section.keepsake ? "" : section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
         </Text>

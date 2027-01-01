@@ -216,8 +216,8 @@ function photoRoute(trip, owner, view) {
     });
     return { key, day, label, stops: ordered, unplaced };
   }).filter(x => x.stops.length || x.unplaced.length);
-  // 기념사진은 날짜와 상관없이 경로 맨 끝에 한데 모은다.
-  return keepsakes.length ? [...sections, { key: "keepsakes", keepsake: true, day: 0, label: "기념사진", stops: [], unplaced: keepsakes }] : sections;
+  // 여행 조각은 날짜와 상관없이 경로 맨 끝에 한데 모은다.
+  return keepsakes.length ? [...sections, { key: "keepsakes", keepsake: true, day: 0, label: "여행 조각", stops: [], unplaced: keepsakes }] : sections;
 }
 // 장소마다 그곳에서 찍은 것이 확실한 사진(장소 키 → 순위가 붙은 사진 번호). 시각 추정은 쓰지 않는다.
 // 순위는 직접 지정, 같은 일차, 이른 촬영 순서다. day는 1부터 센다.
