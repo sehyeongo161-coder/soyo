@@ -28,6 +28,7 @@ export default function MapHome({
   changeDay,
   focus,
   reset,
+  onViewport,
   onSelectPlace,
   onInspectFocus,
   onCloseMap,
@@ -92,6 +93,7 @@ export default function MapHome({
       }}
     >
       <RouteMap
+        onViewport={onViewport}
         trip={trip}
         fitVersion={reload}
         onSelect={(v) => {

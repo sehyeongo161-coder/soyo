@@ -119,11 +119,12 @@ test("native WebView preserves its source only for matching camera-only updates"
 test("Leaflet moves one clickable label between pins and clears selection without refitting",()=>{
  const src=require("node:fs").readFileSync(require.resolve("./RouteMap.js"),"utf8");
  const logic=src.split("const logic=`")[1].split("`")[0];
- const events={},pins=[],messages=[];
+ const events={},pins=[],messages=[],views=[];
  let viewChanges=0,resize;
  const selectedPoint={x:25,y:124};
  const map={
   attributionControl:{setPrefix(){},addAttribution(){}},
+  getCenter:()=>({wrap:()=>({lat:35.815,lng:127.153})}),getZoom:()=>14,
   getSize:()=>({x:360,y:480}),latLngToContainerPoint:p=>p[0]===35?selectedPoint:{x:200,y:131},
   setView(){viewChanges++},fitBounds(){viewChanges++},invalidateSize(){},
   on(type,fn){events[type]=fn},
@@ -146,10 +147,14 @@ test("Leaflet moves one clickable label between pins and clears selection withou
   L,data:{focus:1,stops:[{n:1,p:[35,127],markerHtml:"카페"}],
    candidates:[{id:"c",candidate:true,p:[36,128],markerHtml:"정원"}]},
   document:{documentElement:{style:{setProperty(){}}},getElementById:()=>({}),createElement:()=>details},
-  window:{ReactNativeWebView:{postMessage:msg=>messages.push(JSON.parse(msg).value)}},
+  window:{ReactNativeWebView:{postMessage:msg=>{
+    const {type,value}=JSON.parse(msg);
+    (type==="soyo-viewport"?views:messages).push(value);
+  }}},
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}},clearTimeout(){},setTimeout:fn=>fn(),
  });
  const before=viewChanges;
+ assert.deepEqual(views,[{center:[35.815,127.153],zoom:14,moved:false}]);
  assert.equal(pins[0].icon.className,"soyo-marker selected");
  assert.equal(pins[1].icon.className,"soyo-marker");
  assert.equal(details.parent,pins[0].el);
@@ -159,7 +164,9 @@ test("Leaflet moves one clickable label between pins and clears selection withou
  assert.equal(details.style.bottom,"auto");
  assert.equal(other.display,"none");
  selectedPoint.x=-1;
+ events.dragstart();
  events.moveend();
+ assert.equal(views.at(-1).moved,true);
  assert.equal(details.style.display,"none");
  assert.equal(other.display,"block");
  selectedPoint.x=25;

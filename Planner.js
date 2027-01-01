@@ -403,6 +403,7 @@ function Planner({ waitingFonts }) {
   const [mobileMap, setMobileMap] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [placePicker, showPlaces] = useState(null);
+  const lastViewport = useRef(null);
   const [form, F] = useState(null);
   const formRef = useRef(null);
   useEffect(() => { formRef.current = form; }, [form]);
@@ -759,6 +760,7 @@ function Planner({ waitingFonts }) {
         {notice ? <Text style={txt(15, "600", theme.inkSub)}>{notice}</Text> : <ActivityIndicator size="large" color={theme.green} />}
       </View>;
   const backToList = () => {
+    lastViewport.current = null;
     // 상세에서 실패한 편집/선택 상태만 닫고 여행 데이터와 동기화 상태는 유지한다.
     formRef.current = null;
     F(null);
@@ -1176,7 +1178,15 @@ function Planner({ waitingFonts }) {
   const notes = () => open("여행 메모", [["notes", "기억할 내용", "multi"]], {
     notes: t.notes
   }, v => patch(v));
-  const addPlace = () => showPlaces({ mode: mode === "장소" ? "save" : "add" });
+  const rememberViewport = viewport => {
+    lastViewport.current = { tripId: t.id, day: safeDay, viewport };
+  };
+  const openPlaceSearch = options => {
+    const last = lastViewport.current;
+    const viewport = last?.tripId === t.id && last.day === safeDay ? last.viewport : null;
+    showPlaces({ ...options, viewport });
+  };
+  const addPlace = () => openPlaceSearch({ mode: mode === "장소" ? "save" : "add" });
   const useSaved = c => {
     const pickerMode = placePicker?.mode || "add";
     showPlaces(null);
@@ -1925,7 +1935,7 @@ function Planner({ waitingFonts }) {
         else delete dailyPhotos[k];
       }
       return pruneComments({ ...current, dailyPhotos });
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onCreatePlan={createPlannedCityTrip} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onCreatePlan={createPlannedCityTrip} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onViewport={rememberViewport} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <SheetSwap kind={placePicker ? "picker" : form ? "form" : resolvedPlaceInfo ? "info" : null}>{swap => <>
  <KeepWhileClosing swap={swap} visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
@@ -2001,7 +2011,7 @@ function Planner({ waitingFonts }) {
      onClose={() => coverUi.photos ? setCoverUi({ ...coverUi, picker: false, error: "" }) : setCoverUi(null)}
      onChoose={id => { if (importing.current) return; applyCover(coverUi, id ? "album:" + id : ""); setCoverUi(null); }} onGallery={pickCoverFile} /> : null}</KeepWhileClosing>
  </>}
- <KeepWhileClosing swap={swap} visible={!!placePicker}><PlacePicker swap={swap} key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={place => {
+ <KeepWhileClosing swap={swap} visible={!!placePicker}><PlacePicker viewport={placePicker?.viewport} swap={swap} key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={place => {
       E("");
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";
@@ -2069,7 +2079,7 @@ function Planner({ waitingFonts }) {
                     <View style={space}>
                       <Text style={txt(13, "600", theme.inkSub)}>{title}</Text>
                       {type === "expenseTitle" && <TossPressable
-                        onPress={() => showPlaces({ mode: "expense" })}
+                        onPress={() => openPlaceSearch({ mode: "expense" })}
                         style={{flexDirection:"row",alignItems:"center",gap:5,minHeight:44,paddingHorizontal:10,borderRadius:12,backgroundColor:theme.greenSoft}}>
                         <Icon name="map-pin" size={16} color={theme.greenDark}/>
                         <Text style={txt(13,"700",theme.greenDark)}>{form.values.expensePlace ? "장소 변경" : "장소 선택"}</Text>
@@ -2081,7 +2091,7 @@ function Planner({ waitingFonts }) {
                         <Text style={txt(12, "600", form.manualPlace ? "#195951" : theme.inkSub)}>직접 입력</Text>
                       </Pressable>}
                     </View>
-                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google 지도 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => showPlaces({ mode: "edit", initialQuery: form.values.place || "" })}
+                    {type === "place" && !form.manualPlace ? <TossPressable accessibilityLabel={isOverseasTrip(t) ? "Google 지도 장소 검색 열기" : "네이버 장소 검색 열기"} onPress={() => openPlaceSearch({ mode: "edit", initialQuery: form.values.place || "" })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, padding: 14, borderRadius: 25, borderWidth: 1.5, borderColor: theme.line, backgroundColor: theme.surface }}>
                 <Icon name="search" size={20} color="#195951" /><View style={{ flex: 1, gap: 4 }}>
                   <Text style={txt(15,"600",theme.ink)}>{form.values.place || (isOverseasTrip(t) ? "Google 지도에서 장소 검색" : "네이버에서 장소 검색")}</Text>

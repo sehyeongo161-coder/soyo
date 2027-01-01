@@ -142,7 +142,13 @@ function refreshNames(){
   if(show)names.push(points[i])
  })
 }
-map.on('moveend',refreshNames)
+function reportViewport(){
+ if(pick)return
+ const c=map.getCenter().wrap()
+ sendMsg({type:'soyo-viewport',value:{center:[c.lat,c.lng],zoom:map.getZoom(),moved:userMoved}})
+}
+map.on('moveend',()=>{refreshNames();reportViewport()})
+reportViewport()
 // keepCamera에서는 WebView를 다시 읽지 않으므로 핀도 여기에서 갱신한다.
 function selectMarker(next){
  if(active && active!==next){
@@ -183,9 +189,9 @@ if(pick){
  })
 }
 `
-export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}){
+export default function RouteMap({stops=[],candidates=[],center,zoom,focus,focusCandidate,tint,day=0,initialPin,onPick,trip,onSelect,onViewport,fitVersion,keepCamera}){
  const payload=JSON.stringify({stops:stops.map(s=>({...s,markerHtml:markerMarkup(s.n,s.type,tint,false,s.title)})),candidates:candidates.filter(s=>valid(s.p)).map(s=>({...s,candidate:true,markerHtml:candidateMarkerMarkup(s.type,false,s.title)})),center,zoom,focus,focusCandidate,tint,day,initialPin,pick:!!onPick,markerWidth:MARKER_WIDTH,markerHeight:MARKER_HEIGHT,candidateSize:CANDIDATE_SIZE,pickMarkerHtml:markerMarkup('+',null,tint,true)}).replace(/</g,'\\u003c')
  const nonCameraKey=JSON.stringify({stops,candidates,day,tint,fitVersion,initialPin,pick:!!onPick})
  const html=base+'<script>const data='+payload+';'+logic+'</script><!--'+license+'--></html>'
- return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,fitVersion,keepCamera}}><RouteView html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined} onSelect={onSelect} keepCamera={keepCamera} nonCameraKey={nonCameraKey}/></MapProvider>
+ return <MapProvider {...{stops,candidates,center,zoom,focus,focusCandidate,tint,day,initialPin,onPick,trip,onSelect,onViewport,fitVersion,keepCamera}}><RouteView onViewport={onViewport} html={html} onPick={onPick?(p=>{if(valid(p))onPick(p)}):undefined} onSelect={onSelect} keepCamera={keepCamera} nonCameraKey={nonCameraKey}/></MapProvider>
 }

@@ -12,6 +12,7 @@ import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, Field, 
 import { PageIn, Sheet, TabIndicator, TIME, webTransition, useTabSpots } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
+const { searchContext, localQuery, nearFirst } = require("./placePriority");
 
 const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "술집", "산책", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
 
@@ -43,6 +44,7 @@ export default function PlaceSearch({
   close,
   trip,
   day,
+  viewport,
   manual,
   onUsePlace,
   initialQuery,
@@ -53,6 +55,8 @@ export default function PlaceSearch({
   const providerLabel = isGoogle ? "Google 지도" : "네이버";
   const input = useRef(null);
   const [query, Q] = useState(initialQuery ?? "");
+  const [priority] = useState(() => searchContext(trip, day, viewport));
+  const [local, setLocal] = useState(true);
   const [loading, B] = useState(false);
   const webKeyboardInset = useWebKeyboardInset(visible);
   const { width } = useWindowDimensions();
@@ -86,7 +90,7 @@ export default function PlaceSearch({
     setErrorUrl("");
   }
 
-  async function search() {
+  async function search(useLocal = local) {
     const text = query.trim();
     if (text.length < 2) {
       E("장소나 지역을 두 글자 이상 입력해 주세요.");
@@ -108,25 +112,33 @@ export default function PlaceSearch({
         E("여기서는 검색할 수 없어요. 장소를 직접 입력해 주세요.");
         return;
       }
-      const response = await fetch(base + placeSearchPath(trip, text), {
-        signal: controller.signal,
-        ...searchApiHeaders(),
-      });
-      let data;
-      try {
-        data = await response.json();
-      } catch {
-        throw Error("검색 서버에 연결하지 못했어요. 직접 입력을 이용해 주세요.");
-      }
-      if (!response.ok) {
-        if (sequence === generation.current && data.searchUrl)
-          setErrorUrl(data.searchUrl);
-        throw Error(data.message || "검색에 실패했어요. 다시 시도해 주세요.");
-      }
-      if (!Array.isArray(data.items))
-        throw Error("검색 결과를 읽지 못했어요.");
+      const preferred = useLocal ? localQuery(text, priority.area) : text;
+      const fetchPlaces = async term => {
+        const response = await fetch(base + placeSearchPath(trip, term), {
+          signal: controller.signal,
+          ...searchApiHeaders(),
+        });
+        let data;
+        try {
+          data = await response.json();
+        } catch {
+          throw Error("검색 서버에 연결하지 못했어요. 직접 입력을 이용해 주세요.");
+        }
+        if (!response.ok) {
+          if (sequence === generation.current && data.searchUrl)
+            setErrorUrl(data.searchUrl);
+          throw Error(data.message || "검색에 실패했어요. 다시 시도해 주세요.");
+        }
+        if (!Array.isArray(data.items))
+          throw Error("검색 결과를 읽지 못했어요.");
+        return data;
+      };
+      let data = await fetchPlaces(preferred);
+      if (sequence !== generation.current) return;
+      const expanded = preferred !== text && !data.items.length;
+      if (expanded) data = await fetchPlaces(text);
       if (sequence === generation.current) {
-        R(data);
+        R({ ...data, expanded, items: useLocal ? nearFirst(data.items, priority.center, text) : data.items });
         setResultSeq((n) => n + 1);
       }
     } catch (err) {
@@ -148,11 +160,11 @@ export default function PlaceSearch({
       category: [`${i + 1}일차`, x.time, x.type].filter(Boolean).join(" · "),
     }))
   ).sort((a, b) => Number(b.dayIndex === day) - Number(a.dayIndex === day)) : [];
-  const savedMatches = (tab === "일정" ? schedule : saved).filter((x) => {
+  const savedMatches = nearFirst((tab === "일정" ? schedule : saved).filter((x) => {
     const q = savedQuery.trim().toLocaleLowerCase();
     if (!q) return true;
     return [x.name, x.type, x.address, x.memo].filter(Boolean).join(" ").toLocaleLowerCase().includes(q);
-  });
+  }), priority.center, savedQuery);
   const savedCategoryGroups = (() => {
     const map = new Map();
     for (const x of savedMatches) {
@@ -295,12 +307,12 @@ export default function PlaceSearch({
             placeholder={tab === "검색" ? providerLabel + "에서 장소 찾기" : "이름, 주소, 메모로 찾기"}
             value={tab === "검색" ? query : savedQuery}
             onChangeText={tab === "검색" ? edit : setSavedQuery}
-            onSubmitEditing={tab === "검색" ? search : undefined}
+            onSubmitEditing={tab === "검색" ? () => search() : undefined}
             returnKeyType="search"
             maxLength={100}
             autoCorrect={false}
             right={tab === "검색" ? (
-              <TossPressable accessibilityLabel="장소 검색" disabled={loading} onPress={search}
+              <TossPressable accessibilityLabel="장소 검색" disabled={loading} onPress={() => search()}
                 style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}>
                 <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.greenDark, alignItems: "center", justifyContent: "center", opacity: loading ? 0.6 : 1 }}>
                   {loading ? <ActivityIndicator color="white" size="small" /> : <Icon name="search" size={19} color={theme.surface} />}
@@ -309,6 +321,22 @@ export default function PlaceSearch({
             ) : null}
           />
 
+          {tab === "검색" && !!priority.area && (!query.trim() || localQuery(query.trim(), priority.area) !== query.trim()) && (
+            <View style={{ ...row, flexWrap: "wrap", gap: 4 }}>
+              <Text style={{ ...caption, flexShrink: 1 }}>
+                {result?.expanded ? priority.area + " 결과가 없어 전국에서 찾았어요" :
+                  local ? priority.area + " 우선 검색" : "전국 검색"}
+              </Text>
+              {!result?.expanded && <TossPressable disabled={loading} onPress={() => {
+                setLocal(!local);
+                if (result || (error && query.trim().length >= 2)) search(!local);
+              }} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 6 }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: theme.greenDark }}>
+                  {local ? "전국 검색" : priority.area + " 우선"}
+                </Text>
+              </TossPressable>}
+            </View>
+          )}
           {tab === "검색" && !!error && (
             <PageIn trigger={error}>
               <View
@@ -321,7 +349,7 @@ export default function PlaceSearch({
                 }}
               >
                 <Text style={{ ...caption, color: theme.warn }}>{error}</Text>
-                {query.trim().length >= 2 && !!searchApiBase() && <TossButton small title="다시 시도" onPress={search} />}
+                {query.trim().length >= 2 && !!searchApiBase() && <TossButton small title="다시 시도" onPress={() => search()} />}
                 {!!errorUrl && (
                   <TossPressable
                     accessibilityRole="link"

@@ -1,7 +1,7 @@
 const {valid}=require('./route')
 const {layoutNames,routePadding,createMarkerNode,MARKER_WIDTH,MARKER_HEIGHT,createCandidateNode,CANDIDATE_SIZE,bindPlaceDetails,createPinMotion}=require('./mapMarker')
 
-function drawNaver(m,root,initial,onPick,onSelect){
+function drawNaver(m,root,initial,onPick,onSelect,onViewport){
  const point=p=>new m.LatLng(p[0],p[1])
  const initStops=(initial.stops||[]).filter(s=>valid(s.p))
  const initCandidates=(initial.candidates||[]).filter(s=>valid(s.p))
@@ -42,6 +42,14 @@ function drawNaver(m,root,initial,onPick,onSelect){
    })
   }
   layoutNames(pins,width,height)
+ }
+
+ function reportViewport(){
+  if(disposed||options.pick||!onViewport)return
+  const center=map.getCenter?.()
+  if(!center)return
+  const p=[center.lat(),center.lng()]
+  if(valid(p))onViewport({center:p,zoom:map.getZoom?.()??options.zoom,moved:userMoved})
  }
 
  function fit(){
@@ -125,6 +133,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
   })
 
   if(!keepCamera)fit()
+  reportViewport()
   refreshNames()
  }
 
@@ -149,7 +158,7 @@ function drawNaver(m,root,initial,onPick,onSelect){
  update({...initial,keepCamera:false})
  listenMap('dragstart',()=>{userMoved=true})
  listenMap('zoom_changed',()=>{if(!inFit)userMoved=true;refreshNames()})
- listenMap('idle',refreshNames)
+ listenMap('idle',()=>{refreshNames();reportViewport()})
 
  function dispose(){
   disposed=true

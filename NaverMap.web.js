@@ -29,13 +29,14 @@ function sdk(){
  })
  return loading
 }
-export default function NaverMap({children,onPick,onSelect,...options}){
+export default function NaverMap({children,onPick,onSelect,onViewport,...options}){
  const root=useRef(null), callback=useRef(onPick), selectCb=useRef(onSelect)
- const apiRef=useRef(null)
+ const apiRef=useRef(null), viewportCb=useRef(onViewport)
  useEffect(()=>{
   callback.current=onPick
   selectCb.current=onSelect
- },[onPick,onSelect])
+  viewportCb.current=onViewport
+ },[onPick,onSelect,onViewport])
  const [failed,fail]=useState(false)
  const config=JSON.stringify({...options,pick:!!onPick})
  const enabled=client&&typeof window!=='undefined'&&/^https?:$/.test(window.location.protocol)
@@ -58,7 +59,7 @@ export default function NaverMap({children,onPick,onSelect,...options}){
   sdk().then(m=>{
    if(!active||unavailable||!root.current)return
    clearTimeout(timer)
-   apiRef.current=drawNaver(m,root.current,next,p=>callback.current?.(p),v=>selectCb.current?.(v))
+   apiRef.current=drawNaver(m,root.current,next,p=>callback.current?.(p),v=>selectCb.current?.(v),v=>viewportCb.current?.(v))
   }).catch(fallback)
   return ()=>{active=false;clearTimeout(timer);window.removeEventListener('soyo-map-error',fallback)}
  },[config,failed,enabled])

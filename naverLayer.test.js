@@ -170,3 +170,28 @@ test("NaverMap.web injectWarmStyle guards null document.head, injects once, and 
   assert.ok(!appended[0].textContent.includes('img[src*="pstatic.net"]'));
   assert.ok(!appended[0].textContent.includes('img[src*="naver"]'));
 });
+
+test('map idle publishes a moved center and releases listeners on close', () => {
+  global.ResizeObserver=class{observe(){}disconnect(){}};
+  const listeners = new Map(), seen = [];
+  const m = {
+    Map:class{
+      constructor(options){this.center=options.center;}
+      getCenter(){return this.center;}
+      getZoom(){return 14;}
+    },
+    Position:{RIGHT_CENTER:1},
+    LatLng:class{constructor(a,b){this.lat=()=>a;this.lng=()=>b;}},
+    Event:{
+      addListener:(_,type,fn)=>{listeners.set(type,fn);return type;},
+      removeListener:type=>listeners.delete(type),
+    },
+  };
+  const api=drawNaver(m,{clientHeight:300},{center:[37.57,126.98],zoom:10},null,null,v=>seen.push(v));
+  listeners.get('dragstart')();
+  api.map.center=new m.LatLng(35.815,127.153);
+  listeners.get('idle')();
+  assert.deepEqual(seen.at(-1),{center:[35.815,127.153],zoom:14,moved:true});
+  api();
+  assert.equal(listeners.size,0);
+});
