@@ -8,7 +8,7 @@ import { CategoryBadge } from "./CategoryIcon";
 import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
 import { usePhotoUrl } from "./usePhotoUrl";
 import { reverseGeocode } from "./photoStore";
-const { NO_PLACE, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceKm, distanceText, spotKey } = require("./routeStops");
+const { NO_PLACE, nearestFirst, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, distanceText, spotKey } = require("./routeStops");
 const { placeCategoryOrder } = require("./model");
 const { PHOTO_OWNERS, ALL_PHOTOS, photoOwner } = require("./photos");
 const { valid } = require("./route");
@@ -231,17 +231,18 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
   const count = batch?.length;
   const mixed = batch?.some(p => p.stop !== photo.stop);
   const gps = batch ? batch.find(p => valid(p.gps))?.gps : photo.gps;
-  const choices = useMemo(() => photoPlaces(trip, day, photo.stop).map(place => ({
-    ...place, km: valid(gps) && place.p ? distanceKm(gps, place.p) : Infinity,
-  })).sort((a, b) => a.km - b.km), [trip, day, gps, photo.stop]);
+  const choices = useMemo(() => nearestFirst(photoPlaces(trip, day, photo.stop), gps), [trip, day, gps, photo.stop]);
   const categories = placeCategoryOrder.filter(type => choices.some(p => p.category === type));
   const current = !schedule && categories.length > 1 && categories.includes(category) ? category : "전체";
   const items = useMemo(() => schedule ? itineraryPhotoPlaces(trip) : [], [trip, schedule]);
   const visible = filterPhotoPlaces(schedule ? items : choices, query, current);
   const searching = !!query.trim();
   const showTypes = !schedule && categories.length > 1 && (available >= 450 || current !== "전체");
-  const showBatchHint = count > 1 && available >= 450;
-  const chrome = (bottom ? 216 : 196) + chromeOffset + (showTypes ? 52 : 0) + (showBatchHint ? 22 : 0);
+  const located = valid(gps);
+  const orderHint = schedule || !choices.length ? "" : located ? (count > 1 ? "위치가 있는 첫 사진에서 가까운 순" : "사진 찍은 곳에서 가까운 순") : "사진에 위치 정보가 없어 거리순으로 볼 수 없어요";
+  const hint = [count > 1 ? `사진 ${count}장` : "", orderHint].filter(Boolean).join(", ");
+  const showHint = !!hint && available >= 450;
+  const chrome = (bottom ? 216 : 196) + chromeOffset + (showTypes ? 52 : 0) + (showHint ? 22 : 0);
   const picked = choices.find(x => x.key === photo.stop || x.itemIds?.includes(photo.stop));
   return <View style={{ backgroundColor: theme.surface, borderRadius: 14, padding: 10, gap: 6,
     ...(bottom && insets.bottom ? { transform: [{ translateY: -insets.bottom }] } : null) }}>
@@ -254,7 +255,7 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
     <Field icon="search" accessibilityLabel="장소명, 주소, 메모 검색" placeholder="장소명, 주소, 메모 검색"
       value={query} onChangeText={setQuery} autoCorrect={false} returnKeyType="search"
       onClear={() => setQuery("")} clearLabel="검색어 지우기" />
-    {showBatchHint && <Text style={text(12, theme.inkSub)}>사진 {count}장{!schedule && gps ? " (위치가 있는 첫 사진 기준 거리)" : ""}</Text>}
+    {showHint && <Text numberOfLines={1} style={text(12, theme.inkSub)}>{hint}</Text>}
     {showTypes && <CategoryStrip gap={6}>
       {["전체", ...categories].map(type => <TossPressable key={type} accessibilityLabel={type + " 장소 보기"}
         accessibilityState={{ selected: current === type }} onPress={() => setCategory(type)}
@@ -265,21 +266,26 @@ export function PhotoPlacePicker({ trip, photo, day, onPick, onCancel, batch, bo
     </CategoryStrip>}
     <ScrollView key={source + current + query} keyboardShouldPersistTaps="handled"
       style={{ maxHeight: Math.max(64, Math.min(360, available - chrome)) }} nestedScrollEnabled>
-      {(searching || schedule ? visible : [{ key: "", name: "자동으로 찾기" }, { key: NO_PLACE, name: "장소 없음", memo: "콜라주나 기념사진은 경로 맨 아래에 모아요." }, ...visible]).map(place => {
+      {!searching && !schedule && <View style={{ flexDirection: "row", gap: 8, paddingBottom: 6 }}>
+        {[["", "자동으로 찾기", "locate"], [NO_PLACE, "장소 없음", "images-outline"]].map(([key, name, icon]) => {
+          const active = !mixed && key === (picked?.key || photo.stop || "");
+          return <TossPressable key={name} accessibilityLabel={name} accessibilityState={{ selected: active }} onPress={() => onPick(key || undefined, name)}
+            style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, borderRadius: 12,
+              backgroundColor: active ? theme.greenSoft : theme.surfaceTint }}>
+            <Icon name={active ? "check-circle" : icon} size={17} color={theme.greenDark} />
+            <Text numberOfLines={1} style={text(13, active ? theme.greenDark : theme.inkSub)}>{name}</Text>
+          </TossPressable>;
+        })}
+      </View>}
+      {visible.map(place => {
         const active = !mixed && place.key === (picked?.key || photo.stop || "");
         const distance = Number.isFinite(place.km) ? (place.km < 0.01 ? "10m 이내" : distanceText(place.km)) : "";
         return <TossPressable key={place.row || place.key} accessibilityState={{ selected: active }}
           accessibilityLabel={[place.when, place.category, place.name, place.memo, place.address, distance].filter(Boolean).join(" ")}
-          onPress={() => onPick(place.key || undefined, place.name)}
+          onPress={() => onPick(place.key, place.name)}
           style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 54, paddingHorizontal: 10, paddingVertical: 9, borderRadius: 12,
             backgroundColor: active ? theme.greenSoft : theme.surface }}>
-          {place.key && place.key !== NO_PLACE ? (
-            <CategoryBadge type={place.category || "기타"} size={32} radius={10} />
-          ) : (
-            <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: theme.surfaceTint, alignItems: "center", justifyContent: "center" }}>
-              <Icon name={place.key ? "images-outline" : "locate"} size={18} color={theme.greenDark} />
-            </View>
-          )}
+          <CategoryBadge type={place.category || "기타"} size={32} radius={10} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             {!!place.when && <Text style={text(11.5, theme.greenDark)}>{place.when}</Text>}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

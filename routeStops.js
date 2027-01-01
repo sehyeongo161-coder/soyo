@@ -61,6 +61,12 @@ function photoPlaces(trip, day, stop) {
   return choices;
 }
 
+// 사진을 찍은 곳에서 가까운 순으로 놓는다. 지도 위치가 없는 장소는 원래 순서대로 뒤에 둔다.
+function nearestFirst(places, gps) {
+  return places.map(place => ({ ...place, km: valid(gps) && place.p ? distanceKm(gps, place.p) : Infinity }))
+    .sort((a, b) => a.km === b.km ? 0 : a.km - b.km);
+}
+
 // 구형 사진에만 남은 일정 번호는 표시용으로 읽고 새 선택지에는 넣지 않는다.
 function assignedPhotoPlace(trip, day, stop) {
   if (!stop) return null;
@@ -322,4 +328,4 @@ function resolveViewerScroll({ offsetX, width, count, pendingIndex, userActive }
   }
   return { ignore: false, clearPending: false, nextIndex: clamped };
 }
-module.exports = { NO_PLACE, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };
+module.exports = { NO_PLACE, nearestFirst, itineraryCovers, placePhotoIds, spotKey, photoRoute, photoPlaces, itineraryPhotoPlaces, filterPhotoPlaces, assignedPhotoPlace, assignPhotoPlace, assignPhotoDay, stopItems, stopPrints, resolveRouteTarget, nextPhotoIdAfterMove, resolveViewerScroll, distanceKm, distanceText, landmarkName, routePlaceName };

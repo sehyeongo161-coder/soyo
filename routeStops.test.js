@@ -53,6 +53,13 @@ test("photos become stops in the order they were taken", () => {
   assert.ok(Math.abs(day.stops[1].km - distanceKm([35.1801, 127.4801], B)) < 0.001);
 });
 
+test("장소 고르기는 사진 찍은 곳에서 가까운 순이고 위치 없는 장소는 뒤에 둔다", () => {
+  const { nearestFirst } = require("./routeStops");
+  const places = [{ key: "x", p: null }, { key: "far", p: B }, { key: "y", p: null }, { key: "near", p: A }];
+  assert.deepEqual(nearestFirst(places, [35.181, 127.481]).map(x => x.key), ["near", "far", "x", "y"]);
+  assert.deepEqual(nearestFirst(places, undefined).map(x => x.key), ["x", "far", "y", "near"]);
+});
+
 test("장소 없음을 고른 사진은 짐작하지 않고 경로 맨 끝 기념사진에 모은다", () => {
   const { NO_PLACE, assignedPhotoPlace, itineraryCovers, resolveRouteTarget } = require("./routeStops");
   const t = trip([shot("a", "10:10", { gps: A }), shot("k1", "10:20", { gps: A, owner: "장금" }), shot("u", "08:00"), shot("k2", "", { day: 2, owner: "세현" })]);
