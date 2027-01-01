@@ -133,10 +133,17 @@ function searchArea(trip) {
     .filter(Boolean)
     .join(" ");
 }
-function placeSearchPath(trip, query) {
+function placeSearchPath(trip, query, priority = {}) {
   const provider = placeSearchProvider(trip);
   const params = new URLSearchParams({ provider, q: query });
-  if (provider === "google" && trip) {
+  if (provider === "google" && trip && !priority.global) {
+    if (valid(priority.center)) {
+      // 지도 중심은 약 100m 단위로만 보내고, 다른 도시를 보고 있으면 여행명·국가를 강제하지 않는다.
+      params.set("lat", priority.center[0].toFixed(3));
+      params.set("lng", priority.center[1].toFixed(3));
+      if (priority.radius) params.set("radius", String(priority.radius));
+      return "/api/places/search?" + params.toString();
+    }
     const region = searchRegion(trip);
     if (region) params.set("region", region);
     const center = tripSearchCenter(trip);

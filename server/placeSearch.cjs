@@ -295,10 +295,11 @@ function createPlaceSearch({
           googleBody.regionCode = region;
         }
         if (hasCoords) {
+          const radius = Number(url.searchParams.get("radius"));
           googleBody.locationBias = {
             circle: {
               center: { latitude: lat, longitude: lng },
-              radius: photo ? 500.0 : 50000.0,
+              radius: photo ? 500 : (Number.isFinite(radius) && radius >= 1000 && radius <= 50000 ? radius : 50000),
             },
           };
         }

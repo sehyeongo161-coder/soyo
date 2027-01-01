@@ -14,14 +14,14 @@ function sdk(){
    script.onerror=()=>fail(Error("SDK unavailable"));document.head.appendChild(script);
  });return loading;
 }
-export default function GoogleMap({children,onPick,onSelect,...options}){
- const root=useRef(null),adapter=useRef(null),latest=useRef(options),callbacks=useRef({onPick,onSelect});
+export default function GoogleMap({children,onPick,onSelect,onViewport,...options}){
+ const root=useRef(null),adapter=useRef(null),latest=useRef(options),callbacks=useRef({onPick,onSelect,onViewport});
  const [failed,fail]=useState(false);
  const enabled=approved&&key&&typeof window!=="undefined"&&/^https?:$/.test(window.location.protocol);
  const config=JSON.stringify({...options,pick:!!onPick});
  useEffect(()=>{
-   latest.current=JSON.parse(config);callbacks.current={onPick,onSelect};
- },[config,onPick,onSelect]);
+   latest.current=JSON.parse(config);callbacks.current={onPick,onSelect,onViewport};
+ },[config,onPick,onSelect,onViewport]);
  const point=options.stops?.find(s=>s.n===options.focus)?.p||options.stops?.[0]?.p||options.center||[20,0];
  const external="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(point.join(","));
  useEffect(()=>{
@@ -33,7 +33,7 @@ export default function GoogleMap({children,onPick,onSelect,...options}){
    sdk().then(g=>{
      if(!active||unavailable)return;clearTimeout(timer);
      adapter.current=drawGoogle(g,root.current,latest.current,
-       p=>callbacks.current.onPick?.(p),n=>callbacks.current.onSelect?.(n));
+       p=>callbacks.current.onPick?.(p),n=>callbacks.current.onSelect?.(n),v=>callbacks.current.onViewport?.(v));
      const tileTimer=setTimeout(error,15000);
      const tiles=g.event.addListenerOnce(adapter.current.map,"tilesloaded",()=>clearTimeout(tileTimer));
      adapter.current.watchCleanup=()=>{clearTimeout(tileTimer);tiles.remove()};

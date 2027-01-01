@@ -14,12 +14,23 @@ test("domestic search follows the current map instead of the trip city", () => {
   assert.equal(searchContext(trip,0,{center:[33.5,126.52],zoom:13}).area,"제주시");
 });
 
-test("a hidden map uses the day's route or the municipality, but never a foreign trip", () => {
+test("a hidden domestic map uses the day's route or the municipality", () => {
   assert.equal(searchContext(trip,0).area,"군산");
   assert.equal(searchContext(trip,1).area,"전주");
-  assert.deepEqual(searchContext({...trip,scope:"overseas",province:"일본"},1,{center:jeonju,zoom:13}),{});
   assert.deepEqual(searchContext(trip,0,{center:seoul,zoom:6,moved:true}),{});
   assert.equal(searchContext(trip,0,{center:[0,0],zoom:15}).area,"");
+});
+
+test("overseas bias uses the map then today's route then the trip, never a Korean area prefix", () => {
+  const tokyo = [35.68,139.76], osaka = [34.69,135.5];
+  const overseas = {scope:"overseas",province:"일본",name:"도쿄",days:[{items:[{position:tokyo}]},{items:[]}]};
+  const here = searchContext(overseas,0,{center:osaka,zoom:14,moved:true});
+  assert.deepEqual(here,{label:"지도 중심",center:osaka,radius:2500});
+  assert.equal(searchContext(overseas,0,{center:osaka,zoom:18}).radius,1000);
+  assert.equal(searchContext(overseas,0,{center:osaka,zoom:8,moved:true}).radius,50000);
+  assert.deepEqual(searchContext(overseas,0,{center:osaka,zoom:4,moved:true}),{global:true});
+  assert.deepEqual(searchContext(overseas,0).center,tokyo);
+  assert.deepEqual(searchContext(overseas,1),{label:"여행지"});
 });
 
 test("explicit cities and long search terms stay unchanged", () => {

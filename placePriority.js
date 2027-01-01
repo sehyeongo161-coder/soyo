@@ -34,8 +34,18 @@ function areaLabel(province, city) {
 }
 
 function searchContext(trip, day, viewport) {
-  if (!trip || isOverseasTrip(trip)) return {};
-  if (valid(viewport?.center) && (viewport.zoom >= 10 || (viewport.moved && viewport.zoom >= 8))) {
+  if (!trip) return {};
+  const mapReady = valid(viewport?.center) && (viewport.zoom >= 10 || (viewport.moved && viewport.zoom >= 8));
+  if (isOverseasTrip(trip)) {
+    if (mapReady) {
+      const radius = Math.max(1000, Math.min(50000, Math.round(5000 * 2 ** (13 - viewport.zoom))));
+      return { label: "지도 중심", center: viewport.center, radius };
+    }
+    if (viewport?.moved) return { global: true };
+    const center = trip.days?.[day] && routeFor(trip, day)[0]?.p;
+    return center ? { label: "이날 일정", center, radius: 15000 } : { label: "여행지" };
+  }
+  if (mapReady) {
     const [province, city] = areaAt(viewport.center);
     return { area: areaLabel(province, city), center: viewport.center };
   }

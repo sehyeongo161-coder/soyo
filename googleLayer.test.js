@@ -13,6 +13,29 @@ test("domestic/overseas provider classification and stored/city/country fallback
  assert.match(mapLink(t,"타이베이 101"),/^https:\/\/www.google.com\/maps\/search/);
  assert.match(mapLink({province:"전남"},"구례"),/map.naver.com/);
 });
+test("Google viewport follows idle, skips pin picking and stops on disposal",()=>{
+ const events={},views=[];
+ global.ResizeObserver=class{observe(){}disconnect(){}};
+ const g={Map:class{
+  addListener(type,fn){events[type]=fn;return {remove(){delete events[type]}}}
+  setCenter(p){this.center=p}
+  getCenter(){return {lat:()=>this.center.lat,lng:()=>this.center.lng}}
+  setZoom(z){this.zoom=z}
+  getZoom(){return this.zoom}
+ },event:{clearInstanceListeners(){}}};
+ const options={center:[35.68,139.76],zoom:12};
+ const api=drawGoogle(g,{replaceChildren(){}},options,undefined,undefined,v=>views.push(v));
+ assert.deepEqual(views[0],{...options,moved:false});
+ events.dragstart();
+ api.map.setCenter({lat:34.69,lng:135.5});
+ events.idle();
+ assert.deepEqual(views[1],{center:[34.69,135.5],zoom:12,moved:true});
+ api.update({...options,pick:true});
+ events.idle();
+ assert.equal(views.length,2);
+ api.dispose();
+ assert.equal(events.idle,undefined);
+});
 test("Taipei numbered markers, straight route, focus, resize, update without another map",()=>{
  let maps=0,observer,disconnected=false,selected,picked;
  const pins=[],polylines=[],listeners=[],motions=[];

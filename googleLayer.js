@@ -76,7 +76,7 @@ function createOverlayMarker(g,map,position,content,title,zIndex,onClick,request
  return pin;
 }
 
-function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
+function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{},onViewport){
  const latLng=p=>({lat:p[0],lng:p[1]});
  const useCleanOverlay=typeof g.OverlayView==="function"&&typeof g.LatLng==="function";
  const mapOptions={
@@ -93,6 +93,13 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
  const pinMotion=createPinMotion();
  let options=initial,markers=[],lines=[],handles=[],mapHandles=[],disposed=false,userMoved=false,inFit=false;
  let pendingFrame=null;
+ function reportViewport(){
+   if(disposed||options.pick||!onViewport)return;
+   const point=map.getCenter?.();
+   if(!point)return;
+   const center=[point.lat(),point.lng()];
+   if(valid(center))onViewport({center,zoom:map.getZoom()??options.zoom,moved:userMoved});
+ }
  const requestLayout=()=>{
    if(pendingFrame!==null||disposed)return;
    pendingFrame=requestAnimationFrame(()=>{
@@ -105,6 +112,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
    mapHandles.push(map.addListener("zoom_changed",()=>{if(!inFit)userMoved=true;}));
    // 카메라 이동 후 보이는 장소명을 다시 계산한다.
    mapHandles.push(map.addListener("idle",()=>{
+     reportViewport();
      if(!useCleanOverlay||disposed)return;
      let updated=false;
      for(const m of markers)if(m.refreshAnchor?.())updated=true;
@@ -177,6 +185,7 @@ function drawGoogle(g,root,initial,onPick=()=>{},onSelect=()=>{}){
      }
    }
    if(!next.keepCamera)fit();
+   reportViewport();
  }
  const observer=new ResizeObserver(()=>{
    g.event.trigger(map,"resize");

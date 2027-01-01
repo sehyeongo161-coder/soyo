@@ -57,6 +57,8 @@ export default function PlaceSearch({
   const [query, Q] = useState(initialQuery ?? "");
   const [priority] = useState(() => searchContext(trip, day, viewport));
   const [local, setLocal] = useState(true);
+  const priorityLabel = isGoogle ? priority.label : priority.area;
+  const broadLabel = isGoogle ? "전체 검색" : "전국 검색";
   const [loading, B] = useState(false);
   const webKeyboardInset = useWebKeyboardInset(visible);
   const { width } = useWindowDimensions();
@@ -112,9 +114,9 @@ export default function PlaceSearch({
         E("여기서는 검색할 수 없어요. 장소를 직접 입력해 주세요.");
         return;
       }
-      const preferred = useLocal ? localQuery(text, priority.area) : text;
-      const fetchPlaces = async term => {
-        const response = await fetch(base + placeSearchPath(trip, term), {
+      const preferred = useLocal && !isGoogle ? localQuery(text, priority.area) : text;
+      const fetchPlaces = async (term, scoped) => {
+        const response = await fetch(base + placeSearchPath(trip, term, scoped ? priority : { global: true }), {
           signal: controller.signal,
           ...searchApiHeaders(),
         });
@@ -133,12 +135,13 @@ export default function PlaceSearch({
           throw Error("검색 결과를 읽지 못했어요.");
         return data;
       };
-      let data = await fetchPlaces(preferred);
+      let data = await fetchPlaces(preferred, useLocal);
       if (sequence !== generation.current) return;
-      const expanded = preferred !== text && !data.items.length;
-      if (expanded) data = await fetchPlaces(text);
+      const expanded = !data.items.length && (isGoogle ? useLocal && !!priorityLabel : preferred !== text);
+      if (expanded) data = await fetchPlaces(text, false);
       if (sequence === generation.current) {
-        R({ ...data, expanded, items: useLocal ? nearFirst(data.items, priority.center, text) : data.items });
+        // Google은 검색어에 직접 쓴 지명을 지도 중심보다 우선할 수 있도록 응답 순서를 유지한다.
+        R({ ...data, expanded, items: useLocal && !isGoogle ? nearFirst(data.items, priority.center, text) : data.items });
         setResultSeq((n) => n + 1);
       }
     } catch (err) {
@@ -321,18 +324,18 @@ export default function PlaceSearch({
             ) : null}
           />
 
-          {tab === "검색" && !!priority.area && (!query.trim() || localQuery(query.trim(), priority.area) !== query.trim()) && (
+          {tab === "검색" && !!priorityLabel && (isGoogle || !query.trim() || localQuery(query.trim(), priority.area) !== query.trim()) && (
             <View style={{ ...row, flexWrap: "wrap", gap: 4 }}>
               <Text style={{ ...caption, flexShrink: 1 }}>
-                {result?.expanded ? priority.area + " 결과가 없어 전국에서 찾았어요" :
-                  local ? priority.area + " 우선 검색" : "전국 검색"}
+                {result?.expanded ? (isGoogle ? "결과가 없어 전체 지역에서 다시 찾았어요" : priority.area + " 결과가 없어 전국에서 찾았어요") :
+                  local ? priorityLabel + " 우선 검색" : broadLabel}
               </Text>
               {!result?.expanded && <TossPressable disabled={loading} onPress={() => {
                 setLocal(!local);
                 if (result || (error && query.trim().length >= 2)) search(!local);
               }} style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 6 }}>
                 <Text style={{ fontSize: 13, fontWeight: "700", color: theme.greenDark }}>
-                  {local ? "전국 검색" : priority.area + " 우선"}
+                  {local ? broadLabel : priorityLabel + " 우선"}
                 </Text>
               </TossPressable>}
             </View>

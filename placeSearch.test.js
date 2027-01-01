@@ -227,6 +227,25 @@ test("overseas Google search forwards regionCode and locationBias around the tri
  assert.equal(sentBody.pageSize,8);
 });
 
+test("Google search uses the viewed area, keeps explicit place text and can drop all trip hints",async()=>{
+ const {placeSearchPath}=require("./model");
+ const trip={scope:"overseas",province:"일본",name:"도쿄"};
+ const bodies=[];
+ const f=fixture({googleApiKey:"fake",googleQuotaVerified:true,fetchImpl:async(_u,o)=>{
+  bodies.push(JSON.parse(o.body));
+  return {ok:true,json:async()=>({places:[]})};
+ }});
+ for(const priority of [{center:[34.69372,135.50228],radius:2500},{global:true}]){
+  const url=new URL(placeSearchPath(trip,"교토 카페",priority),"http://localhost:8190");
+  await f.handler({method:"GET",headers:{host:"localhost:8190"}},{setHeader(){},writeHead(s){assert.equal(s,200)},end(){}},url);
+ }
+ assert.equal(bodies[0].textQuery,"교토 카페");
+ assert.deepEqual(bodies[0].locationBias.circle,{center:{latitude:34.694,longitude:135.502},radius:2500});
+ assert.equal(bodies[1].locationBias,undefined);
+ assert.equal(bodies[1].regionCode,undefined);
+ assert.equal(bodies[1].textQuery,"교토 카페");
+});
+
 test("deployed search only accepts the app itself and the listed Pages origin",async()=>{
  const f=fixture({requireClient:true,extraOrigins:["https://user.github.io"],perMinute:50});
  const call=async headers=>{const sent={};let status;await f.handler({method:"GET",headers:{host:"a.vercel.app","x-forwarded-proto":"https",...headers}},{setHeader(k,v){sent[k]=v},writeHead(s){status=s},end(){}},new URL("https://a.vercel.app/api/places/search?q=test"));return {status,sent}};
