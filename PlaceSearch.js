@@ -14,7 +14,7 @@ import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 const { searchContext, localQuery, nearFirst } = require("./placePriority");
 
-const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "술집", "산책", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
+const SAVED_CATEGORY_ORDER = ["관광", "식사", "카페", "간식", "술집", "산책", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
 
 const row = {
   flexDirection: "row",

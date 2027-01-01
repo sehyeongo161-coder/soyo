@@ -641,7 +641,7 @@ function expenseWithPlace(values, name) {
     ? expensePlace || values.title : values.title;
   return { ...values, title, expensePlace };
 }
-const placeCategoryOrder = ["관광", "산책", "식사", "카페", "술집", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
+const placeCategoryOrder = ["관광", "산책", "식사", "카페", "간식", "술집", "집", "숙소", "편의점", "쇼핑", "교통", "이동", "기타"];
 const PLACE_KINDS = placeCategoryOrder;
 const LEGACY_PLACE_TYPES = { restaurants: "식사", cafes: "카페", lodgings: "숙소" };
 function savedPlaces(trip) {

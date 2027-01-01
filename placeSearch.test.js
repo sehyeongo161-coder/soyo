@@ -286,6 +286,25 @@ test("pub categories are distinct from restaurants and non-alcoholic bars",()=>{
  assert.equal(normalizeGooglePlace({types:["wine_bar","restaurant"]}).type,"술집");
  assert.equal(normalizeGooglePlace({types:["restaurant","bar"]}).type,"식사");
 });
+test("bakeries and rice cake shops are distinct from cafes and tteok dishes",()=>{
+ const {normalizeGooglePlace}=require("./placeResult");
+ const type=category=>normalizePlace({category}).type;
+ for(const category of ["카페,디저트>베이커리","음식점>제과,베이커리","카페,디저트>떡,한과","떡집","빵집","bakery"])
+   assert.equal(type(category),"간식",category);
+ for(const category of ["카페,디저트>카페","카페,디저트","카페,디저트>빙수"]) assert.equal(type(category),"카페",category);
+ for(const category of ["분식>떡볶이","한식>떡갈비","한식>떡국"]) assert.notEqual(type(category),"간식",category);
+ const google=(text,types)=>normalizeGooglePlace({primaryTypeDisplayName:text&&{text},types}).type;
+ assert.equal(google("베이커리",["bakery","cafe","food"]),"간식");
+ assert.equal(google("",["bakery","food"]),"간식");
+ assert.equal(google("카페",["bakery","cafe","food"]),"카페");
+ assert.equal(google("커피숍",["coffee_shop","bakery","cafe"]),"카페");
+});
+test("saved bakery places keep their type while existing cafes stay cafes",()=>{
+ const {savedPlaces,candidateFields}=require("./model");
+ const trip={candidates:{places:[{id:"a",name:"빵",type:"간식"},{id:"b",name:"차",type:"카페"}],cafes:[{id:"c",name:"옛 카페"}]}};
+ assert.deepEqual(savedPlaces(trip).map(x=>x.type),["간식","카페","카페"]);
+ assert.equal(candidateFields(savedPlaces(trip)[0]).type,"간식");
+});
 test("empty Google coordinates never introduce a zero location bias",async()=>{
  for(const coords of ['lat=&lng=','lat=%20&lng=%20','lat=0&lng=0']){
   let request;
