@@ -6,7 +6,7 @@ import RegionIcon from "./RegionIcon";
 import JapanPicker from "./JapanPicker";
 import { TravelPass, Suitcase, display, Strip } from "./TravelArt";
 import FloatingTabs from "./FloatingTabs";
-import { MotionPop, PageIn, Sheet, TabIndicator, TIME, ease, reducedMotion, webTransition } from "./motion";
+import { MotionPop, PageIn, Sheet, TabIndicator, TIME, ease, reducedMotion, webTransition, useBoxWidth, useTabSpots } from "./motion";
 import KoreaCityMap from "./KoreaCityMap";
 import TravelCalendarPanel from "./TravelCalendarPanel";
 
@@ -20,7 +20,7 @@ function matchesTripArea(trip, query) {
 const web = Platform.OS === "web";
 
 function SlidingTabTrack({ options, value, onChange, containerStyle, pillRadius = 9, gap = 2, itemStyle, renderLabel, role = "tab" }) {
-  const [spots, setSpots] = useState({});
+  const [spots, measure] = useTabSpots();
   const spot = spots[value];
 
   return (
@@ -39,12 +39,7 @@ function SlidingTabTrack({ options, value, onChange, containerStyle, pillRadius 
           return (
             <View
               key={id}
-              onLayout={(e) => {
-                const { x, width } = e.nativeEvent.layout;
-                setSpots((old) =>
-                  old[id]?.x === x && old[id]?.width === width ? old : { ...old, [id]: { x, width } },
-                );
-              }}
+              {...measure(id)}
             >
               <TossPressable
                 accessibilityRole={role}
@@ -495,7 +490,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, onFeatu
 
   const isWide = width >= 1024;
   const isTablet = width >= 768;
-  const [suitcaseWidth, setSuitcaseWidth] = useState(0);
+  const [suitcaseWidth, suitcaseBox] = useBoxWidth();
   const isOverseas = scopeTab === "해외";
 
   const records = useMemo(
@@ -1011,7 +1006,7 @@ export function TripList({ trips, selectedId, featuredTripId, onFeature, onFeatu
             {isWide ? <View style={{backgroundColor:theme.sky,borderWidth:2,borderColor:theme.ink,
               borderRadius:18,marginTop:22,paddingHorizontal:22,paddingVertical:16,
               flexDirection:"row",alignItems:"center",gap:28}}>
-              <View onLayout={e=>setSuitcaseWidth(e.nativeEvent.layout.width)} style={{flex:1,minWidth:0}}>
+              <View {...suitcaseBox} style={{flex:1,minWidth:0}}>
                 {suitcaseWidth > 0 && <Suitcase standalone width={suitcaseWidth}/>}
               </View>
               <View style={{flex:1,minWidth:0,gap:8}}>{pass}</View>

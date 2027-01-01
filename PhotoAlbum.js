@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, Modal, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { theme, cardShadow, CategoryStrip, TossPressable, TossButton, useWebKeyboardInsets, AppIcon as Icon } from "./ui";
-import { KeepWhileClosing, PageIn, Sheet, reducedMotion } from "./motion";
+import { KeepWhileClosing, PageIn, Sheet, reducedMotion, useBoxWidth } from "./motion";
 import { savePhoto } from "./photoStore";
 import { usePhotoUrl } from "./usePhotoUrl";
 import PhotoRoute, { PhotoPlacePicker } from "./PhotoRoute";
@@ -402,7 +402,7 @@ export default function PhotoAlbum({
   onAssign,
   onDay,
 }) {
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   // 보는 도중 날짜를 옮겨도 넘기던 순서가 바뀌지 않게, 열 때의 순서를 기억한다.
   const [viewing, setViewing] = useState(null);
   const [notice, setNotice] = useState("");
@@ -437,7 +437,7 @@ export default function PhotoAlbum({
   );
   // 웹의 onLayout은 처음 붙을 때만 연결되므로, 빈 화면일 때도 같은 바깥 틀에서 폭을 잰다.
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 20 }}>
+    <View {...widthBox} style={{ gap: 20 }}>
       {!groups.length && empty}
       {!!notice && !selecting && <Text accessibilityRole="alert" style={{ color: theme.greenDark, fontWeight: "700" }}>{notice}</Text>}
       {selecting && !!batchAction && (

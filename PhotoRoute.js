@@ -21,7 +21,8 @@ const print = {
 };
 const text = (fontSize, color = theme.ink, fontWeight = "700") => ({ fontSize, color, fontWeight });
 const clockOf = photo => String(photo?.takenAt || "").slice(11, 16);
-const nameOf = stop => stop.name || "사진 찍은 곳";
+const LOOKING = "장소 이름 확인 중";
+const nameOf = stop => stop.name || (stop.looking ? LOOKING : "사진 찍은 곳");
 const timeOf = photos => {
   const times = photos.map(clockOf).filter(Boolean);
   return !times.length ? "" : times[0] === times[times.length - 1] ? times[0] : `${times[0]}~${times[times.length - 1]}`;
@@ -71,38 +72,45 @@ const NAMES_KEY = "soyo.spot-names.v2";
 const readNames = () => AsyncStorage.getItem(NAMES_KEY).then(raw => JSON.parse(raw)).catch(() => null)
   .then(saved => saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {});
 // 일정에 없는 지점의 이름은 볼 때 찾아 이 기기에만 기억한다. 공동 기록에 나중에 써넣으면 그사이 상대가 지운 사진이 되살아난다.
+// 찾은 이름은 메모리에도 남겨 경로를 다시 열 때 바로 보여 준다.
+const knownNames = new Map();
+// 값이 없으면 찾는 중, 빈 문자열이면 찾지 못한 것이다.
 function useSpotNames(sections) {
-  const [names, setNames] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    readNames().then(saved => { if (alive) setNames(saved); });
-    return () => { alive = false; };
-  }, []);
-  const ready = !!names;
+  const [names, setNames] = useState(() => Object.fromEntries(knownNames));
   const wanted = sections.flatMap(x => x.stops).filter(x => !x.name && x.p).map(x => spotKey(x.p)).join("|");
   useEffect(() => {
-    if (!ready || !wanted) return undefined;
+    if (!wanted) return undefined;
     let alive = true;
     (async () => {
       // 다른 탭이 먼저 찾아 둔 이름도 화면에 반영한다.
       const known = await readNames();
+      for (const [spot, name] of Object.entries(known)) if (name) knownNames.set(spot, name);
       if (!alive) return;
-      setNames({ ...known });
+      setNames(prev => ({ ...prev, ...Object.fromEntries(knownNames) }));
       for (const spot of new Set(wanted.split("|"))) {
-        if (known[spot]) continue;
-        const result = await reverseGeocode(spot.split(",").map(Number), { detailed: true }).catch(() => "");
+        if (knownNames.has(spot)) continue;
+        let result = "";
+        try { result = await reverseGeocode(spot.split(",").map(Number), { detailed: true }); } catch {}
+        const name = (typeof result === "string" ? result : result?.temporary) || "";
+        if (name) knownNames.set(spot, name);
         if (!alive) return;
-        const name = typeof result === "string" ? result : result?.temporary;
-        if (!name) continue;
         setNames(prev => ({ ...prev, [spot]: name }));
-        if (typeof result !== "string") continue;
+        if (!name || typeof result !== "string") continue;
         known[spot] = name;
         await AsyncStorage.setItem(NAMES_KEY, JSON.stringify(known)).catch(() => {});
       }
     })();
     return () => { alive = false; };
-  }, [ready, wanted]);
+  }, [wanted]);
   return names;
+}
+
+// 글자 없이 이름 한 줄과 같은 높이를 차지하는 자리 표시.
+function NameSkeleton({ style, align = "flex-start" }) {
+  return <View accessibilityLabel={LOOKING} style={{ justifyContent: "center", alignItems: align }}>
+    <Text aria-hidden style={style}>{"\u00a0"}</Text>
+    <View style={{ position: "absolute", width: 88, maxWidth: "100%", height: 12, borderRadius: 6, backgroundColor: theme.line }} />
+  </View>;
 }
 
 function Thumb({ id, canDownload }) {
@@ -150,7 +158,8 @@ function Road({ stops, width, canDownload, onOpen }) {
           style={alone
             ? { position: "absolute", left: 12, right: 12, top: y + PRINT / 2 + 14, alignItems: "center", gap: 2 }
             : { position: "absolute", top: y - 32, ...(right ? { left: 6, right: PRINT + 36, alignItems: "flex-end" } : { left: PRINT + 36, right: 6 }), gap: 2 }}>
-          <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>
+          {stop.looking ? <NameSkeleton align={alone ? "center" : right ? "flex-end" : "flex-start"} style={{ ...text(15, theme.ink, "800"), lineHeight: 20 }} />
+            : <Text numberOfLines={2} style={{ ...text(15, theme.ink, "800"), lineHeight: 20, textAlign: alone ? "center" : right ? "right" : "left", backgroundColor: theme.bg, borderRadius: 6, paddingHorizontal: 4 }}>{nameOf(stop)}</Text>}
           <Text style={{ ...text(12, theme.inkSub), paddingHorizontal: 4 }}>{[time, `${count}장`].filter(Boolean).join(", ")}</Text>
           {stop.guess && <Text style={{ ...text(11, theme.gray, "600"), paddingHorizontal: 4 }}>일정 시간으로 짐작했어요</Text>}
         </TossPressable>
@@ -339,7 +348,8 @@ function PopupBody({ visible, group, photoId, canDownload, onSelectPhoto, onClos
     }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>
+        {stop?.looking ? <NameSkeleton style={{ ...display, fontSize: 19 }} />
+          : <Text numberOfLines={2} style={{ ...display, fontSize: 19 }}>{stop ? nameOf(stop) : "위치를 모르는 사진"}</Text>}
         <Text numberOfLines={1} style={text(12, theme.inkSub, "600")}>
           {[section.label, stop ? `이 장소 사진 ${photos.length}장` : `${photos.length}장`].filter(Boolean).join(" / ")}
         </Text>
@@ -490,7 +500,11 @@ export default function PhotoRoute({ trip, owner, view, width, canDownload, onEx
   const route = useMemo(() => photoRoute(trip, owner, view), [trip, owner, view]);
   const names = useSpotNames(route);
   const sections = useMemo(() => route.map(section => ({
-    ...section, stops: section.stops.map(stop => stop.name || !stop.p ? stop : { ...stop, name: names?.[spotKey(stop.p)] || "" }),
+    ...section, stops: section.stops.map(stop => {
+      if (stop.name || !stop.p) return stop;
+      const name = names[spotKey(stop.p)];
+      return { ...stop, name: name || "", looking: name === undefined };
+    }),
   })), [route, names]);
   const [openTarget, setOpenTarget] = useState(null);
   const activeGroup = useMemo(() => resolveRouteTarget(sections, openTarget), [sections, openTarget]);

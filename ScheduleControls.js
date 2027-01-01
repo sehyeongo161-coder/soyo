@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Pressable, Platform } from "react-native";
 import { theme, TossButton, TossPressable, AppIcon as Icon } from "./ui";
 import { MotionPop, PageIn, TIME, reducedMotion, webTransition } from "./motion";
@@ -95,6 +95,11 @@ function Wheel({ count, value, label, onChange }) {
     } else {
       readyRef.current = true;
     }
+  }, [scrollToIndex]);
+
+  // 웹은 contentOffset을 무시해 0번이 먼저 보이므로 그리기 전에 옮긴다. 아래 동기화는 예비로 남긴다.
+  useLayoutEffect(() => {
+    scrollToIndex(currentRef.current, false);
   }, [scrollToIndex]);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { TravelPassContext } from "./Departure";
-import { reducedMotion } from "./motion";
+import { reducedMotion, useBoxWidth } from "./motion";
 
 const navy = "#073961", paper = "#FFFEF8", red = "#E94E42";
 const outline = { stroke: "#302D34", strokeWidth: 1.35, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -109,7 +109,7 @@ const SAIL_MS = 2250;
 
 export default function FerryScene({ height, ulleung }) {
   const { onPassed, vehicleOpacity = 1 } = React.useContext(TravelPassContext) || {};
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width > 0;
   useEffect(()=>{
@@ -133,7 +133,7 @@ export default function FerryScene({ height, ulleung }) {
   const swell = [0,.16,.32,.48,.64,.82,1];
   const bob = step(swell,[0,-2,1.7,-1.8,1.2,-1,0].map(n=>n*k));
   const pitch = step(swell,["0deg","-1deg","0.6deg","-0.8deg","0.5deg","-0.4deg","0deg"]);
-  return <View pointerEvents="none" aria-hidden onLayout={e=>setWidth(e.nativeEvent.layout.width)}
+  return <View pointerEvents="none" aria-hidden {...widthBox}
     style={{height,overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9,backgroundColor:"#74CAF7"}}>
     {ready && <>
       <Svg width={width} height={height} viewBox={frame} preserveAspectRatio="xMidYMid meet">

@@ -20,14 +20,14 @@ import { PHOTOS_SUPPORTED, NO_UPLOADS, pickPhotos, addPhoto, markProgress, inter
 import { CategoryBadge } from "./CategoryIcon";
 import SortableItinerary from "./SortableItinerary";
 import { ClockField, CategoryPicker, TransferRow, transportModes } from "./ScheduleControls";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator, AppState, useWindowDimensions } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import TripDetail, { locationOf } from "./MapHome";
 import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
-import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator, reducedMotion } from "./motion";
+import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator, reducedMotion, useSheetSwap, useTabSpots } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
 const { mergeStates } = require("./mergeState");
@@ -110,16 +110,13 @@ const muted = txt(13, "500", theme.gray);
 const bold = txt(16, "700", theme.ink);
 const duration = t => t.days.length === 1 ? "당일치기" : t.days.length - 1 + "박 " + t.days.length + "일";
 function TripTabs({ mode, gap, select }) {
-  const [spots, setSpots] = useState({});
+  const [spots, measure] = useTabSpots();
   const spot = spots[mode];
   return <View style={{flexDirection:"row",gap}}>
     {["일정","장소","준비물","경비",...(PHOTOS_SUPPORTED ? ["사진"] : [])].map(tab =>
       <Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected:mode===tab}}
         aria-selected={mode===tab} onPress={()=>select(tab)}
-        onLayout={event=>{
-          const { x, width } = event.nativeEvent.layout;
-          setSpots(old=>old[tab]?.x===x && old[tab]?.width===width ? old : {...old,[tab]:{x,width}});
-        }}
+        {...measure(tab)}
         style={{minHeight:44,justifyContent:"center",paddingBottom:3,paddingHorizontal:2}}>
         <Text style={txt(15,mode===tab?"900":"600",mode===tab?theme.ink:theme.inkSub)}>{tab}</Text>
       </Pressable>)}
@@ -190,12 +187,13 @@ function ListRow({
 }
 function AnimatedFormModal({
   visible,
+  swap,
   isDesktop,
   onClose,
   children
 }) {
   const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
-  return <Sheet visible={visible} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
+  return <Sheet visible={visible} swap={swap} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
     keyboard={Platform.OS === "ios" ? "padding" : "height"}
     containerStyle={{ padding: isDesktop ? 24 : 0, paddingBottom: isDesktop ? 24 : webKeyboardInset }}
     panelStyle={{
@@ -363,7 +361,12 @@ const without = (list, target) => {
   return at < 0 ? entries : entries.filter((_, i) => i !== at);
 };
 
-function Planner() {
+// 장소 선택, 편집, 장소 정보 창은 서로 맞바뀐다. Planner의 이른 반환과 상관없이 훅을 부르려고 따로 둔다.
+function SheetSwap({ kind, children }) {
+  return children(useSheetSwap(kind));
+}
+
+function Planner({ waitingFonts }) {
   const {
     width
   } = useWindowDimensions();
@@ -372,9 +375,24 @@ function Planner() {
   const latestData=useRef(data);
   useEffect(() => { latestData.current = data; }, [data]);
   const set = update => setData(current => {const next=syncStatePlaces(typeof update === "function" ? update(current) : update);latestData.current=next;return next;});
-  const path = usePathname();
+  // usePathname은 이동 뒤에 늦게 바뀌어, 가려는 주소를 데이터 변경과 함께 먼저 반영한다.
+  const routePath = usePathname();
+  const [pending, setPending] = useState(null);
+  const path = pending?.from === routePath ? pending.to : routePath;
+  if (pending && pending.from !== routePath) setPending(null);
+  // 이동이 실패해도 화면이 남지 않게 실제 주소로 되돌린다.
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setPending(null), 1500);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  const go = (to, replace) => {
+    setPending(to === routePath ? null : { from: routePath, to });
+    if (replace) router.replace(to);
+    else router.navigate(to);
+  };
   const page = PHOTOS_SUPPORTED && path === "/daily" ? 3 : path === "/trip" ? 0 : path === "/settings" ? 4 : 2;
-  const P = n => router.navigate(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
+  const P = n => go(n === 0 ? "/trip" : n === 4 ? "/settings" : "/");
   const [day, D] = useState(0);
   const [mode, M] = useState("일정");
   const [editingChecklist, setEditingChecklist] = useState(false);
@@ -509,14 +527,14 @@ function Planner() {
   // 상세 주소로 바로 열거나 새로고침하면 처음 한 번 오늘 일차를 보여 준다.
   const openedPath = useRef(path);
   const openedToday = useRef(false);
-  useEffect(() => {
+  // 1일차가 먼저 보였다가 바뀌지 않도록 그리기 전에 옮긴다.
+  useLayoutEffect(() => {
     if (!hasData || openedToday.current) return;
     openedToday.current = true;
     if (openedPath.current !== "/trip") return;
-    const state = latestData.current;
-    const current = state.destinations.find(x => x.id === state.selectedId) || state.destinations[0];
+    const current = data.destinations.find(x => x.id === data.selectedId) || data.destinations[0];
     D(tripTodayIndex(current) ?? 0);
-  }, [hasData]);
+  }, [hasData, data]);
   // 밤새 열어 둔 앱으로 다른 날 돌아오면 오늘 일차로 옮긴다.
   const seenDate = useRef(null);
   const resume = useRef(null);
@@ -726,7 +744,7 @@ function Planner() {
   }
   if (loadFailed) return <RecoveryScreen storageKeys={[key, legacyKey, META_KEY, extrasKey, commentsKey]} />;
   if (cloud.access === "locked") return <PasswordScreen login={cloud.login} />;
-  if (!data || cloud.access === "checking") return <View style={{
+  if (!data || cloud.access === "checking" || waitingFonts) return <View style={{
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -753,7 +771,7 @@ function Planner() {
     handleVisitEditingChange(false);
     handleDailyEditingChange(false);
     setFootprint({ view: "스티커북", province: null, cityId: null, group: "전국", seq: 0 });
-    router.replace("/");
+    go("/", true);
   };
   return <ErrorBoundary trip={page === 0 ? t : null} scope={page === 0 ? "상세 준비" : "화면 준비"}
     resetKey={path + ":" + t?.id} onBack={backToList}>
@@ -1840,7 +1858,7 @@ function Planner() {
         alignItems: "center",
         justifyContent: "center"
       }}><Icon name="edit-2" size={18} color={theme.inkSub} /></TossPressable>}
- {page === 2 && PHOTOS_SUPPORTED && <TossPressable accessibilityLabel="하루 한 장" onPress={() => router.navigate("/daily")}
+ {page === 2 && PHOTOS_SUPPORTED && <TossPressable accessibilityLabel="하루 한 장" onPress={() => go("/daily")}
     style={{ ...row, gap: 6, paddingHorizontal: 13, minHeight: 38, backgroundColor: theme.gold, ...outline, borderRadius: 10,marginRight:6 }}>
     <Icon name="camera" color={theme.ink} size={20} /><Text style={txt(14,"800",theme.ink)}>하루 한 장</Text>
  </TossPressable>}
@@ -1894,7 +1912,9 @@ function Planner() {
       return pruneComments({ ...current, dailyPhotos });
     })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
- <KeepWhileClosing visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
+ <SheetSwap kind={placePicker ? "picker" : form ? "form" : resolvedPlaceInfo ? "info" : null}>{swap => <>
+ <KeepWhileClosing swap={swap} visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
+   swap={swap}
    key={resolvedPlaceInfo ? resolvedPlaceInfo.kind + "-" + (resolvedPlaceInfo.data.id || resolvedPlaceInfo.data.savedPlaceKey) : "closed"}
    visible={!!resolvedPlaceInfo && !form && !placePicker}
    target={resolvedPlaceInfo}
@@ -1966,7 +1986,7 @@ function Planner() {
      onClose={() => coverUi.photos ? setCoverUi({ ...coverUi, picker: false, error: "" }) : setCoverUi(null)}
      onChoose={id => { if (importing.current) return; applyCover(coverUi, id ? "album:" + id : ""); setCoverUi(null); }} onGallery={pickCoverFile} /> : null}</KeepWhileClosing>
  </>}
- <KeepWhileClosing visible={!!placePicker}><PlacePicker key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={place => {
+ <KeepWhileClosing swap={swap} visible={!!placePicker}><PlacePicker swap={swap} key={placePicker ? t.id + "-" + placeSearchProvider(t) + "-" + placePicker.mode + "-" + (placePicker.initialQuery || "") : "closed"} visible={!!placePicker} mode={placePicker?.mode || "add"} initialQuery={placePicker?.initialQuery} close={() => showPlaces(null)} trip={t} day={safeDay} manual={place => {
       E("");
       const wasEdit = placePicker?.mode === "edit";
       const wasSave = placePicker?.mode === "save";
@@ -1977,7 +1997,7 @@ function Planner() {
       else if (!wasEdit) entry("일정", null, { place }, true);
       else F(cur => cur ? { ...cur, manualPlace: true, values: manualPlaceValues(cur.values, place || cur.values.place) } : cur);
     }} onUsePlace={useSaved} /></KeepWhileClosing>
-      <AnimatedFormModal visible={!!form && !placePicker} isDesktop={isDesktop} onClose={closeForm}>
+      <AnimatedFormModal swap={swap} visible={!!form && !placePicker} isDesktop={isDesktop} onClose={closeForm}>
         {form?.confirm && <View style={{ gap: 18 }}>
           <Text accessibilityRole="alert" style={txt(19, "800", theme.ink)}>
             {form.confirm === "delete" ? (form.kind === "trip" ? "이 여행을 삭제할까요?" : "이 항목을 삭제할까요?") : "저장하지 않은 내용을 버릴까요?"}
@@ -2107,6 +2127,7 @@ function Planner() {
             </View>
           </>}
       </AnimatedFormModal>
+ </>}</SheetSwap>
     </View>;
     }} />
   </ErrorBoundary>;
@@ -2129,13 +2150,19 @@ export default function App() {
     BlackHan: require("./assets/BlackHanSans-Regular.ttf"),
     NunitoExtraBold: require("./assets/Nunito-ExtraBold.ttf"),
   });
+  // 웹은 데이터를 함께 읽으며 글꼴을 잠시 기다린다. 한 번 지나가면 다시 기다리지 않는다.
+  const [fontsTimedOut,setFontsTimedOut]=useState(false);
+  useEffect(()=>{
+    const timer=setTimeout(()=>setFontsTimedOut(true),1500);
+    return ()=>clearTimeout(timer);
+  },[]);
   if(Platform.OS!=="web"&&!fontsReady&&!fontError)return <ActivityIndicator color={theme.ink}/>;
   return <SafeAreaProvider>
       <SafeAreaView style={{
       flex: 1,
       backgroundColor: theme.bg
     }}>
-        <ErrorBoundary scope="앱" onBack={() => router.replace("/")}><Planner /></ErrorBoundary>
+        <ErrorBoundary scope="앱" onBack={() => router.replace("/")}><Planner waitingFonts={Platform.OS==="web"&&!fontsReady&&!fontError&&!fontsTimedOut} /></ErrorBoundary>
       </SafeAreaView>
     </SafeAreaProvider>;
 }

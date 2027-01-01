@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
-import { PageIn, Sheet, TabIndicator, TIME, webTransition } from "./motion";
+import { PageIn, Sheet, TabIndicator, TIME, webTransition, useTabSpots } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
 
@@ -39,6 +39,7 @@ export function searchApiHeaders() {
 
 export default function PlaceSearch({
   visible,
+  swap,
   close,
   trip,
   day,
@@ -62,7 +63,7 @@ export default function PlaceSearch({
   const [errorUrl, setErrorUrl] = useState("");
   const expense = mode === "expense";
   const [tab, T] = useState(expense ? "일정" : "검색");
-  const [tabSpots, setTabSpots] = useState({});
+  const [tabSpots, measureTab] = useTabSpots();
   const [savedQuery, setSavedQuery] = useState("");
   const [savedCategory, setSavedCategory] = useState("전체");
   const request = useRef(null);
@@ -185,6 +186,7 @@ export default function PlaceSearch({
   return (
     <Sheet
       visible={visible}
+      swap={swap}
       onClose={close}
       onDismiss={close}
       dismissLabel="장소 검색창 닫기"
@@ -245,12 +247,7 @@ export default function PlaceSearch({
                 return (
                   <View
                     key={x}
-                    onLayout={(e) => {
-                      const { x: left, width: w } = e.nativeEvent.layout;
-                      setTabSpots((old) =>
-                        old[x]?.x === left && old[x]?.width === w ? old : { ...old, [x]: { x: left, width: w } },
-                      );
-                    }}
+                    {...measureTab(x)}
                   >
                     <TossPressable
                       accessibilityRole="tab"

@@ -580,7 +580,7 @@ function CommentInput({ photo, who, target, focusReply, onClose, tools: { author
       </View>
       <View style={{ ...row, gap: 4, flex: 1, minWidth: 0, paddingLeft: 5 }}>
         {!!target && <Icon name="return-down-forward" size={15} color={c.greenDark} />}
-        <Text numberOfLines={1} style={{ ...label(target ? 12 : 13, target ? c.greenDark : c.inkSub), flexShrink: 1 }}>{target ? target.by + "에게 답글" : author ? "" : "누가 쓰나요?"}</Text>
+        <Text numberOfLines={1} style={{ ...label(target ? 12 : 13, target ? c.greenDark : c.inkSub), flexShrink: 1 }}>{target ? target.by + "에게 답글" : author === "" ? "누가 쓰나요?" : ""}</Text>
       </View>
       {!!target && <TossPressable accessibilityLabel={who + " 답글 취소"} onPress={onClose} style={{ ...tapArea, borderRadius: 22, marginRight: -6 }} pressBg={c.surfaceTint}>
         <Icon name="close" size={18} color={c.inkSub} />
@@ -1225,11 +1225,12 @@ export default function DailyPhotos({ entries, canDownload, uploads, getData, ge
   const [commentDrafts] = useState(() => new Map());
   // 장소·메모와 댓글은 사진별로 보관한다. 날짜나 앨범을 바꿔도 이 화면을 나갈 때까지 유지한다.
   // 댓글 작성자는 이 기기에서 마지막으로 고른 사람이다. 저장소를 못 써도 화면은 그대로 쓴다.
-  const [author, setAuthor] = useState("");
+  // null은 아직 읽는 중이다. 읽기 전에는 고르라는 안내를 띄우지 않고, 그사이 고른 값이 우선한다.
+  const [author, setAuthor] = useState(null);
   useEffect(() => {
     AsyncStorage.getItem(authorKey)
-      .then(saved => { if (PHOTO_OWNERS.includes(saved)) setAuthor(chosen => chosen || saved); })
-      .catch(() => {});
+      .then(saved => setAuthor(chosen => chosen || (PHOTO_OWNERS.includes(saved) ? saved : "")))
+      .catch(() => setAuthor(chosen => chosen || ""));
   }, []);
   const chooseAuthor = name => {
     setAuthor(name);

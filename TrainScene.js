@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { TravelPassContext, roman } from "./Departure";
-import { reducedMotion } from "./motion";
+import { reducedMotion, useBoxWidth } from "./motion";
 
 const ink = "#382D28", paper = "#FFFEFA", gold = "#FFCA37", railBlue = "#1A5699", mint = "#68D3B4";
 const outline = { stroke: ink, strokeWidth: 1.45, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -138,7 +138,7 @@ const RAIL_MS = 2300;
 
 export default function TrainScene({ sign, height }) {
   const { onPassed, stamp, vehicleOpacity = 1 } = React.useContext(TravelPassContext) || {};
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
   const ready = width > 0;
   useEffect(() => {
@@ -169,7 +169,7 @@ export default function TrainScene({ sign, height }) {
   );
   const english = Object.hasOwn(roman, sign) ? roman[sign] : "";
 
-  return <View aria-hidden pointerEvents="none" onLayout={e => setWidth(e.nativeEvent.layout.width)}
+  return <View aria-hidden pointerEvents="none" {...widthBox}
     style={{ height, backgroundColor: "#8ED2FA", overflow: "hidden", borderTopLeftRadius: 9, borderTopRightRadius: 9 }}>
     <Svg width="100%" height={height} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" style={{ position: "absolute" }}>
       <StationBackdrop />

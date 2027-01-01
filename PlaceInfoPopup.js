@@ -173,6 +173,7 @@ export function openDirections(trip, place, isDesktop, currentPos, onPosition) {
 
 export default function PlaceInfoPopup({
   visible,
+  swap,
   target,
   trip,
   day,
@@ -351,6 +352,7 @@ export default function PlaceInfoPopup({
   return (
     <Sheet
       visible={visible}
+      swap={swap}
       onClose={onClose}
       onDismiss={onClose}
       dismissLabel="장소 정보 닫기"

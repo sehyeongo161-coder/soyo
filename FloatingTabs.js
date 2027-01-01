@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import { View, Text, Pressable, Platform } from "react-native";
 import { AppIcon, TossPressable, cardShadow, theme } from "./ui";
-import { MotionPop, TabIndicator, TIME, reducedMotion, webTransition } from "./motion";
+import { MotionPop, TabIndicator, TIME, reducedMotion, webTransition, useTabSpots } from "./motion";
 
 export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
-  const [spots, setSpots] = useState({});
+  const [spots, measure] = useTabSpots();
   const spot = spots[value];
   return (
     <View
@@ -71,10 +71,7 @@ export default function FloatingTabs({ tabs, value, onChange, onAdd }) {
                 accessibilityState={{ selected: active }}
                 aria-selected={active}
                 onPress={() => onChange(tab.id)}
-                onLayout={(e) => {
-                  const { x, width } = e.nativeEvent.layout;
-                  setSpots((old) => ({ ...old, [tab.id]: { x, width } }));
-                }}
+                {...measure(tab.id)}
                 style={({ pressed }) => ({
                   flexDirection: "column", flex:1,
                   minHeight: 48,

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { TravelPassContext, roman } from "./Departure";
-import { reducedMotion } from "./motion";
+import { reducedMotion, useBoxWidth } from "./motion";
 
 const ink = "#382D28", paper = "#FFFEFA", gold = "#FFCA37", coral = "#E95A47", navy = "#1C3554";
 const outline = { stroke: ink, strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -143,7 +143,7 @@ const DEPART_MS = 2350;
 
 export default function BusScene({ sign, height }) {
   const { onPassed, stamp, vehicleOpacity = 1 } = React.useContext(TravelPassContext) || {};
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? 1 : 0));
   const ready = width > 0;
   useEffect(() => {
@@ -174,7 +174,7 @@ export default function BusScene({ sign, height }) {
   const bounce = step([0, 0.12, 0.25, 0.45, 0.7, 1, 2], [0, 1.4 * k, 0, -1 * k, 0.8 * k, 0, 0]);
   const english = Object.hasOwn(roman, sign) ? roman[sign] : "";
 
-  return <View aria-hidden pointerEvents="none" onLayout={e => setWidth(e.nativeEvent.layout.width)}
+  return <View aria-hidden pointerEvents="none" {...widthBox}
     style={{ height, backgroundColor: "#8ED2FA", overflow: "hidden", borderTopLeftRadius: 9, borderTopRightRadius: 9 }}>
     <Svg width="100%" height={height} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" style={{ position: "absolute" }}>
       <TerminalBackdrop />

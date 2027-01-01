@@ -9,10 +9,21 @@ const rawBase = String(process.env.EXPO_PUBLIC_BASE_URL || "").trim().replace(/^
 const basePath = rawBase ? `/${rawBase}/` : "/";
 
 const original = fs.readFileSync(htmlPath, "utf8");
-const patched = original.replace(
+let patched = original.replace(
   /href="\.\/(favicon\.ico[^"]*|manifest\.json[^"]*|icons\/[^"]*)"/g,
   `href="${basePath}$1"`,
 );
+
+// 글꼴이 늦게 바뀌어 글자 폭이 달라지지 않도록 미리 받는다. 주소는 번들이 부르는 것과 같아야 한다.
+const assetsDir = path.join(outDir, "assets");
+const fonts = fs.existsSync(assetsDir)
+  ? fs.readdirSync(assetsDir, { recursive: true }).map((name) => String(name).split(path.sep).join("/"))
+    .filter((name) => /(^|\/)(BlackHanSans-Regular|Nunito-ExtraBold)\.[^/]*ttf$/.test(name)).sort()
+  : [];
+const preloads = fonts
+  .map((name) => `<link rel="preload" as="font" type="font/ttf" crossorigin href="${basePath}assets/${name}">`)
+  .filter((tag) => !patched.includes(tag));
+if (preloads.length) patched = patched.replace("</head>", () => `${preloads.join("")}</head>`);
 
 if (patched !== original) {
   fs.writeFileSync(htmlPath, patched, "utf8");

@@ -6,7 +6,7 @@ import FerryScene from "./FerryScene";
 import BusScene from "./BusScene";
 import TrainScene from "./TrainScene";
 import { Departure, TravelPassContext } from "./Departure";
-import { reducedMotion } from "./motion";
+import { reducedMotion, useBoxWidth } from "./motion";
 
 const { roadScene, ticketRoute } = require("./model");
 
@@ -203,7 +203,7 @@ function StampCard({ kind, from, to, small, style, children }) {
   // 표는 1에서 멈추고 남은 시간에는 차, 버스, 기차, 비행기, 여객선이 다시 나타난다.
   const duration = STAMP_MS + VEHICLE_FADE_MS;
   const end = duration / STAMP_MS;
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const [progress] = useState(() => new Animated.Value(reducedMotion() ? end : 0));
   const [passed, setPassed] = useState(false);
   const onPassed = React.useCallback(() => setPassed(true), []);
@@ -238,7 +238,7 @@ function StampCard({ kind, from, to, small, style, children }) {
   const headerFg = ferry ? "#073961" : train ? "#143666" : ink;
   const headerTitle = ferry ? "SOYO FERRY" : flight ? "SOYO AIR" : bus ? "SOYO BUS" : train ? "SOYO RAIL" : "통행권";
   const headerBadge = flight ? "BOARDING PASS" : ferry ? "승선권" : bus || train ? "승차권" : "";
-  return <Animated.View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
+  return <Animated.View {...widthBox} style={[style, { transform: [{ translateY: at(f => f.shake) }] }]}>
     <TravelPassContext.Provider value={{onPassed, stamp:progress, vehicleOpacity}}>{children}</TravelPassContext.Provider>
     {width > 0 && <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", left: (width - w) / 2, top: (sceneHeight - h) / 2, width: w, height: h,
       backgroundColor: cream, borderWidth: 2.4, borderColor: ink, borderRadius: 8, ...(Platform.OS === "web" ? { boxShadow: "3px 5px 0 rgba(57,47,38,0.4)" } : null),

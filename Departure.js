@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Animated, Easing, Platform, Text, View } from "react-native";
 import Svg, { G, Path, Rect, Circle, Ellipse, Defs, LinearGradient, Stop } from "react-native-svg";
-import { reducedMotion } from "./motion";
+import { reducedMotion, useBoxWidth } from "./motion";
 
 const ink = "#382D28", white = "#FFFEFA", gold = "#FFCA37", mint = "#68D3B4";
 const outline = { stroke: ink, strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" };
@@ -338,7 +338,7 @@ export const TravelPassContext = React.createContext(null);
 
 export function Departure({ flight, vehicle = "lf", sign, height }) {
   const {onPassed, stamp, vehicleOpacity = 1} = React.useContext(TravelPassContext) || {};
-  const [width,setWidth] = useState(0);
+  const [width,widthBox] = useBoxWidth();
   const [progress] = useState(()=>new Animated.Value(reducedMotion()?1:0));
   const ready = width>0;
   useEffect(()=>{
@@ -363,7 +363,7 @@ export function Departure({ flight, vehicle = "lf", sign, height }) {
     -width*.02,stamp ? width*.16 : width*.09,stamp ? width*.39 : width*.14,
     stamp ? exit : width*.17,startLine]);
   const english = Object.hasOwn(roman,sign) ? roman[sign] : "";
-  return <View aria-hidden pointerEvents="none" onLayout={e=>setWidth(e.nativeEvent.layout.width)}
+  return <View aria-hidden pointerEvents="none" {...widthBox}
     style={{height,backgroundColor:"#91D7FF",overflow:"hidden",borderTopLeftRadius:9,borderTopRightRadius:9}}>
     <Svg width="100%" height={height} viewBox="0 0 320 180" preserveAspectRatio="xMidYMid meet" style={{position:"absolute"}}>
       <Landscape flight={flight}/>

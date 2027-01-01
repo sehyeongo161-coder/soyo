@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { TIME, ease, reducedMotion, webTransition } from "./motion";
+import { TIME, ease, reducedMotion, webTransition, useBoxWidth } from "./motion";
 import Svg, { Circle, Rect, Path } from "react-native-svg";
 const { iconParts } = require("./appArt");
 const shapes = { Circle, Rect, Path };
@@ -365,7 +365,7 @@ export function CategoryStrip({
   const list = useRef(null);
   const offset = useRef(0);
   const target = useRef({ x: 0, until: 0 });
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const [content, setContent] = useState(0);
   const [edges, setEdges] = useState({ start: true, end: false });
   const arrowWidth = 34;
@@ -406,7 +406,7 @@ export function CategoryStrip({
     update(next);
     list.current?.scrollTo({ x: next, animated });
   };
-  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[{ flexDirection: "row", alignItems: "center" }, style]}>
+  return <View {...widthBox} style={[{ flexDirection: "row", alignItems: "center" }, style]}>
     {overflow && <StripArrow label={prevLabel} disabled={edges.start} hoverBg={arrowHoverBg} width={arrowWidth} color={arrowColor} size={arrowSize} icon="chevron-left" onPress={() => step(-1)} />}
     <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       style={{ flex: 1, minWidth: 0 }} contentContainerStyle={[{ gap, paddingVertical: 2 }, contentContainerStyle]}
@@ -432,7 +432,7 @@ export function CategoryStrip({
 }
 
 export function SegmentedControl({ options, value, onChange, style }) {
-  const [width, setWidth] = useState(0);
+  const [width, widthBox] = useBoxWidth();
   const activeIndex = Math.max(0, options.indexOf(value));
   const [translateX] = useState(() => new Animated.Value(0));
   const lastWidth = useRef(0);
@@ -457,7 +457,7 @@ export function SegmentedControl({ options, value, onChange, style }) {
 
   return (
     <View
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      {...widthBox}
       style={[
         {
           flexDirection: "row",
