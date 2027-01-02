@@ -274,8 +274,23 @@ function nearby(photos) {
   ] };
   return t;
 }
-test("가까운 저장 장소 우선, 30m 안이라도 다른 가게는 구분하고 50m 밖이면 자동 연결하지 않는다", () => {
+test("사진 일차의 50m 이내 일정이 더 가까운 저장 장소보다 우선하고 일차 변경도 반영한다", () => {
+  const { itineraryCovers, photoPlaceStates } = require("./routeStops");
+  const t = nearby([shot("x", "09:00", { gps: north(24) })]);
+  t.days[1].items.push({ ...item("cafe", "10:00", "작은 카페", north(24)), savedPlaceKey: "places:b" });
+  assert.equal(photoPlaceStates(t).get("x").name, "사성암");
+  assert.equal(itineraryCovers(t, 1).get("i1"), "x");
+  t.photos[0].gps = north(60);
+  assert.equal(photoPlaceStates(t).get("x").name, "작은 카페");
+  t.photos[0].gps = north(24);
+  t.days[0].items.push(item("old", "12:00", "일정에만 있는 곳", north(18)));
+  assert.equal(photoRoute(t)[0].stops[0].name, "일정에만 있는 곳");
+  t.photos[0].day = 2;
+  assert.equal(photoPlaceStates(t).get("x").name, "작은 카페");
+});
+test("당일 일정이 없으면 가까운 저장 장소 우선, 30m 안이라도 다른 가게는 구분하고 50m 밖이면 자동 연결하지 않는다", () => {
   const t = nearby([0, 20, 73, 75].map((m, i) => shot(String(i), "11:0" + i, { gps: north(m) })));
+  t.days[0].items = [];
   assert.deepEqual(names(photoRoute(t)[0]), [
     ["사성암", ["0"], false], ["작은 카페", ["1"], false], ["작은 카페", ["2"], false], ["", ["3"], false],
   ]);

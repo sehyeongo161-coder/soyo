@@ -269,6 +269,13 @@ test("RouteMap inline pastel script parses cleanly and colors 2D/3D buildings, p
  assert.ok(calls.some(([id,p,v])=>id==="waterway_river"&&p==="line-color"&&v==="#BCE3EA"));
 });
 
+test('같은 구간도 선택한 교통수단에 따라 시간을 바꾸고 노선이나 좌표가 없으면 추정하지 않는다',()=>{
+ const {transferMinutes}=require('./route')
+ assert.deepEqual(['도보','자동차','택시','자전거'].map(mode=>transferMinutes(.32,mode)),[6,1,1,2])
+ for(const mode of ['대중교통','기차','항공'])assert.equal(transferMinutes(.32,mode),null)
+ assert.equal(transferMinutes(null,'자동차'),null)
+ assert.equal(transferMinutes(200,'도보'),null)
+})
 test('transfer estimates use straight distance, walking up to 2km and driving above',()=>{
  const {estimateTransfer,formatDistance}=require('./route')
  const trip={name:'여행'}

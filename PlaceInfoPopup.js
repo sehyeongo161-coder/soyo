@@ -344,7 +344,6 @@ export default function PlaceInfoPopup({
   onFocusMap,
   onEdit,
   onAddToSchedule,
-  onToggleComplete,
   onSaveMemo,
   onMove,
   autoPhoto,
@@ -580,20 +579,6 @@ export default function PlaceInfoPopup({
                 >
                   {name}
                 </Text>
-                {!compactMemo && isItem && data.completed && (
-                  <View
-                    style={{
-                      backgroundColor: theme.greenSoft,
-                      paddingHorizontal: 8,
-                      paddingVertical: 3,
-                      borderRadius: 99,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: theme.greenDark }}>
-                      방문 완료
-                    </Text>
-                  </View>
-                )}
               </View>
               <Text numberOfLines={compactMemo ? 1 : 2} style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark }}>
                 {subtitleParts.join(" / ")}
@@ -903,14 +888,6 @@ export default function PlaceInfoPopup({
             {/* 하단 주요 CTA */}
             {!editingMemo && (isItem ? (
               <View style={{ flexDirection: "row", gap: 10 }}>
-                {onToggleComplete && (
-                  <TossButton
-                    title={data.completed ? "방문 해제" : "다녀왔어요"}
-                    icon={data.completed ? "circle" : "check"}
-                    onPress={onToggleComplete}
-                    style={{ flex: 1, minHeight: 48, borderRadius: 14 }}
-                  />
-                )}
                 <TossButton
                   solid
                   title={`${mapLabel} 열기`}

@@ -30,10 +30,18 @@ function estimateTransfer(trip,from,to,{overseas=false}={}){
  const km=straightKm(a,b)
  // 섬을 드나들거나 아주 먼 길은 자동차 시간이 뜻이 없어 거리만 알린다.
  if(onJeju(a)!==onJeju(b)||onUlleung(a)!==onUlleung(b)||km>500||(overseas&&km>100))return{km,mode:null,minutes:null}
- const walk=km<=2
- const raw=walk?km*1.3/4.5*60:km*1.4/(km<10?25:km<50?45:75)*60
+ const mode=km<=2?'도보':'자동차'
+ return{km,mode,minutes:transferMinutes(km,mode)}
+}
+// 노선이나 시간표가 필요한 교통수단은 직접 입력한다.
+function transferMinutes(km,mode){
+ if(!Number.isFinite(km)||km<0)return null
+ let raw
+ if(mode==='도보'||mode==='자전거')raw=km*1.3/(mode==='도보'?4.5:15)*60
+ else if(mode==='자동차'||mode==='택시')raw=km*1.4/(km<10?25:km<50?45:75)*60
+ else return null
  const minutes=raw>30?Math.round(raw/5)*5:Math.max(1,Math.round(raw))
- return{km,mode:walk?'도보':'자동차',minutes}
+ return minutes<=1440?minutes:null
 }
 function formatDistance(km){
  const meters=Math.max(10,Math.round(km*100)*10)
@@ -41,4 +49,4 @@ function formatDistance(km){
  return (km<10?Number(km.toFixed(1)):Math.round(km))+'km'
 }
 const tint=d=>['#196B62','#AB4F30','#67598C','#226B86','#A33C57'][d%5]
-module.exports={estimateTransfer,formatDistance,routeFor,locationOf,valid,tint,straightKm}
+module.exports={estimateTransfer,transferMinutes,formatDistance,routeFor,locationOf,valid,tint,straightKm}

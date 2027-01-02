@@ -60,7 +60,7 @@ const {
   tripTodayIndex, pastItems, removedEntries, restoreEntries
 } = require("./model");
 const {
-  tint, valid, estimateTransfer
+  tint, valid, estimateTransfer, transferMinutes
 } = require("./route");
 const { itineraryCovers, placePhotoIds } = require("./routeStops");
 const { MAX_PHOTOS, PHOTO_OWNERS, ALL_PHOTOS, tripPhotos, photosOf, photoIds, revivedPhotoIds, addedMessage, dayViews, albumGroups, photoSelection, addComment, removeComment, pruneComments, coverOf, fileCoverId, coverFileIds, resolveCover } = require("./photos");
@@ -986,11 +986,11 @@ function Planner({ waitingFonts }) {
   }
   function editTransfer(from, to) {
     const existing = (days[safeDay].transfers || []).find((v) => v.fromId === from.id && v.toId === to.id);
-    const guess = existing ? null : estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) });
+    const guess = estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) });
     open("이동 설정", [["mode", "교통수단", transportModes], ["minutes", "이동 시간 (분, 예: 15, 55~70)", "text"]],
       existing ? { ...existing, minutes: String(existing.minutes) }
         : guess ? { mode: guess.mode || "대중교통", minutes: guess.minutes ? String(guess.minutes) : "" }
-        : { mode: "도보", minutes: "10" }, (v) => {
+        : { mode: "도보", minutes: "" }, (v) => {
         const rawMin = String(v.minutes ?? "").trim();
         const single = rawMin.match(/^(\d{1,4})$/);
         const range = rawMin.match(/^(\d{1,4})\s*[~-]\s*(\d{1,4})$/);
@@ -1008,7 +1008,7 @@ function Planner({ waitingFonts }) {
         }
         patch({ days: days.map((d,i) => i === safeDay ? { ...d, transfers: [...(d.transfers || []).filter((a) => !(a.fromId === from.id && a.toId === to.id)), { fromId: from.id, toId: to.id, mode: v.mode, minutes: savedMinutes }] } : d) });
       }, existing ? () => removeWithUndo(current => ({ days: current.days.map((d,i) => i === safeDay ? { ...d, transfers: (d.transfers || []).filter((v) => !(v.fromId === from.id && v.toId === to.id)) } : d) }), "이동 설정을 지웠어요.") : null,
-      { submitLabel: "이동 설정 저장" });
+      { submitLabel: "이동 설정 저장", kind: "transfer", km: guess?.mode ? guess.km : null, minutesByMode: {} });
   }
   const editBudget = () => open("예산 수정", [["budget", "여행 예산 (원)", "number"]],
     { budget: String(b.budget ?? 0) }, ({ budget }) => {
@@ -1507,7 +1507,7 @@ function Planner({ waitingFonts }) {
       const today = tripTodayIndex(t, now) === safeDay, past = today ? pastItems(items, now) : [];
       return <><NextStopCard trip={t} day={safeDay} now={now} onInspect={id => setPlaceInfo({ kind: "item", id })} /><SortableItinerary key={t.id + "-" + safeDay} items={items} scroll={scroll} scrollInfo={scrollInfo} onDragging={setDragging}
       onReorder={reorderItem}
-      renderItem={(x, i) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} state={!today ? "" : x.completed ? "다녀온 일정" : past[i] ? "지난 일정" : ""} coverId={covers.get(x.id)} photosOnline={photosOnline} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onPhoto={PHOTOS_SUPPORTED && places.some(c => c.savedPlaceKey === x.savedPlaceKey) ? () => openCover(x) : undefined} /></RevealRow>}
+      renderItem={(x, i) => <RevealRow target={placed?.id === x.id ? placed : null} scroll={scroll} scrollInfo={scrollInfo}><ItineraryRow item={x} index={i} color={tint(safeDay)} selected={focus?.id === x.id || placed?.id === x.id} state={today && past[i] ? "지난 일정" : ""} coverId={covers.get(x.id)} photosOnline={photosOnline} onInspect={() => setPlaceInfo({ kind: "item", id: x.id })} onPhoto={PHOTOS_SUPPORTED && places.some(c => c.savedPlaceKey === x.savedPlaceKey) ? () => openCover(x) : undefined} /></RevealRow>}
       renderBetween={(from, to) => <TransferRow from={from} to={to} transfer={(days[safeDay].transfers || []).find(v=>v.fromId===from.id&&v.toId===to.id)} estimate={estimateTransfer(t, from, to, { overseas: isOverseasTrip(t) })} onPress={()=>editTransfer(from,to)} />}
     /></>;
     }}</WithNow>}
@@ -1972,15 +1972,6 @@ function Planner({ waitingFonts }) {
      entry("일정", null, fields, fields.manualPlace);
    } : undefined}
    onMove={resolvedPlaceInfo?.kind === "item" ? delta => reorderItem(resolvedPlaceInfo.data.id, resolvedPlaceInfo.index + delta) : undefined}
-   onToggleComplete={resolvedPlaceInfo?.kind === "item" ? () => {
-     const targetItem = resolvedPlaceInfo.data;
-     patch({
-       days: days.map((d, j) => j === safeDay ? {
-         ...d,
-         items: items.map(y => y.id === targetItem.id ? { ...y, completed: !y.completed } : y)
-       } : d)
-     });
-   } : undefined}
    onSaveMemo={(memo) => {
      if (!resolvedPlaceInfo) return;
      if (resolvedPlaceInfo.kind === "item") {
@@ -2073,10 +2064,16 @@ function Planner({ waitingFonts }) {
               {form.kind === "trip" ? <TripForm values={form.values} areas={areas} edit={form.edit} onChange={values => { E(""); F({ ...form, values }); }} /> : form.fields.map(([k, title, type]) => {
             const change = v => {
               E("");
-              F(cur => cur?.save === form.save ? {
-                ...cur,
-                values: k === "place" && cur.manualPlace ? manualPlaceValues(cur.values, v) : { ...cur.values, [k]: v }
-              } : cur);
+              F(cur => {
+                if (cur?.save !== form.save) return cur;
+                if (cur.kind === "transfer" && k === "mode") {
+                  const minutesByMode = { ...cur.minutesByMode, [cur.values.mode]: cur.values.minutes };
+                  const minutes = minutesByMode[v] ?? String(transferMinutes(cur.km, v) ?? "");
+                  return { ...cur, minutesByMode, values: { ...cur.values, mode: v, minutes } };
+                }
+                const values = k === "place" && cur.manualPlace ? manualPlaceValues(cur.values, v) : { ...cur.values, [k]: v };
+                return { ...cur, values };
+              });
             };
             return <View key={k} style={{
               marginTop: 16,
@@ -2107,6 +2104,11 @@ function Planner({ waitingFonts }) {
               Array.isArray(type) ? <CategoryPicker field={k} options={type} value={form.values[k]} onChange={change} /> : <Field accessibilityLabel={title} autoFocus={form.kind === "packing" || form.kind === "budget"}
                 selectTextOnFocus={form.kind === "budget"}
                 placeholder={form.kind === "packing" ? "한 줄에 하나씩 입력하세요.\n여권\n충전기" : type === "place" ? "장소 이름이나 할 일" : undefined} value={String(form.values[k] ?? "")} onChangeText={change} multiline={type === "multi"} returnKeyType={type === "multi" ? "default" : form.fields.length === 1 ? "done" : "next"} onSubmitEditing={type !== "multi" && form.fields.length === 1 ? submitForm : undefined} keyboardType={type === "number" ? "decimal-pad" : "default"} style={type === "multi" ? { minHeight: 105 } : undefined} />}
+                    {form.kind === "transfer" && k === "minutes" && (
+                      <Text style={muted}>{transferMinutes(form.km, form.values.mode) == null
+                        ? "이 구간의 이동 시간을 직접 입력해 주세요."
+                        : "예상 시간은 직선거리 기준이며 직접 수정할 수 있어요."}</Text>
+                    )}
                     {type === "place" && form.manualPlace && valid(form.values.position) && <Text style={muted}>이름을 직접 바꾸면 기존 주소와 지도 위치가 삭제됩니다.</Text>}
                     {type === "expenseTitle" && !!form.values.expensePlace && <View style={space}>
                       <Text style={{...txt(13,"600",theme.greenDark),flex:1}}>{form.values.expensePlace}</Text>

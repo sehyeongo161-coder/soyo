@@ -17,12 +17,20 @@ const clock = value => /^\d{1,2}:\d{2}$/.test(String(value || "").trim()) ? Stri
 const stopItems = (trip, day) => day ? (trip.days[day - 1]?.items || []).filter(x => x.type !== "이동" && String(x.place || "").trim()) : [];
 
 const itemKey = item => item.savedPlaceKey ? "saved:" + item.savedPlaceKey : "item:" + item.id;
-// 저장 장소 전체를 한 번만 읽는다. 동률일 때는 당일 일정에 있는 장소를 우선한다.
-function nearest(places, gps, today) {
+// 같은 일차의 후보는 사진마다 다시 만들지 않는다. 저장 장소 좌표가 없으면 일정 좌표를 쓴다.
+function dayPlaces(trip, items, byKey) {
+  return items.map(item => {
+    const key = itemKey(item);
+    const saved = byKey.get(key);
+    return saved?.p ? saved : { key, name: item.place.trim(), p: locationOf(trip, item) };
+  }).filter(place => place.p);
+}
+
+function nearest(places, gps) {
   let best, min = NEAR_ITEM_KM;
   for (const place of places) {
     const km = distanceKm(place.p, gps);
-    if (km > min || (km === min && best && (!today.has(place.key) || today.has(best.key)))) continue;
+    if (km > min || (km === min && best)) continue;
     best = place;
     min = km;
   }
@@ -140,7 +148,7 @@ function placeOf(trip, photo, items, saved, legacy, today, byKey, byId) {
   const picked = photo.stop && (items.find(x => x.id === photo.stop) || byId.get(photo.stop));
   if (picked) return { ...fromItem(picked, false), manual: true };
   if (valid(photo.gps)) {
-    const near = nearest(saved, photo.gps, today) || nearest(legacy, photo.gps, today);
+    const near = nearest(today, photo.gps) || nearest(saved, photo.gps) || nearest(legacy, photo.gps);
     // 이름만 빌리고 거리 계산은 촬영 위치로 한다.
     return { key: near?.key || "", name: near?.name || "", p: photo.gps, guess: false };
   }
@@ -184,7 +192,7 @@ function photoRoute(trip, owner, view) {
   const sections = groupPhotos(trip, owner, view).map(({ key, day, label, photos }) => {
     const stops = [], unplaced = [];
     const items = stopItems(trip, day);
-    const today = new Set(items.map(itemKey));
+    const today = dayPlaces(trip, items, byKey);
     for (const photo of photos) {
       if (photo.stop === NO_PLACE) { keepsakes.push(photo); continue; }
       const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
@@ -231,7 +239,7 @@ function photoPlaceStates(trip) {
   const { byKey, saved, legacy, byId } = placeContext(trip);
   for (const group of groupPhotos(trip)) {
     const items = stopItems(trip, group.day);
-    const today = new Set(items.map(itemKey));
+    const today = dayPlaces(trip, items, byKey);
     for (const photo of group.photos) {
       if (photo.stop === NO_PLACE) { states.set(photo.id, { kind: "none", name: "장소 없음" }); continue; }
       const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
@@ -250,7 +258,7 @@ function placeMatches(trip, day) {
   const { byKey, saved, legacy, byId } = placeContext(trip);
   for (const group of groupPhotos(trip)) {
     const items = stopItems(trip, group.day);
-    const today = new Set(items.map(itemKey));
+    const today = dayPlaces(trip, items, byKey);
     for (const photo of group.photos) {
       const place = placeOf(trip, photo, items, saved, legacy, today, byKey, byId);
       if (!place?.key || place.guess) continue;
