@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import Constants from "expo-constants";
 import {
   AccessibilityInfo,
+  ActivityIndicator,
+  Image,
   Keyboard,
   Linking,
   Platform,
@@ -14,8 +16,9 @@ import { CategoryBadge } from "./CategoryIcon";
 import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInset } from "./ui";
 import { reducedMotion, Sheet } from "./motion";
 import GooglePhoto, { useGooglePhoto } from "./GooglePhoto";
+import { searchApiBase, searchApiHeaders } from "./PlaceSearch";
 
-const { placeSearchProvider } = require("./model");
+const { naverImageQuery, placeSearchProvider } = require("./model");
 const { naverDirections, naverAppLink, egoNaverLink } = require("./mapRegion");
 
 function iosNaver(trip) {
@@ -245,6 +248,85 @@ export function useDirections(trip, place, isDesktop, currentPos, onPosition) {
   return { open, openMap, fallback };
 }
 
+function NaverThumbnail({ item, number, searchUrl }) {
+  const [failed, setFailed] = useState(false);
+  const label = item.title || "검색 사진";
+  return (
+    <TossPressable accessibilityRole="link" accessibilityLabel={`네이버 사진 ${number} 열기, ${label}`}
+      onPress={() => openUrl(item.link || searchUrl)}
+      style={{ flex: 1, minWidth: 0, aspectRatio: 1, borderRadius: 12, overflow: "hidden",
+        backgroundColor: theme.inputBg, justifyContent: "center", alignItems: "center" }}>
+      {item.thumbnail && !failed
+        ? <Image source={{ uri: item.thumbnail }} resizeMode="contain" onError={() => setFailed(true)}
+            style={{ width: "100%", height: "100%" }} />
+        : <Text style={{ color: theme.greenDark, fontSize: 12 }}>{item.link ? "원본 보기" : "검색 보기"}</Text>}
+    </TossPressable>
+  );
+}
+
+function NaverPhotos({ query }) {
+  const [start, setStart] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+  const searchUrl = "https://search.naver.com/search.naver?where=image&query=" + encodeURIComponent(query);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => controller.abort(), 12000);
+    async function load() {
+      try {
+        const base = searchApiBase();
+        if (!base) throw Error();
+        const path = "/api/places/search?provider=naver&images=1&start=" + start + "&q=" + encodeURIComponent(query);
+        const response = await fetch(base + path, { ...searchApiHeaders(), signal: controller.signal });
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data.items) || typeof data.hasNext !== "boolean") {
+          if (active) setResult({ error: response.status === 429 ? data.message : "사진을 불러오지 못했어요." });
+          return;
+        }
+        if (active) setResult(data);
+      } catch {
+        if (active) setResult({ error: "사진을 불러오지 못했어요." });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    load();
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [query, start, attempt]);
+  const change = next => {
+    setResult(null);
+    setStart(next);
+    if (next === start) setAttempt(n => n + 1);
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>네이버 이미지 검색</Text>
+        <TossPressable accessibilityRole="link" onPress={() => openUrl(searchUrl)} hitSlop={6} style={{ paddingVertical: 6 }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>네이버에서 보기 ↗</Text>
+        </TossPressable>
+      </View>
+      {!result ? <ActivityIndicator accessibilityLabel="네이버 사진 불러오는 중" color={theme.greenDark} style={{ height: 96 }} />
+        : result.items?.length ? (
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {result.items.map((item, i) => <NaverThumbnail key={start + i} item={item} number={start + i} searchUrl={searchUrl} />)}
+            {result.items.length < 3 && <View style={{ flex: 3 - result.items.length }} />}
+          </View>
+        ) : <Text accessibilityLiveRegion="polite" style={{ color: theme.inkSub, fontSize: 13 }}>
+          {result.error || "검색된 사진이 없어요."}
+        </Text>}
+      {result && (start > 1 || result.hasNext || result.error) && (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {start > 1 && <TossButton small title="이전 사진" onPress={() => change(start - 3)} style={{ flex: 1 }} />}
+          {result.error ? <TossButton small title="다시 시도" onPress={() => change(start)} style={{ flex: 1 }} />
+            : result.hasNext && <TossButton small title="다음 3장" onPress={() => change(start + 3)} style={{ flex: 1 }} />}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function PlaceInfoPopup({
   visible,
   swap,
@@ -272,6 +354,7 @@ export default function PlaceInfoPopup({
   const memoScroll = useRef(null);
   // null이면 자동 표시 설정을 따르고, 직접 펼치거나 접은 뒤에는 그 선택을 유지한다.
   const [photoOpen, setPhotoOpen] = useState(null);
+  const [naverOpen, setNaverOpen] = useState(false);
   const auto = photoOpen === null && !!autoPhoto;
   const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
     trip, place: photoPlace, open: auto || !!photoOpen, auto, visible, state: photoState, onData: onPhotoData,
@@ -364,6 +447,7 @@ export default function PlaceInfoPopup({
       ? [type, assignedDays.map((n) => `${n}일차`).join(", ") + " 일정에 추가됨"]
       : [type];
 
+  const imageQuery = naverImageQuery(trip, data);
   const quickActions = [
     {
       key: "naver",
@@ -394,6 +478,12 @@ export default function PlaceInfoPopup({
       icon: "image",
       state: { expanded: photoShown },
       onPress: () => setPhotoOpen(!photoShown),
+    }] : imageQuery ? [{
+      key: "naver-photo",
+      label: "네이버 사진",
+      icon: "image",
+      state: { expanded: naverOpen },
+      onPress: () => setNaverOpen(open => !open),
     }] : []),
     ...(hasPin && onFocusMap
       ? [
@@ -578,6 +668,7 @@ export default function PlaceInfoPopup({
             </View>
 
             {directions.fallback}
+            {visible && !!imageQuery && naverOpen && <NaverPhotos key={imageQuery} query={imageQuery} />}
             {isGoogle && photoShown && (
               <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} searchUrl={imageUrl} openUrl={openUrl} />
             )}

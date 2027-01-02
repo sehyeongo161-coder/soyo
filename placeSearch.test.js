@@ -394,6 +394,41 @@ async function get(handler,path){
  await handler({method:"GET",headers:{host:"localhost:8190"}},{setHeader(){},writeHead(s){status=s},end(s){body=s}},new URL(path,"http://localhost:8190"));
  return {status,body:JSON.parse(body),text:body};
 }
+test("NAVER image search sends only region and name for domestic places",()=>{
+ const {naverImageQuery}=require("./model");
+ const trip={province:"전북",municipality:"전주시",name:"비공개 제목"};
+ const place={place:"예시 카페",address:"서울 강남구 예시로 123",position:[37,127]};
+ assert.equal(naverImageQuery(trip,place),"서울 강남구 예시 카페");
+ assert.equal(naverImageQuery(trip,{name:"가게"}),"전주시 가게");
+ assert.equal(naverImageQuery({province:"일본"},place),"");
+});
+test("NAVER image pages keep three ordered thumbnails, safe links and shared quota",async()=>{
+ const calls=[];
+ const f=fixture({dailyLimit:2,fetchImpl:async u=>{
+   calls.push(u);
+   const items=[1,2,3,4].map(n=>({title:"<b>사진</b>"+n,thumbnail:"https://search.pstatic.net/"+n,link:"https://example.org/"+n}));
+   items[1].link="javascript:alert(1)";
+   items[2].thumbnail="https://evil.example.org/3";
+   return {ok:true,json:async()=>({total:6,items})};
+ }});
+ const url="/api/places/search?provider=naver&images=1&q=abc&start=";
+ for(const bad of ["0","2","-2","1.1","1003"])assert.equal((await get(f.handler,url+bad)).status,400);
+ assert.equal((await get(f.handler,url.replace("naver","google")+"1")).status,400);
+ assert.equal(calls.length,0);
+ const a=await get(f.handler,url+"1");
+ assert.equal(a.status,200);
+ assert.equal(a.body.hasNext,true);
+ assert.equal(calls[0].pathname,"/search/v1/image");
+ assert.equal(calls[0].searchParams.get("display"),"3");
+ assert.equal(calls[0].searchParams.get("sort"),"sim");
+ assert.deepEqual(a.body.items.map(x=>x.title),["사진1","사진2","사진3"]);
+ assert.equal(a.body.items[0].thumbnail,"https://search.pstatic.net/1");
+ assert.equal(a.body.items[1].link,"");
+ assert.equal(a.body.items[2].thumbnail,"");
+ assert.equal((await get(f.handler,url+"4")).body.hasNext,false);
+ assert.equal(calls[1].searchParams.get("start"),"4");
+ assert.equal((await run(f.handler)).status,429);
+});
 test("unverified photo quota never calls or counts",async()=>{
  const f=photoFixture({googlePhotoVerified:false});
  const r=await get(f.handler,photoQuery);

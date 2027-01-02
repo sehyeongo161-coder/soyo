@@ -154,6 +154,11 @@ function createPlaceSearch({
       });
 
     const photo = url.searchParams.get("photo") === "1";
+    const images = url.searchParams.get("images") === "1";
+    const start = Number(url.searchParams.get("start") ?? 1);
+    if (images && (provider !== "naver" || photo || !Number.isInteger(start) ||
+        start < 1 || start > 1000 || (start - 1) % 3 !== 0))
+      return reply(res, 400, { message: "사진 검색 요청을 확인해 주세요." });
     if (photo && provider !== "google")
       return reply(res, 400, { message: "장소 사진은 Google 제공자로 요청해 주세요." });
 
@@ -428,14 +433,14 @@ function createPlaceSearch({
         });
       }
 
-      const target = new URL(
-        "https://naverapihub.apigw.ntruss.com/search/v1/local",
-      );
+      const target = new URL(images
+        ? "https://naverapihub.apigw.ntruss.com/search/v1/image"
+        : "https://naverapihub.apigw.ntruss.com/search/v1/local");
       target.search = new URLSearchParams({
         query,
-        display: "5",
-        start: "1",
-        sort: "random",
+        display: images ? "3" : "5",
+        start: images ? String(start) : "1",
+        sort: images ? "sim" : "random",
         format: "json",
       });
       const upstream = await fetchImpl(target, {
@@ -455,6 +460,21 @@ function createPlaceSearch({
         });
       const data = await upstream.json();
       if (!Array.isArray(data.items)) throw Error();
+      if (images) {
+        const items = data.items.slice(0, 3).map(item => {
+          const thumbnail = safeUrl(item?.thumbnail);
+          return {
+            title: plain(item?.title),
+            thumbnail: /^https?:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.(?:com|net))\//i.test(thumbnail)
+              ? thumbnail.replace(/^http:/, "https:") : "",
+            link: safeUrl(item?.link),
+          };
+        });
+        return reply(res, 200, {
+          source: "NAVER", items,
+          hasNext: items.length === 3 && start + 3 <= Math.min(1000, Number(data.total)),
+        });
+      }
       const items = data.items.slice(0, 5).map(normalizePlace);
       return reply(res, 200, {
         items,

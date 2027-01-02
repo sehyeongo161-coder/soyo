@@ -178,6 +178,19 @@ function searchedGooglePlace(place) {
   // 좌표가 없으면 지문에 여행지가 필요한데 여기서는 알 수 없어 저장하지 않는다.
   return GOOGLE_PLACE_ID.test(id) && valid(place.position) ? { id, key: googlePlaceKey(null, place) } : null;
 }
+// 이미지 검색에는 여행 제목, 상세 주소, 좌표를 보내지 않는다.
+function naverImageQuery(trip, place) {
+  if (!trip || isOverseasTrip(trip)) return "";
+  const name = (place?.place || place?.name || "").trim();
+  if (!name) return "";
+  const area = (place.address || "").trim().split(/\s+/).slice(0, 2)
+    .filter(part => /^[가-힣]+(?:시|도|군|구|읍|면|동)$/.test(part) ||
+      ["서울","부산","대구","인천","광주","대전","울산","세종","경기","강원","충북","충남","전북","전남","경북","경남","제주"].includes(part));
+  const region = area.join(" ") || resolveTripMunicipality(trip) || (trip.province !== "기타" && trip.province);
+  const query = [region, name].filter(Boolean).join(" ");
+  return query.length < 2 ? query + " 사진" : query.slice(0, 100);
+}
+
 // 구글 사진은 장소 자체의 좌표만 보낸다.
 function placePhotoPath(trip, place) {
   if (!isOverseasTrip(trip)) return null;
@@ -954,4 +967,4 @@ function layoutCalendarWeek(weekCells, events) {
   return lanes;
 }
 
-module.exports = { DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, formatVisitCityName, layoutCalendarWeek, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, createPlannedTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
+module.exports = { naverImageQuery, DOMESTIC_TRANSPORTS, isDomesticLandTrip, resolveDomesticTransport, formatVisitCityName, layoutCalendarWeek, checklistLines, manualPlaceValues, tripTodayIndex, pastItems, nextItineraryItem, removedEntries, restoreEntries, ticketRoute, expenseWithPlace, formatTransferMinutes, removeSelectedPlaces, removeSelectedItems, duplicatePlace, placeChanges, scheduleItem, visitTripId, isVisitTrip, createVisitTrip, createPlannedTrip, findVisitTrip, samePlace, syncScheduledPlaces, syncStatePlaces, candidatePins, placeCategoryOrder, savedPlaces, candidateFields, saveCandidate, setPlaceCover, removeCandidate, savedPlaceDays, sortItemsByTime, appendItineraryItem, updateItineraryItem, dated, offset, isTripCompleted, total, create, merge, reorderDay, municipalityOptions, filterMunicipalities, changeTripRegion, changeTripMunicipality, resolveTripMunicipality, tripFormPatch, roadScene, OVERSEAS_AREAS, OVERSEAS_CURRENCIES, isOverseasTrip, tripCurrency, krwToForeign, foreignToKrw, formatForeignMoney, formatRateLabel, placeSearchProvider, placeSearchPath, placePhotoPath, googlePlaceKey, googlePlaceId, setGooglePlace, applyPhotoRecord };
