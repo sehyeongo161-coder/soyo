@@ -451,6 +451,11 @@ function createPlaceSearch({
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       });
+      if (images && (upstream.status === 401 || upstream.status === 403))
+        return reply(res, 503, {
+          code: "NAVER_IMAGE_ACCESS",
+          message: "지금은 네이버에서 사진을 직접 확인해 주세요.",
+        });
       if (!upstream.ok)
         return reply(res, upstream.status === 429 ? 429 : 502, {
           message:

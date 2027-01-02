@@ -194,7 +194,7 @@ function AnimatedFormModal({
   children
 }) {
   const { top: keyboardTop, bottom: keyboardBottom } = useWebKeyboardInsets(visible && !isDesktop);
-  return <Sheet visible={visible} swap={swap} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
+  return <Sheet handleTripBack visible={visible} swap={swap} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
     keyboard={Platform.OS === "ios" ? "padding" : "height"}
     containerStyle={{ padding: isDesktop ? 24 : 0, paddingTop: isDesktop ? 24 : keyboardTop, paddingBottom: isDesktop ? 24 : keyboardBottom }}
     panelStyle={{

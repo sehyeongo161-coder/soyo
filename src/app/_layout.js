@@ -1,4 +1,5 @@
 import React from "react";
 import {Slot} from "expo-router";
 import App from "../../Planner";
-export default function Layout(){return <><Slot/><App/></>}
+import { SheetBackProvider } from "../../motion";
+export default function Layout(){return <SheetBackProvider><Slot/><App/></SheetBackProvider>}

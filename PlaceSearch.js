@@ -199,6 +199,8 @@ export default function PlaceSearch({
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
   const isSave = mode === "save";
+  const showTabs = !isSave && (expense || saved.length > 0 || tab === "저장한 장소");
+  const compactTabs = compact && showTabs;
   const manualButton = (!expense || (tab === "검색" && !!error)) && (
     <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: compact ? 6 : 13 }}>
       <TossButton title={expense ? "지출에 직접 입력" : "직접 입력"} icon="edit-2"
@@ -208,6 +210,7 @@ export default function PlaceSearch({
 
   return (
     <Sheet
+      handleTripBack
       visible={visible}
       swap={swap}
       onClose={close}
@@ -221,13 +224,14 @@ export default function PlaceSearch({
         borderRadius: 18,
         width: "100%",
         maxWidth: 600,
-        maxHeight: "92%",
+        maxHeight: compact ? "100%" : "92%",
         padding: mobile ? 16 : 22,
+        paddingBottom: compact ? 6 : mobile ? 16 : 22,
         gap: compact ? 6 : 12,
       }}
     >
-          <View style={row}>
-            <View style={{ flex: 1, gap: 4 }}>
+          <View style={compactTabs ? { position: "absolute", top: 16, right: 10, zIndex: 1 } : row}>
+            {!compactTabs && <View style={{ flex: 1, gap: 4 }}>
               <Text
                 style={{
                   fontSize: 22,
@@ -239,7 +243,7 @@ export default function PlaceSearch({
                 {expense ? "지출 장소 선택" : isEdit ? "장소 변경" : isSave ? "장소 저장" : `${day + 1}일차 장소 추가`}
               </Text>
               {isEdit && <Text style={caption}>기존 메모는 유지됩니다.</Text>}
-            </View>
+            </View>}
             <TossPressable
               accessibilityLabel="장소 검색 닫기"
               onPress={close}
@@ -256,8 +260,8 @@ export default function PlaceSearch({
             </TossPressable>
           </View>
 
-          {!isSave && (expense || saved.length > 0 || tab === "저장한 장소") && (
-            <View style={{ flexDirection: "row", gap: 20, borderBottomWidth: 1, borderColor: theme.line, position: "relative" }}>
+          {showTabs && (
+            <View style={{ flexDirection: "row", gap: compactTabs ? 10 : 20, marginRight: compactTabs ? 42 : 0, borderBottomWidth: 1, borderColor: theme.line, position: "relative" }}>
               {activeTabSpot && (
                 <TabIndicator
                   x={activeTabSpot.x}
@@ -478,7 +482,7 @@ export default function PlaceSearch({
 
             {tab === "저장한 장소"
               ? visibleSavedGroups.map((group) => (
-                  <View key={group.category} style={{ marginTop: 6, marginBottom: 8 }}>
+                  <View key={group.category} style={{ marginTop: compact ? 0 : 6, marginBottom: 8 }}>
                     <View
                       style={{
                         flexDirection: "row",
@@ -509,7 +513,7 @@ export default function PlaceSearch({
                         style={{
                           borderBottomWidth: i === group.items.length - 1 ? 0 : 1,
                           borderColor: theme.line,
-                          paddingVertical: 12,
+                          paddingVertical: compact ? 6 : 12,
                           gap: 6,
                         }}
                       >

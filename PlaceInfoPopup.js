@@ -280,6 +280,10 @@ function NaverPhotos({ query }) {
         const path = "/api/places/search?provider=naver&images=1&start=" + start + "&q=" + encodeURIComponent(query);
         const response = await fetch(base + path, { ...searchApiHeaders(), signal: controller.signal });
         const data = await response.json();
+        if (active && response.status === 503 && data.code === "NAVER_IMAGE_ACCESS") {
+          setResult({ error: data.message, accessDenied: true });
+          return;
+        }
         if (!response.ok || !Array.isArray(data.items) || typeof data.hasNext !== "boolean") {
           if (active) setResult({ error: response.status === 429 ? data.message : "사진을 불러오지 못했어요." });
           return;
@@ -303,9 +307,9 @@ function NaverPhotos({ query }) {
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>네이버 이미지 검색</Text>
-        <TossPressable accessibilityRole="link" onPress={() => openUrl(searchUrl)} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
+        {!result?.error && <TossPressable accessibilityRole="link" onPress={() => openUrl(searchUrl)} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>네이버에서 보기 ↗</Text>
-        </TossPressable>
+        </TossPressable>}
       </View>
       {!result ? <ActivityIndicator accessibilityLabel="네이버 사진 불러오는 중" color={theme.greenDark} style={{ height: 96 }} />
         : result.items?.length ? (
@@ -320,7 +324,7 @@ function NaverPhotos({ query }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {start > 1 && <TossButton small title="이전 사진" onPress={() => change(start - 3)} style={{ flex: 1, minWidth: 90 }} />}
           {result.error ? <>
-            <TossButton small title="다시 시도" onPress={() => change(start)} style={{ flex: 1 }} />
+            {!result.accessDenied && <TossButton small title="다시 시도" onPress={() => change(start)} style={{ flex: 1, minWidth: 92 }} />}
             <TossButton small solid title="사진 검색 열기" onPress={() => openUrl(searchUrl)} style={{ flex: 1.5, minWidth: 120 }} />
           </>
             : result.hasNext && <TossButton small title="다음 3장" onPress={() => change(start + 3)} style={{ flex: 1 }} />}
@@ -515,6 +519,7 @@ export default function PlaceInfoPopup({
 
   return (
     <Sheet
+      handleTripBack
       visible={visible}
       swap={swap}
       onClose={dismiss}

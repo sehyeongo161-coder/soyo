@@ -402,6 +402,15 @@ test("NAVER image search sends only region and name for domestic places",()=>{
  assert.equal(naverImageQuery(trip,{name:"가게"}),"전주시 가게");
  assert.equal(naverImageQuery({province:"일본"},place),"");
 });
+test("image permission errors offer external search without exposing upstream details",async()=>{
+ for(const status of [401,403,429,500]){
+  const f=fixture({fetchImpl:async()=>({ok:false,status,json:async()=>({message:"private diagnostics"})})});
+  const r=await get(f.handler,"/api/places/search?provider=naver&images=1&q=example");
+  assert.equal(r.status,status===429?429:status===500?502:503);
+  assert.equal(r.body.code==="NAVER_IMAGE_ACCESS",status===401||status===403);
+  assert.equal(r.text.includes("private diagnostics"),false);
+ }
+});
 test("NAVER image pages keep three ordered thumbnails, safe links and shared quota",async()=>{
  const calls=[];
  const f=fixture({dailyLimit:2,fetchImpl:async u=>{

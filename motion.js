@@ -307,10 +307,29 @@ export function useSheetSwap(kind) {
   return state.swap;
 }
 
+// Planner와 라우트는 형제 요소다. 열린 창의 닫기 동작만 라우트로 전달한다.
+const RegisterSheet = React.createContext(null);
+export const ActiveSheet = React.createContext(null);
+
+export function SheetBackProvider({ children }) {
+  const [active, setActive] = useState(null);
+  return <RegisterSheet.Provider value={setActive}>
+    <ActiveSheet.Provider value={active}>{children}</ActiveSheet.Provider>
+  </RegisterSheet.Provider>;
+}
+
 // 열릴 때와 닫힐 때 모두 움직이는 창. bottom이면 화면 밑에서, 아니면 가운데에서 나타난다.
 // 닫히는 동안에는 마지막 내용을 그대로 보여 준다.
 // swap이면 다른 창과 맞바꾸는 중이라 움직임 없이 바로 사라지거나 나타난다.
-export function Sheet({ visible, onClose, swap, children, ...body }) {
+export function Sheet({ visible, onClose, swap, children, handleTripBack = false, ...body }) {
+  const register = React.useContext(RegisterSheet);
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    if (!web || !handleTripBack || !visible || !register) return;
+    register(closeRef);
+    return () => register(current => current === closeRef ? null : current);
+  }, [handleTripBack, visible, register]);
   const [mounted, setMounted] = useState(visible);
   const [last, setLast] = useState(children);
   if (visible && !mounted) setMounted(true);
