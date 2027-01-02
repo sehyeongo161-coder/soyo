@@ -46,7 +46,9 @@ export default function MapHome({
   const desktop = width >= 900;
   const viewport = useRef(null);
   const [reload, setReload] = useState(0);
-  const listOffset = useRef(0);
+  // MapHome은 여행별로 다시 마운트된다. 지도 전환과 탭 이동 중에는 각 목록 위치를 유지한다.
+  const offsets = useRef(new Map());
+  const listKey = JSON.stringify([trip.id, day, mode]);
   const restorePending = useRef(true);
   const attachScroll = useCallback((node) => {
     scrollRef.current = node;
@@ -54,8 +56,9 @@ export default function MapHome({
   }, [scrollRef]);
 
   const restoreListOffset = () => {
-    scrollRef.current?.scrollTo({ y: listOffset.current, animated: false });
-    if (scrollInfoRef) scrollInfoRef.current.offset = listOffset.current;
+    const y = offsets.current.get(listKey) || 0;
+    scrollRef.current?.scrollTo({ y, animated: false });
+    if (scrollInfoRef) scrollInfoRef.current.offset = y;
   };
 
   const measureViewport = () =>
@@ -64,11 +67,8 @@ export default function MapHome({
     });
 
   useLayoutEffect(() => {
-    listOffset.current = 0;
-    restorePending.current = true;
-    if (scrollInfoRef) scrollInfoRef.current.offset = 0;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [trip.id, day, mode, scrollRef, scrollInfoRef]);
+    if (scrollInfoRef) scrollInfoRef.current.offset = offsets.current.get(listKey) || 0;
+  }, [listKey, scrollInfoRef]);
 
   const item = trip.days[day].items.find((v) => v.id === focus?.id);
   const candidates = candidatePins(trip);
@@ -133,7 +133,7 @@ export default function MapHome({
           gap: 8,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0, marginRight: 8 }}>
           {!desktop && onCloseMap && (
             <TossPressable
               accessibilityLabel="목록으로 돌아가기"
@@ -170,14 +170,15 @@ export default function MapHome({
               alignItems: "center",
               ...floatShadow,
               flexShrink: 1,
+              minWidth: 0,
             }}
           >
             <Icon name="maximize" size={15} color={theme.inkSub} />
             <Text
               numberOfLines={1}
-              style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}
+              style={{ fontSize: 13, fontWeight: "700", color: theme.ink, flexShrink: 1, minWidth: 0 }}
             >
-              {pin ? "전체 장소" : trip.name + " " + (day + 1) + "일차"}
+              {pin ? "전체 장소" : (desktop ? trip.name + " " : "") + (day + 1) + "일차"}
             </Text>
           </TossPressable>
         </View>
@@ -309,14 +310,14 @@ export default function MapHome({
   const content = (full = false) => (
     <View ref={viewport} onLayout={measureViewport} style={{ flex: 1, minHeight: 0 }}>
       <ScrollView
-        key={`${trip.id}-${day}-${mode}`}
+        key={listKey}
         ref={attachScroll}
         scrollEnabled={scrollEnabled}
         style={{ flex: 1, minHeight: 0 }}
         scrollEventThrottle={16}
         onScroll={(e) => {
           if (restorePending.current) return;
-          listOffset.current = e.nativeEvent.contentOffset.y;
+          offsets.current.set(listKey, Math.max(0, e.nativeEvent.contentOffset.y));
           if (scrollInfoRef)
             Object.assign(scrollInfoRef.current, {
               offset: e.nativeEvent.contentOffset.y,

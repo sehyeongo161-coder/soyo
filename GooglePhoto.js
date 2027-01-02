@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Image, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { TossButton, TossPressable, theme } from "./ui";
@@ -127,6 +127,7 @@ async function load(id, path, onData) {
 
 // 펼쳐진(open) 창(visible)이면 요청한다. 자동 표시(auto)는 0.4초 안에 닫으면 요청하지 않는다.
 export function useGooglePhoto({ trip, place, open, auto, visible, state, onData }) {
+  const [attempt, setAttempt] = useState(0);
   const id = place && isOverseasTrip(trip) ? trip.id + "|" + googlePlaceKey(trip, place) : "";
   const result = useSyncExternalStore(subscribe, () => cache.get(id), () => undefined);
   const ready = !!useSyncExternalStore(subscribe, () => local, () => null);
@@ -155,18 +156,18 @@ export function useGooglePhoto({ trip, place, open, auto, visible, state, onData
       else load(id, placePhotoPath(latest.current.trip, latest.current.place), latest.current.onData);
     }, auto ? 400 : 0);
     return () => clearTimeout(timer);
-  }, [wanted, id, auto, ready]);
+  }, [wanted, id, auto, ready, attempt]);
   return {
     result,
     used: place ? usedNow(state) : 0,
-    // 자동으로 연 것이 실패했거나 사진이 없으면 영역을 숨긴다.
-    shown: !!id && open && !(auto && ["error", "empty"].includes(result?.status)),
+    shown: !!id && open && !(auto && result?.status === "empty"),
+    retry: () => setAttempt(n => n + 1),
     fail: () => put(id, { status: "error", message: "사진을 불러오지 못했어요." }),
   };
 }
 
 // 장소 정보에서 보여 줄 구글 사진 1장.
-export default function GooglePhoto({ result, used, onImageError, searchUrl, openUrl }) {
+export default function GooglePhoto({ result, used, onImageError, onRetry, searchUrl, openUrl }) {
   if (!result || result.status === "loading")
     return (
       <View style={{ width: "100%", aspectRatio: 4 / 3, alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 16, backgroundColor: theme.surfaceTint }}>
@@ -183,6 +184,7 @@ export default function GooglePhoto({ result, used, onImageError, searchUrl, ope
             : result.status === "limit" ? `이번 달 구글 사진을 다 봤어요. ${nextPhotoMonth(photoMonth())}월에 다시 볼 수 있어요.`
             : result.message}
         </Text>
+        {result.status === "error" && <TossButton small title="사진 다시 시도" onPress={onRetry} />}
         <TossButton small title="구글에서 찾아보기" icon="external-link" onPress={() => openUrl(searchUrl)} />
       </View>
     );

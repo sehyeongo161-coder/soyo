@@ -495,7 +495,7 @@ export default function PhotoAlbum({
                   accessibilityLabel={`${group.label} 전체 ${groupAll ? "해제" : "선택"}`}
                   onPress={() => onToggleGroup?.(group.photos.map(p => p.id), groupAll)}
                   hoverBg={theme.greenSoft}
-                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}
+                  style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 }}
                 >
                   <Text style={{ fontSize: 12.5, fontWeight: "700", color: theme.greenDark }}>{groupAll ? "전체 해제" : "전체 선택"}</Text>
                 </TossPressable>
@@ -514,7 +514,7 @@ export default function PhotoAlbum({
                       accessibilityLabel={`${group.label} ${period.label} ${period.photos.length}장 ${periodAll ? "해제" : "선택"}`}
                       onPress={() => onToggleGroup?.(period.photos.map(p => p.id), periodAll)}
                       hoverBg={theme.greenSoft}
-                      style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}
+                      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 }}
                     >
                       <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>{period.photos.length}장 {periodAll ? "해제" : "선택"}</Text>
                     </TossPressable>
@@ -531,7 +531,7 @@ export default function PhotoAlbum({
                             accessibilityLabel={`${group.label} ${period.label} ${section.label} ${section.photos.length}장 ${secAll ? "해제" : "선택"}`}
                             onPress={() => onToggleGroup?.(section.photos.map(p => p.id), secAll)}
                             hoverBg={theme.greenSoft}
-                            style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 }}
+                            style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 }}
                           >
                             <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>{section.photos.length}장 {secAll ? "해제" : "선택"}</Text>
                           </TossPressable>

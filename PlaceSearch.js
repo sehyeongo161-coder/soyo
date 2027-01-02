@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
-import { theme, outline, TossButton, TossPressable, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
+import { theme, outline, TossButton, TossPressable, useWebKeyboardInsets, Field, AppIcon as Icon } from "./ui";
 import { PageIn, Sheet, TabIndicator, TIME, webTransition, useTabSpots } from "./motion";
 import { CategoryBadge } from "./CategoryIcon";
 const { placeSearchProvider, placeSearchPath, savedPlaces } = require("./model");
@@ -60,9 +60,10 @@ export default function PlaceSearch({
   const priorityLabel = isGoogle ? priority.label : priority.area;
   const broadLabel = isGoogle ? "전체 검색" : "전국 검색";
   const [loading, B] = useState(false);
-  const webKeyboardInset = useWebKeyboardInset(visible);
-  const { width } = useWindowDimensions();
+  const { top: keyboardTop, bottom: keyboardBottom } = useWebKeyboardInsets(visible);
+  const { width, height } = useWindowDimensions();
   const mobile = width < 620;
+  const compact = mobile && (keyboardTop + keyboardBottom > 0 || height < 500);
   const [result, R] = useState(null);
   const [resultSeq, setResultSeq] = useState(0);
   const [error, E] = useState("");
@@ -198,6 +199,12 @@ export default function PlaceSearch({
   const items = tab === "검색" ? result?.items || [] : savedMatches;
   const isEdit = mode === "edit";
   const isSave = mode === "save";
+  const manualButton = (!expense || (tab === "검색" && !!error)) && (
+    <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: compact ? 6 : 13 }}>
+      <TossButton title={expense ? "지출에 직접 입력" : "직접 입력"} icon="edit-2"
+        onPress={() => manual((tab === "검색" ? query : savedQuery).trim())} />
+    </View>
+  );
 
   return (
     <Sheet
@@ -208,7 +215,7 @@ export default function PlaceSearch({
       dismissLabel="장소 검색창 닫기"
       bottom={mobile}
       keyboard={Platform.OS === "ios" ? "padding" : "height"}
-      containerStyle={{ padding: mobile ? 0 : 16, paddingBottom: mobile ? webKeyboardInset : 16 }}
+      containerStyle={{ padding: mobile ? 0 : 16, paddingTop: mobile ? keyboardTop : 16, paddingBottom: mobile ? keyboardBottom : 16 }}
       panelStyle={{
         ...outline, backgroundColor: theme.surface,
         borderRadius: 18,
@@ -216,7 +223,7 @@ export default function PlaceSearch({
         maxWidth: 600,
         maxHeight: "92%",
         padding: mobile ? 16 : 22,
-        gap: webKeyboardInset ? 6 : 12,
+        gap: compact ? 6 : 12,
       }}
     >
           <View style={row}>
@@ -324,6 +331,12 @@ export default function PlaceSearch({
             ) : null}
           />
 
+          <ScrollView
+            key={tab}
+            style={{ flexShrink: 1, minHeight: 0 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: compact ? 6 : 10, paddingBottom: 8 }}
+          >
           {tab === "검색" && !!priorityLabel && (isGoogle || !query.trim() || localQuery(query.trim(), priority.area) !== query.trim()) && (
             <View style={{ ...row, flexWrap: "wrap", gap: 4 }}>
               <Text style={{ ...caption, flexShrink: 1 }}>
@@ -371,14 +384,8 @@ export default function PlaceSearch({
           )}
 
           {tab === "저장한 장소" && savedCategoryGroups.length > 1 && (
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: 6,
-                flexShrink: 0,
-              }}
-            >
+            <ScrollView horizontal keyboardShouldPersistTaps="handled"
+              style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
               <TossPressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeSavedCategory === "전체" }}
@@ -443,14 +450,8 @@ export default function PlaceSearch({
                   </TossPressable>
                 );
               })}
-            </View>
+            </ScrollView>
           )}
-
-          <ScrollView
-            style={{ flexShrink: 1 }}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 2, paddingBottom: 8 }}
-          >
             {/* 입력 중(query/savedQuery)에는 trigger를 바꾸지 않아 키 입력 방해를 막는다. */}
             <PageIn trigger={tab === "검색" ? `search-${resultSeq}` : `saved-${activeSavedCategory}`} skipFirst style={{ gap: 2 }}>
             {tab === "검색" && result && (
@@ -654,15 +655,9 @@ export default function PlaceSearch({
               </View>
             )}
             </PageIn>
+            {compact && manualButton}
           </ScrollView>
-
-          {(!expense || (tab === "검색" && !!error)) && <View style={{ borderTopWidth: 1, borderColor: theme.line, paddingTop: 13 }}>
-            <TossButton
-              title={expense ? "지출에 직접 입력" : "직접 입력"}
-              icon="edit-2"
-              onPress={() => manual((tab === "검색" ? query : savedQuery).trim())}
-            />
-          </View>}
+          {!compact && manualButton}
     </Sheet>
   );
 }

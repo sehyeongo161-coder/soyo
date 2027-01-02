@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { CategoryBadge } from "./CategoryIcon";
-import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInset } from "./ui";
+import { AppIcon as Icon, TossButton, TossPressable, Field, floatShadow, theme, useWebKeyboardInsets } from "./ui";
 import { reducedMotion, Sheet } from "./motion";
 import GooglePhoto, { useGooglePhoto } from "./GooglePhoto";
 import { searchApiBase, searchApiHeaders } from "./PlaceSearch";
@@ -303,7 +303,7 @@ function NaverPhotos({ query }) {
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Text style={{ fontSize: 13, fontWeight: "700", color: theme.ink }}>네이버 이미지 검색</Text>
-        <TossPressable accessibilityRole="link" onPress={() => openUrl(searchUrl)} hitSlop={6} style={{ paddingVertical: 6 }}>
+        <TossPressable accessibilityRole="link" onPress={() => openUrl(searchUrl)} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: theme.greenDark }}>네이버에서 보기 ↗</Text>
         </TossPressable>
       </View>
@@ -317,9 +317,12 @@ function NaverPhotos({ query }) {
           {result.error || "검색된 사진이 없어요."}
         </Text>}
       {result && (start > 1 || result.hasNext || result.error) && (
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {start > 1 && <TossButton small title="이전 사진" onPress={() => change(start - 3)} style={{ flex: 1 }} />}
-          {result.error ? <TossButton small title="다시 시도" onPress={() => change(start)} style={{ flex: 1 }} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {start > 1 && <TossButton small title="이전 사진" onPress={() => change(start - 3)} style={{ flex: 1, minWidth: 90 }} />}
+          {result.error ? <>
+            <TossButton small title="다시 시도" onPress={() => change(start)} style={{ flex: 1 }} />
+            <TossButton small solid title="사진 검색 열기" onPress={() => openUrl(searchUrl)} style={{ flex: 1.5, minWidth: 120 }} />
+          </>
             : result.hasNext && <TossButton small title="다음 3장" onPress={() => change(start + 3)} style={{ flex: 1 }} />}
         </View>
       )}
@@ -347,16 +350,19 @@ export default function PlaceInfoPopup({
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
-  const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
+  const { top, bottom } = useWebKeyboardInsets(visible && !isDesktop);
   const [copied, setCopied] = useState(false);
   const [editingMemo, setEditingMemo] = useState(false);
+  const [discardMemo, setDiscardMemo] = useState(false);
+  const compactMemo = editingMemo && !isDesktop;
   const [currentPos, setCurrentPos] = useState(null);
   const memoScroll = useRef(null);
   // null이면 자동 표시 설정을 따르고, 직접 펼치거나 접은 뒤에는 그 선택을 유지한다.
   const [photoOpen, setPhotoOpen] = useState(null);
   const [naverOpen, setNaverOpen] = useState(false);
+  const [fullName, setFullName] = useState(false);
   const auto = photoOpen === null && !!autoPhoto;
-  const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
+  const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto, retry: retryPhoto } = useGooglePhoto({
     trip, place: photoPlace, open: auto || !!photoOpen, auto, visible, state: photoState, onData: onPhotoData,
   });
 
@@ -380,26 +386,7 @@ export default function PlaceInfoPopup({
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [visible, editingMemo, isDesktop, webKeyboardInset]);
-
-  // 아이폰의 국내 길찾기는 네이버 지도 앱에서 출발지를 정한다.
-  const useAppLocation = iosNaver(trip);
-  useEffect(() => {
-    if (!visible || useAppLocation || Platform.OS !== "web" || typeof navigator === "undefined" || !navigator.geolocation) return;
-    let active = true;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        if (active && pos?.coords) {
-          setCurrentPos([pos.coords.latitude, pos.coords.longitude]);
-        }
-      },
-      () => {},
-      { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 },
-    );
-    return () => {
-      active = false;
-    };
-  }, [visible, useAppLocation]);
+  }, [visible, editingMemo, isDesktop, top, bottom]);
 
   if (!data) return null;
 
@@ -435,6 +422,17 @@ export default function PlaceInfoPopup({
   const handleSaveMemo = () => {
     onSaveMemo?.(memoDraft.trim());
     setEditingMemo(false);
+  };
+  const cancelMemo = () => {
+    if (memoDraft !== memoText) setDiscardMemo(true);
+    else setEditingMemo(false);
+    return false;
+  };
+  const dismiss = () => {
+    if (!editingMemo) return onClose();
+    if (discardMemo) setDiscardMemo(false);
+    else cancelMemo();
+    return false;
   };
 
   const subtitleParts = isItem
@@ -519,19 +517,20 @@ export default function PlaceInfoPopup({
     <Sheet
       visible={visible}
       swap={swap}
-      onClose={onClose}
-      onDismiss={onClose}
+      onClose={dismiss}
+      onDismiss={dismiss}
       dismissLabel="장소 정보 닫기"
       bottom={!isDesktop}
       keyboard={isDesktop || Platform.OS === "web" ? null : Platform.OS === "ios" ? "padding" : "height"}
       containerStyle={{
         padding: isDesktop ? 24 : 0,
-        paddingBottom: isDesktop ? 24 : webKeyboardInset,
+        paddingTop: isDesktop ? 24 : top,
+        paddingBottom: isDesktop ? 24 : bottom,
       }}
       panelStyle={{
         width: "100%",
         maxWidth: isDesktop ? 460 : 540,
-        maxHeight: isDesktop ? "84%" : "86%",
+        maxHeight: isDesktop ? "84%" : compactMemo ? "100%" : "86%",
         backgroundColor: theme.surface,
         borderRadius: isDesktop ? 24 : 0,
         borderTopLeftRadius: 26,
@@ -549,9 +548,9 @@ export default function PlaceInfoPopup({
               flexDirection: "row",
               alignItems: "flex-start",
               gap: 12,
-              paddingHorizontal: 22,
-              paddingTop: isDesktop ? 22 : 14,
-              paddingBottom: 16,
+              paddingHorizontal: isDesktop ? 22 : 16,
+              paddingTop: isDesktop ? 22 : compactMemo ? 0 : 14,
+              paddingBottom: compactMemo ? 4 : 16,
               borderBottomWidth: 1,
               borderColor: theme.line,
             }}
@@ -564,8 +563,11 @@ export default function PlaceInfoPopup({
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <Text
+                  numberOfLines={compactMemo ? 1 : isDesktop || fullName ? undefined : 2}
+                  onPress={!isDesktop && name.length > 12 ? () => setFullName(v => !v) : undefined}
                   style={{
-                    fontSize: 20,
+                    flexShrink: 1,
+                    fontSize: isDesktop ? 20 : 17,
                     fontWeight: "800",
                     color: theme.ink,
                     letterSpacing: -0.5,
@@ -573,7 +575,7 @@ export default function PlaceInfoPopup({
                 >
                   {name}
                 </Text>
-                {isItem && data.completed && (
+                {!compactMemo && isItem && data.completed && (
                   <View
                     style={{
                       backgroundColor: theme.greenSoft,
@@ -588,18 +590,18 @@ export default function PlaceInfoPopup({
                   </View>
                 )}
               </View>
-              <Text style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark }}>
+              <Text numberOfLines={compactMemo ? 1 : 2} style={{ fontSize: 13, fontWeight: "600", color: theme.greenDark }}>
                 {subtitleParts.join(" / ")}
               </Text>
             </View>
             <TossPressable
               accessibilityLabel="닫기"
               hitSlop={8}
-              onPress={onClose}
+              onPress={dismiss}
               hoverBg={theme.bg}
               style={{
-                width: 34,
-                height: 34,
+                width: 44,
+                height: 44,
                 borderRadius: 99,
                 alignItems: "center",
                 justifyContent: "center",
@@ -620,9 +622,9 @@ export default function PlaceInfoPopup({
             }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
-              paddingHorizontal: 22,
+              paddingHorizontal: isDesktop ? 22 : 16,
               paddingTop: 16,
-              paddingBottom: isDesktop ? 22 : 28,
+              paddingBottom: isDesktop ? 22 : compactMemo ? 6 : 28,
               gap: 16,
             }}
           >
@@ -631,6 +633,7 @@ export default function PlaceInfoPopup({
               {quickActions.map((act) => (
                 <TossPressable
                   key={act.key}
+                  disabled={editingMemo && (act.key === "map" || act.key === "edit")}
                   accessibilityLabel={act.label}
                   accessibilityState={act.state}
                   onPress={act.onPress}
@@ -638,7 +641,7 @@ export default function PlaceInfoPopup({
                   style={{
                     flexGrow: 1,
                     flexBasis: wrapActions ? "30%" : 0,
-                    minWidth: wrapActions ? 90 : 0,
+                    minWidth: wrapActions ? 80 : 0,
                     paddingVertical: 11,
                     paddingHorizontal: 6,
                     borderRadius: 14,
@@ -670,7 +673,7 @@ export default function PlaceInfoPopup({
             {directions.fallback}
             {visible && !!imageQuery && naverOpen && <NaverPhotos key={imageQuery} query={imageQuery} />}
             {isGoogle && photoShown && (
-              <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} searchUrl={imageUrl} openUrl={openUrl} />
+              <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} onRetry={retryPhoto} searchUrl={imageUrl} openUrl={openUrl} />
             )}
 
             {/* 장소 정보 상세 리스트 (주소, 시간, 위치) */}
@@ -712,6 +715,7 @@ export default function PlaceInfoPopup({
                     style={{
                       paddingHorizontal: 9,
                       paddingVertical: 5,
+                      minHeight: 44, minWidth: 44, justifyContent: "center",
                       borderRadius: 8,
                       backgroundColor: copied ? theme.greenSoft : theme.surface,
                       borderWidth: 1,
@@ -811,6 +815,7 @@ export default function PlaceInfoPopup({
                     style={{
                       paddingHorizontal: 9,
                       paddingVertical: 4,
+                      minHeight: 44, minWidth: 44, justifyContent: "center",
                       borderRadius: 8,
                     }}
                   >
@@ -821,7 +826,19 @@ export default function PlaceInfoPopup({
                 )}
               </View>
 
-              {editingMemo ? (
+              {discardMemo ? (
+                <View style={{ gap: 8 }}>
+                  <Text accessibilityRole="alert" style={{ color: theme.ink }}>수정한 메모를 버릴까요?</Text>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TossButton small title="계속 편집" onPress={() => setDiscardMemo(false)} style={{ flex: 1 }} />
+                    <TossButton small danger title="버리기" onPress={() => {
+                      setMemoDraft(memoText);
+                      setDiscardMemo(false);
+                      setEditingMemo(false);
+                    }} style={{ flex: 1 }} />
+                  </View>
+                </View>
+              ) : editingMemo ? (
                 <View style={{ gap: 10 }}>
                   <Field
                     accessibilityLabel="장소 메모 입력"
@@ -834,13 +851,10 @@ export default function PlaceInfoPopup({
                   />
                   <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
                     <TossPressable
-                      onPress={() => {
-                        setMemoDraft(memoText);
-                        setEditingMemo(false);
-                      }}
+                      onPress={cancelMemo}
                       style={{
                         paddingHorizontal: 12,
-                        minHeight: 34,
+                        minHeight: 44,
                         borderRadius: 9,
                         backgroundColor: theme.inputBg,
                         alignItems: "center",
@@ -855,7 +869,7 @@ export default function PlaceInfoPopup({
                       onPress={handleSaveMemo}
                       style={{
                         paddingHorizontal: 14,
-                        minHeight: 34,
+                        minHeight: 44,
                         borderRadius: 9,
                         backgroundColor: theme.green,
                         alignItems: "center",
@@ -882,7 +896,7 @@ export default function PlaceInfoPopup({
             </View>
 
             {/* 하단 주요 CTA */}
-            {isItem ? (
+            {!editingMemo && (isItem ? (
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {onToggleComplete && (
                   <TossButton
@@ -921,7 +935,7 @@ export default function PlaceInfoPopup({
                   />
                 )}
               </View>
-            )}
+            ))}
           </ScrollView>
     </Sheet>
   );

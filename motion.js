@@ -197,7 +197,8 @@ function followDrag(panel, backdrop, onDrop) {
     const flicked = speed > 0.5 && event.timeStamp - last.time < 80;
     if (offset > 0 && (flicked || offset > Math.min(160, panel.offsetHeight * 0.3))) {
       start = null;
-      onDrop(offset);
+      // 미저장 확인처럼 같은 시트가 계속 열려 있으면 끌었던 위치를 복구한다.
+      if (onDrop(offset) === false) goBack();
     } else goBack();
   };
   panel.addEventListener("touchstart", down, { passive: true });
@@ -266,7 +267,10 @@ function SheetBody({ closing, swap, bottom, keyboard, containerStyle, panelStyle
     if (!web || !bottom || closing || !canDismiss) return;
     return followDrag(panel.current, backdrop.current, (offset) => {
       dropped.current = offset;
-      dismiss.current?.();
+      if (dismiss.current?.() === false) {
+        dropped.current = 0;
+        return false;
+      }
     });
   }, [bottom, closing, canDismiss]);
   const nativeMotion = web ? null : {

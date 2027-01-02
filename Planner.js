@@ -26,7 +26,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import TripDetail, { locationOf } from "./MapHome";
-import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInset, Field, AppIcon as Icon } from "./ui";
+import { theme, floatShadow, injectWebStyles, TossPressable, TossButton, CategoryStrip, SegmentedControl, ProgressBar, cardShadow, outline, useWebKeyboardInsets, Field, AppIcon as Icon } from "./ui";
 import { KeepWhileClosing, MotionPop, PageIn, Sheet, TabIndicator, reducedMotion, useSheetSwap, useTabSpots } from "./motion";
 const {syncPayload,packLocal,packExtras,unpackLocal}=require("./syncLogic");
 const { validateState, repairState } = require("./backup");
@@ -193,10 +193,10 @@ function AnimatedFormModal({
   onClose,
   children
 }) {
-  const webKeyboardInset = useWebKeyboardInset(visible && !isDesktop);
+  const { top: keyboardTop, bottom: keyboardBottom } = useWebKeyboardInsets(visible && !isDesktop);
   return <Sheet visible={visible} swap={swap} onClose={onClose} onDismiss={onClose} dismissLabel="편집 창 닫기" bottom={!isDesktop}
     keyboard={Platform.OS === "ios" ? "padding" : "height"}
-    containerStyle={{ padding: isDesktop ? 24 : 0, paddingBottom: isDesktop ? 24 : webKeyboardInset }}
+    containerStyle={{ padding: isDesktop ? 24 : 0, paddingTop: isDesktop ? 24 : keyboardTop, paddingBottom: isDesktop ? 24 : keyboardBottom }}
     panelStyle={{
       width: "100%",
       maxWidth: isDesktop ? 540 : 560,
@@ -405,6 +405,16 @@ function Planner({ waitingFonts }) {
   const [placePicker, showPlaces] = useState(null);
   const lastViewport = useRef(null);
   const [form, F] = useState(null);
+  const dirtyForm = !!form && JSON.stringify(form.values) !== JSON.stringify(form.initial);
+  useEffect(() => {
+    if (!dirtyForm || Platform.OS !== "web" || typeof window === "undefined") return;
+    const warn = event => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirtyForm]);
   const formRef = useRef(null);
   useEffect(() => { formRef.current = form; }, [form]);
   const [visitEditing, setVisitEditing] = useState(false);
@@ -713,12 +723,6 @@ function Planner({ waitingFonts }) {
     setSeenCoverScope(coverScope);
     setCoverUi(null);
   }
-  useEffect(() => {
-    scroll.current?.scrollTo({
-      y: 0,
-      animated: false
-    });
-  }, [page, data?.selectedId, day, mode]);
   async function restoreCloud(value,expected,message) {
     let next=syncStatePlaces(validateState(value));
     const cur=latestData.current;
@@ -854,8 +858,10 @@ function Planner({ waitingFonts }) {
     if (!form) return;
     if (form.confirm) {
       F({ ...form, confirm: null });
-    } else if (JSON.stringify(form.values) !== JSON.stringify(form.initial)) {
+      return false;
+    } else if (dirtyForm) {
       F({ ...form, confirm: "discard" });
+      return false;
     } else F(null);
   };
   const submitForm = () => {
