@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Constants from "expo-constants";
 import {
   AccessibilityInfo,
@@ -262,6 +262,7 @@ export default function PlaceInfoPopup({
   photoPlace,
   photoState,
   onPhotoData,
+  onMapCoverChange,
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -276,6 +277,14 @@ export default function PlaceInfoPopup({
   const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
     trip, place: photoPlace, open: auto || !!photoOpen, auto, visible, state: photoState, onData: onPhotoData,
   });
+
+  // 국내 구글 사진과 지도를 분리하되, 일정 목록과 사진 로딩 중 배경은 유지한다.
+  const coverMap = photoShown && photoResult?.status === "done" && placeSearchProvider(trip) === "naver";
+  useLayoutEffect(() => {
+    if (!coverMap) return;
+    onMapCoverChange(true);
+    return () => onMapCoverChange(false);
+  }, [coverMap, onMapCoverChange]);
 
   const data = target?.data || null;
   const directions = useDirections(trip, data, isDesktop, currentPos, setCurrentPos);
@@ -437,8 +446,6 @@ export default function PlaceInfoPopup({
       containerStyle={{
         padding: isDesktop ? 24 : 0,
         paddingBottom: isDesktop ? 24 : webKeyboardInset,
-        // 국내 사진은 지도와 분리된 불투명한 상세 화면에서만 보여 준다.
-        ...(!isGoogle && photoShown ? { backgroundColor: theme.bg } : {}),
       }}
       panelStyle={{
         width: "100%",
