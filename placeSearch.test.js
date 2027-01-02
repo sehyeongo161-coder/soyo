@@ -314,6 +314,27 @@ test("empty Google coordinates never introduce a zero location bias",async()=>{
   assert.equal(!!request.locationBias,coords==='lat=0&lng=0');
  }
 });
+test("Windows passes only NAVER map links to the ego launcher",()=>{
+ const {egoNaverLink}=require("./mapRegion");
+ const ua="Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+ const url="https://map.naver.com/p/search/"+encodeURIComponent("전주 & 떡 #1");
+ assert.equal(new URL(egoNaverLink(url,ua)).searchParams.get("url"),url);
+ assert.equal(egoNaverLink(url,"iPhone"),null);
+ for(const bad of ["https://map.naver.com.example.org/","https://www.google.com/maps","https://user@map.naver.com/","file://map.naver.com/a"])
+   assert.equal(egoNaverLink(bad,ua),null);
+});
+test("NAVER place buttons show the pin without starting a route, or search with the address",()=>{
+ const {naverAppLink}=require("./mapRegion");
+ const trip={province:"전북"}, app="https://example.org/soyo/", name="빵 & 떡 #1";
+ const place={name,address:"전주시"};
+ const pin=new URL(naverAppLink(trip,{...place,position:[35.815,127.153]},app));
+ assert.equal(pin.protocol+pin.host,"nmap:place");
+ assert.deepEqual(Object.fromEntries(pin.searchParams),{lat:"35.815",lng:"127.153",name,appname:app});
+ const search=new URL(naverAppLink(trip,place,app));
+ assert.equal(search.host,"search");
+ assert.equal(search.searchParams.get("query"),name+" 전주시");
+ assert.equal(naverAppLink({province:"일본"},place,app),null);
+});
 test("NAVER iOS car routes pass only the destination, with Korean names safely encoded",()=>{
  const {naverDirections}=require("./mapRegion");
  const app="https://example.org/soyo/trip", name="전주 & 한옥마을 #1";

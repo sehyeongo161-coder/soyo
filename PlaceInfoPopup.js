@@ -16,7 +16,7 @@ import { reducedMotion, Sheet } from "./motion";
 import GooglePhoto, { useGooglePhoto } from "./GooglePhoto";
 
 const { placeSearchProvider } = require("./model");
-const { naverDirections } = require("./mapRegion");
+const { naverDirections, naverAppLink, egoNaverLink } = require("./mapRegion");
 
 function iosNaver(trip) {
   if (placeSearchProvider(trip) !== "naver") return false;
@@ -186,14 +186,12 @@ export function useDirections(trip, place, isDesktop, currentPos, onPosition) {
   const placeId = place?.id;
   useEffect(() => () => stop.current?.(), [trip?.id, placeId]);
 
-  const open = () => {
-    if (!iosNaver(trip)) return openWebDirections(trip, place, isDesktop, currentPos, onPosition);
-    const web = Platform.OS === "web";
-    const appName = web ? window.location.origin + window.location.pathname :
-      Constants.expoConfig?.ios?.bundleIdentifier || (Constants.executionEnvironment === "storeClient" ? "host.exp.Exponent" : "");
-    const url = naverDirections(trip, place, appName);
-    if (!url) return openWebDirections(trip, place, false, currentPos, onPosition);
-
+  const web = Platform.OS === "web";
+  const android = web ? typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent) : Platform.OS === "android";
+  const appName = () => web ? window.location.origin + window.location.pathname :
+    (android ? Constants.expoConfig?.android?.package : Constants.expoConfig?.ios?.bundleIdentifier) ||
+    (Constants.executionEnvironment === "storeClient" ? "host.exp.Exponent" : "");
+  const launch = (url, mapUrl, ego = false) => {
     stop.current?.();
     setFallbackFor(null);
     let active = true;
@@ -208,7 +206,7 @@ export function useDirections(trip, place, isDesktop, currentPos, onPosition) {
     };
     const checkHidden = () => { if (document.hidden) cancel(); };
     const failed = () => {
-      if (active) setFallbackFor(placeId);
+      if (active) setFallbackFor({ placeId, mapUrl, ego });
       cancel();
     };
     stop.current = cancel;
@@ -223,16 +221,28 @@ export function useDirections(trip, place, isDesktop, currentPos, onPosition) {
     try { window.location.assign(url); } catch { failed(); }
   };
 
-  const fallback = fallbackFor !== null && fallbackFor === placeId && (
+  const open = () => {
+    const url = iosNaver(trip) && naverDirections(trip, place, appName());
+    if (url) return launch(url);
+    return openWebDirections(trip, place, isDesktop, currentPos, onPosition);
+  };
+  const openMap = (mapUrl) => {
+    const ego = web && placeSearchProvider(trip) === "naver" && egoNaverLink(mapUrl, navigator.userAgent);
+    if (ego) return launch(ego, mapUrl, true);
+    const url = (iosNaver(trip) || android) && naverAppLink(trip, place, appName());
+    if (url) return launch(url, mapUrl);
+    openUrl(mapUrl);
+  };
+  const fallback = fallbackFor && fallbackFor.placeId === placeId && (
     <View style={{ backgroundColor: theme.surfaceTint, borderRadius: 12, padding: 10, gap: 6 }}>
-      <Text style={{ fontSize: 13, color: theme.inkSub }}>네이버 지도 앱이 열리지 않나요?</Text>
+      <Text style={{ fontSize: 13, color: theme.inkSub }}>{fallbackFor.ego ? "ego (lite)가 열리지 않나요?" : "네이버 지도 앱이 열리지 않나요?"}</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <TossButton small title="웹 길찾기" onPress={() => openUrl(buildDirectionUrl(trip, place, false, null))} style={{ flex: 1 }} />
-        <TossButton small title="앱 설치" onPress={() => openUrl("https://apps.apple.com/kr/app/id311867728")} style={{ flex: 1 }} />
+        <TossButton small title={fallbackFor.mapUrl ? "웹 지도" : "웹 길찾기"} onPress={() => openUrl(fallbackFor.mapUrl || buildDirectionUrl(trip, place, false, null))} style={{ flex: 1 }} />
+        {!fallbackFor.ego && <TossButton small title="앱 설치" onPress={() => openUrl(android ? "https://play.google.com/store/apps/details?id=com.nhn.android.nmap" : "https://apps.apple.com/kr/app/id311867728")} style={{ flex: 1 }} />}
       </View>
     </View>
   );
-  return { open, fallback };
+  return { open, openMap, fallback };
 }
 
 export default function PlaceInfoPopup({
@@ -360,7 +370,7 @@ export default function PlaceInfoPopup({
       label: mapLabel,
       icon: "external-link",
       accent: true,
-      onPress: () => openUrl(mapUrl),
+      onPress: () => directions.openMap(mapUrl),
     },
     {
       key: "dir",
@@ -797,7 +807,7 @@ export default function PlaceInfoPopup({
                   solid
                   title={`${mapLabel} 열기`}
                   icon="external-link"
-                  onPress={() => openUrl(mapUrl)}
+                  onPress={() => directions.openMap(mapUrl)}
                   style={{ flex: 1.25, minHeight: 48, borderRadius: 14, paddingHorizontal: 10 }}
                 />
               </View>
@@ -806,7 +816,7 @@ export default function PlaceInfoPopup({
                 <TossButton
                   title={`${mapLabel} 보기`}
                   icon="external-link"
-                  onPress={() => openUrl(mapUrl)}
+                  onPress={() => directions.openMap(mapUrl)}
                   style={{ flex: 1, minHeight: 48, borderRadius: 14 }}
                 />
                 {onAddToSchedule && (
