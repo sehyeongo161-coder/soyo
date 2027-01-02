@@ -399,7 +399,6 @@ function Planner({ waitingFonts }) {
   const [editingChecklist, setEditingChecklist] = useState(false);
   const [placeCategory, setPlaceCategory] = useState("전체");
   const [expenseScope, setExpenseScope] = useState("day");
-  const [coverMap, setCoverMap] = useState(false);
   const [mapVisible, setMapVisible] = useState(true);
   const [mobileMap, setMobileMap] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -1522,9 +1521,9 @@ function Planner({ waitingFonts }) {
     }
     return null;
   })();
-  // 장소 정보 창에서 우리 사진이 없을 때만 구글 사진을 자동으로 편다.
+  // 해외 장소 정보 창에서 우리 사진이 없을 때만 구글 사진을 자동으로 편다.
   const googlePhoto = (() => {
-    if (!resolvedPlaceInfo) return {};
+    if (!resolvedPlaceInfo || !isOverseasTrip(t)) return {};
     const { data: info, kind } = resolvedPlaceInfo;
     const saved = places.find(x => x.savedPlaceKey === info.savedPlaceKey);
     const known = saved && { ...info, googlePlace: saved.googlePlace };
@@ -1545,8 +1544,7 @@ function Planner({ waitingFonts }) {
       photoRecords.current.push({ tripId, savedPlaceKey, googlePlace, use });
       flushPhotoRecords();
     };
-    const privateHome = !isOverseasTrip(t) && (info.type === "집" || saved?.type === "집");
-    return { autoPhoto: !hasPhoto && !privateHome, photoPlace: place, photoState: data, onPhotoData: record };
+    return { autoPhoto: !hasPhoto, photoPlace: place, photoState: data, onPhotoData: record };
   })();
   // 발자취 방문 기록을 일반 여행과 똑같이 열거나 대표 여행으로 승격한다.
   const openVisitTrip = (cityId, visit, initialMode) => {
@@ -1937,7 +1935,7 @@ function Planner({ waitingFonts }) {
         else delete dailyPhotos[k];
       }
       return pruneComments({ ...current, dailyPhotos });
-    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onCreatePlan={createPlannedCityTrip} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onViewport={rememberViewport} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} coverMap={coverMap} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
+    })} /> : page === 2 ? <TripList photosOnline={photosOnline} trips={all} selectedId={t?.id} featuredTripId={data.featuredTripId} onFeature={setFeaturedTrip} onFeatureVisit={featureVisitTrip} onOpenVisit={openVisitTrip} select={select} add={(province, scope, city) => trip(false, scope === "overseas" ? city || "" : (city || "").replace(/(시|군)$/, ""), province || "", scope || "domestic")} onCreatePreset={createFromTemplate} width={width} visitedCities={data.visitedCities || []} visitedCityMeta={data.visitedCityMeta || {}} onToggleVisited={toggleVisitedCity} onCreatePlan={createPlannedCityTrip} onVisitPhotos={PHOTOS_SUPPORTED ? openVisitPhotos : undefined} homeTab={homeTab} onHomeTabChange={setHomeTab} footprint={footprint} onFootprintChange={setFootprint} onVisitEditingChange={handleVisitEditingChange} /> : page === 4 ? <SettingsScreen cloud={cloud} /> : <MapHome key={t.id} onViewport={rememberViewport} onBack={backToList} trip={t} day={safeDay} changeDay={changeDay} focus={focus} onSelectPlace={(sel) => { if (sel === null) { focusOn({ keepCamera: true }); return; } if (sel?.openInfo) { if (sel.id) setPlaceInfo({ kind: "item", id: sel.id }); else if (sel.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: sel.candidateId }); return; } if (sel?.id) focusOn({ id: sel.id, keepCamera: true }); else if (sel?.candidateId) focusOn({ candidateId: sel.candidateId, keepCamera: true }); }} onInspectFocus={() => { if (focus?.id) setPlaceInfo({ kind: "item", id: focus.id }); else if (focus?.candidateId) setPlaceInfo({ kind: "place", savedPlaceKey: focus.candidateId }); }} reset={() => focusOn(null)} onCloseMap={() => setMobileMap(false)} edit={() => trip(true)} subtitle={subtitle} dday={dday} scroll={scroll} toolbar={homeToolbar} footer={homeFooter} mode={mode} showMap={showMapForMode} scrollInfo={scrollInfo} scrollEnabled={!dragging} overlay={<UndoBar undo={undo?.tripId === t.id ? undo : null} onUndo={applyUndo} onClose={() => setUndo(null)} />}><PageIn trigger={mode + safeDay}>{homeContent}</PageIn></MapHome>}
  </PageIn>
  <SheetSwap kind={placePicker ? "picker" : form ? "form" : resolvedPlaceInfo ? "info" : null}>{swap => <>
  <KeepWhileClosing swap={swap} visible={!!resolvedPlaceInfo && !form && !placePicker}><PlaceInfoPopup
@@ -1946,7 +1944,6 @@ function Planner({ waitingFonts }) {
    visible={!!resolvedPlaceInfo && !form && !placePicker}
    target={resolvedPlaceInfo}
    {...googlePhoto}
-   onMapCoverChange={setCoverMap}
    trip={t}
    day={safeDay}
    onClose={() => setPlaceInfo(null)}

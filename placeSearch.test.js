@@ -442,38 +442,24 @@ test("concurrent photo requests cannot pass the daily limit",async()=>{
  assert.equal(f.calls.filter(c=>c.url.pathname.endsWith("/media")).length,1);
  assert.equal(f.usage().googlePhoto.dayCount,1);
 });
-test("domestic photos use Google with the place coordinates while searches stay on NAVER",async()=>{
+test("domestic place popups skip Google photos and keep NAVER search",()=>{
  const {placePhotoPath,placeSearchPath}=require("./model");
  const trip={name:"주말 나들이",province:"전북",municipality:"전주시"};
  const place={source:"naver",name:"한옥마을",address:"전북 전주시",position:[35.815,127.153]};
- const f=photoFixture({places:[{...foundPlace,displayName:{text:"한옥마을"},location:{latitude:35.815,longitude:127.153}}]});
- const path=placePhotoPath(trip,place);
- const params=new URL(path,"https://example.org").searchParams;
- assert.equal(params.get("area"),null);
- assert.equal(params.get("provider"),"google");
+ assert.equal(placePhotoPath(trip,place),null);
+ assert.equal(placePhotoPath(trip,{place:"카페"}),null);
  assert.equal(new URL(placeSearchPath(trip,place.name),"https://example.org").searchParams.get("provider"),"naver");
- const r=await get(f.handler,path);
- assert.equal(r.status,200);
- assert.equal(r.body.name,"한옥마을");
- assert.equal(r.body.photo.authors[0].name,"작성자");
- const sent=JSON.parse(f.calls[0].options.body);
- assert.equal(sent.regionCode,"KR");
- assert.equal(sent.textQuery,place.name);
- assert.deepEqual(sent.locationBias.circle.center,{latitude:35.815,longitude:127.153});
- assert.equal(f.usage().googlePhoto.dayCount,1);
 });
 
-test("domestic photo lookup distinguishes unpinned branches by address, without using trip titles",()=>{
- const {placePhotoPath,googlePlaceKey}=require("./model");
- const trip={name:"주말 나들이",province:"전북",municipality:"전주시"};
+test("existing domestic Google IDs stay intact but cannot trigger a photo lookup",()=>{
+ const {placePhotoPath,googlePlaceKey,googlePlaceId}=require("./model");
+ const trip={province:"전북"};
  const a={name:"카페",address:"전북 전주시 완산구"},b={...a,address:"전북 전주시 덕진구"};
- const query=place=>new URL(placePhotoPath(trip,place),"https://example.org").searchParams;
- assert.equal(query(a).get("area"),a.address);
- assert.equal(query({place:"카페"}).get("area"),"전북 전주시");
- assert.notEqual(googlePlaceKey(trip,a),googlePlaceKey(trip,b));
  const googlePlace={id:"ChIJraeA2rarQjQRPBBjyR3RxKw",key:googlePlaceKey(trip,a)};
- assert.equal(query({...a,googlePlace}).get("placeId"),googlePlace.id);
- assert.equal(query({...b,googlePlace}).has("placeId"),false);
+ const saved={...a,googlePlace};
+ assert.equal(placePhotoPath(trip,saved),null);
+ assert.equal(googlePlaceId(trip,saved),googlePlace.id);
+ assert.equal(googlePlaceId(trip,{...b,googlePlace}),"");
 });
 
 test("photo requests require Google and plain search responses stay unchanged",async()=>{

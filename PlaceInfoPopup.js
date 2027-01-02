@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Constants from "expo-constants";
 import {
   AccessibilityInfo,
@@ -117,7 +117,7 @@ function buildExternalUrls(trip, place, isDesktop, currentPos) {
       : `https://m.search.naver.com/search.naver?ssc=tab.m_blog.all&sm=mtb_jum&query=${encodedReview}`;
 
   // 사진이 없거나 조회에 실패했을 때 사용할 외부 검색 링크.
-  const imageUrl = `https://www.google.com/search?udm=2&q=${encodeURIComponent([isGoogle ? trip?.name : regionHint, name].filter(Boolean).join(" "))}`;
+  const imageUrl = isGoogle ? `https://www.google.com/search?udm=2&q=${encodeURIComponent([trip?.name, name].filter(Boolean).join(" "))}` : null;
 
   return {
     isGoogle,
@@ -262,7 +262,6 @@ export default function PlaceInfoPopup({
   photoPlace,
   photoState,
   onPhotoData,
-  onMapCoverChange,
 }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -277,14 +276,6 @@ export default function PlaceInfoPopup({
   const { result: photoResult, used: photoUsed, shown: photoShown, fail: failPhoto } = useGooglePhoto({
     trip, place: photoPlace, open: auto || !!photoOpen, auto, visible, state: photoState, onData: onPhotoData,
   });
-
-  // 국내 구글 사진과 지도를 분리하되, 일정 목록과 사진 로딩 중 배경은 유지한다.
-  const coverMap = photoShown && photoResult?.status === "done" && placeSearchProvider(trip) === "naver";
-  useLayoutEffect(() => {
-    if (!coverMap) return;
-    onMapCoverChange(true);
-    return () => onMapCoverChange(false);
-  }, [coverMap, onMapCoverChange]);
 
   const data = target?.data || null;
   const directions = useDirections(trip, data, isDesktop, currentPos, setCurrentPos);
@@ -397,13 +388,13 @@ export default function PlaceInfoPopup({
           },
         ]
       : []),
-    {
+    ...(isGoogle ? [{
       key: "gphoto",
       label: "구글 사진",
       icon: "image",
       state: { expanded: photoShown },
       onPress: () => setPhotoOpen(!photoShown),
-    },
+    }] : []),
     ...(hasPin && onFocusMap
       ? [
           {
@@ -587,7 +578,7 @@ export default function PlaceInfoPopup({
             </View>
 
             {directions.fallback}
-            {photoShown && (
+            {isGoogle && photoShown && (
               <GooglePhoto result={photoResult} used={photoUsed} onImageError={failPhoto} searchUrl={imageUrl} openUrl={openUrl} />
             )}
 

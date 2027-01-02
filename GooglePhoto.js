@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { TossButton, TossPressable, theme } from "./ui";
 import { searchApiBase, searchApiHeaders } from "./PlaceSearch";
 
-const { placePhotoPath, googlePlaceKey } = require("./model");
+const { placePhotoPath, googlePlaceKey, isOverseasTrip } = require("./model");
 const { GOOGLE_PHOTO_MONTHLY_LIMIT, photoMonth, nextPhotoMonth, ownPhotoUse, photoUsed } = require("./googlePhotoUse");
 
 const caption = { fontSize: 12, color: theme.inkSub };
@@ -127,7 +127,7 @@ async function load(id, path, onData) {
 
 // 펼쳐진(open) 창(visible)이면 요청한다. 자동 표시(auto)는 0.4초 안에 닫으면 요청하지 않는다.
 export function useGooglePhoto({ trip, place, open, auto, visible, state, onData }) {
-  const id = place ? trip.id + "|" + googlePlaceKey(trip, place) : "";
+  const id = place && isOverseasTrip(trip) ? trip.id + "|" + googlePlaceKey(trip, place) : "";
   const result = useSyncExternalStore(subscribe, () => cache.get(id), () => undefined);
   const ready = !!useSyncExternalStore(subscribe, () => local, () => null);
   const latest = useRef(null);
@@ -160,7 +160,7 @@ export function useGooglePhoto({ trip, place, open, auto, visible, state, onData
     result,
     used: place ? usedNow(state) : 0,
     // 자동으로 연 것이 실패했거나 사진이 없으면 영역을 숨긴다.
-    shown: open && !(auto && ["error", "empty"].includes(result?.status)),
+    shown: !!id && open && !(auto && ["error", "empty"].includes(result?.status)),
     fail: () => put(id, { status: "error", message: "사진을 불러오지 못했어요." }),
   };
 }

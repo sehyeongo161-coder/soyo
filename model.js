@@ -180,18 +180,18 @@ function searchedGooglePlace(place) {
 }
 // 구글 사진은 장소 자체의 좌표만 보낸다.
 function placePhotoPath(trip, place) {
+  if (!isOverseasTrip(trip)) return null;
   const name = String(place?.place || place?.name || "").trim().slice(0, 100);
-  const overseas = isOverseasTrip(trip);
   const area = photoArea(trip, place).slice(0, 60);
   // 서버 검색어는 두 글자부터라 한 글자 이름에는 여행지를 붙인다.
   const params = new URLSearchParams({ provider: "google", q: name.length < 2 ? `${name} ${area}`.trim() : name });
-  const region = overseas ? searchRegion(trip) : "KR";
+  const region = searchRegion(trip);
   if (region) params.set("region", region);
   if (valid(place?.position)) {
     params.set("lat", String(place.position[0]));
     params.set("lng", String(place.position[1]));
   }
-  if (area && (overseas || !valid(place?.position))) params.set("area", area);
+  if (area) params.set("area", area);
   params.set("photo", "1");
   const placeId = googlePlaceId(trip, place);
   if (placeId) params.set("placeId", placeId);

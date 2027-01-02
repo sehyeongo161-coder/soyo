@@ -37,7 +37,6 @@ export default function MapHome({
   toolbar,
   footer,
   showMap = true,
-  coverMap = false,
   mode = "일정",
   scrollInfo: scrollInfoRef,
   scrollEnabled = true,
@@ -86,7 +85,6 @@ export default function MapHome({
   const map = (
     <View
       style={{
-        opacity: coverMap ? 0 : 1,
         flex: 1,
         minWidth: 0,
         minHeight: 0,
